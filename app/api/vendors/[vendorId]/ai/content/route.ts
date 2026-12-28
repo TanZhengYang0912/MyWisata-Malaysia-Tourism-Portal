@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { authorizeOutlet, authorizeVendor } from '@/lib/vendor-authorization';
 import { generateContentDraft } from '@/lib/ai/content-assistant';
+import { startAiGenerationLog } from '@/lib/ai/generation-log';
 import { reserveAiQuota } from '@/lib/rate-limit/ai';
 
 interface Props { params: Promise<{ vendorId: string }> }
@@ -55,8 +56,12 @@ export async function POST(request: Request, { params }: Props) {
       : await authorizeVendor(vendorId);
   if (!access.ok) return access.response;
 
+  const generation = startAiGenerationLog({ request, db: access.access.serviceDb, userId: access.access.userId, vendorId, surface: parsed.data.surface });
   const hasQuota = await reserveAiQuota(request, 'vendor-content', access.access.userId);
-  if (!hasQuota) return providerError('rate_limited');
+  if (!hasQuota) {
+    generation.rateLimited();
+    return providerError('rate_limited');
+  }
 
   let context: Record<string, unknown>;
   if (parsed.data.surface === 'business_profile') {
@@ -134,9 +139,11 @@ export async function POST(request: Request, { params }: Props) {
 
   try {
     const result = await generateContentDraft(parsed.data.surface, context);
+    await generation.finished(result);
     if (!result.available) return providerError(result.reason);
-    return apiOk({ draft: result.draft, provider: result.provider, model: result.model });
+    return apiOk({ generationId: generation.id, draft: result.draft, provider: result.provider, model: result.model });
   } catch (error) {
+    generation.failed();
     console.error('[ai] content draft failed', error instanceof Error ? error.message : error);
     return providerError('unavailable');
   }

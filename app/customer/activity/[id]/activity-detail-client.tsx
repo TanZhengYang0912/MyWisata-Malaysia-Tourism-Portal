@@ -25,7 +25,7 @@ import type { OutletChoice } from "@/backend/domains/catalogue";
 import { shopTrail } from "@/lib/customer/breadcrumbs";
 import { isOperatingHoursOpenNow } from "@/lib/customer/operating-hours";
 import { getOutletShopHref } from "@/lib/customer/shop-navigation";
-import { getActivityCommerceMode, getCategoryChips, getTypeLabel, isPlaceBound } from "@/lib/customer/category-details";
+import { GOOD_FOR_BADGES, getActivityCommerceMode, getCategoryChips, getOutletTaxonomyLabels, getTypeLabel, isPlaceBound } from "@/lib/customer/category-details";
 import { canonicalCategorySlug, getOptionalDiscoveryCategoryLabelKey } from "@/lib/customer/discovery-categories";
 import { getVendorVisual } from "@/lib/customer/vendor-visual";
 import { outletRepeatsVendor, outletShortName } from "@/lib/outlet-display";
@@ -62,6 +62,7 @@ export function ActivityDetailClient({
   vendorLogoUrl = null,
   vendorCoverUrl = null,
   outletContacts = {},
+  badgeLabels,
   initialContentLocale = "en",
   initialProductTranslations = [],
   initialEntityTranslations = {},
@@ -80,6 +81,8 @@ export function ActivityDetailClient({
   vendorCoverUrl?: string | null;
   /** Address and phone of each of the product's own outlets. */
   outletContacts?: Record<string, { address: string | null; phone: string | null }>;
+  /** Badge names in the page language, by slug. */
+  badgeLabels?: Record<string, string>;
   initialContentLocale?: AppLocale;
   initialProductTranslations?: PublicTranslationResult[];
   initialEntityTranslations?: Record<string, PublicTranslationResult>;
@@ -189,7 +192,7 @@ export function ActivityDetailClient({
   const placeBound = activity ? isPlaceBound(activity) : false;
   const vendorBacked = activity ? getActivityCommerceMode(activity) === "vendor" : false;
   const publicPlace = placeBound && !vendorBacked;
-  const chips = useMemo(() => (activity ? getCategoryChips(activity, t, selectedOutlet ?? undefined) : []), [activity, selectedOutlet, t]);
+  const chips = useMemo(() => (activity ? getCategoryChips(activity, t, { ...(selectedOutlet ?? activity.outlet), badgeLabels }) : []), [activity, badgeLabels, selectedOutlet, t]);
 
   if (activity === null) {
     return <EmptyState title={t("ui.activity.notFound")} description={t("ui.activity.removed")} action={<Button asChild><Link href="/customer/explore">{t("ui.actions.continueExploring")}</Link></Button>} />;
@@ -197,6 +200,8 @@ export function ActivityDetailClient({
 
   const outlet = selectedOutlet!;
   const contact = outletContacts[outlet.outletId];
+  const heroBadges = getOutletTaxonomyLabels({ badgeSlugs: outlet.badgeSlugs, badgeLabels }, t)
+    .filter((badge) => !GOOD_FOR_BADGES.some(([slug]) => slug === badge.slug));
   const vendorName = outlet.vendorName;
   const hasVendor = !publicPlace && Boolean(outlet.vendorId && vendorName);
   const vendorPlainName = translatedVendorName ?? vendorName ?? "";
@@ -262,7 +267,11 @@ export function ActivityDetailClient({
           />
           <div className="grid min-w-0 content-start gap-6">
             <div>
-              {outlet.badgeSlugs.includes("hidden_gem") && <Badge variant="secondary" className="mb-6 flex w-fit rounded-full bg-primary/10 px-3.5 py-1 text-sm text-primary">{t("ui.labels.hiddenGem")}</Badge>}
+              {heroBadges.length > 0 && (
+                <div className="mb-6 flex flex-wrap gap-2">
+                  {heroBadges.map((badge) => <Badge key={badge.slug} variant="secondary" className="flex w-fit rounded-full bg-primary/10 px-3.5 py-1 text-sm text-primary">{badge.label}</Badge>)}
+                </div>
+              )}
               <h1 className="trim-text break-words font-[family-name:var(--font-display)] text-[26px] font-bold leading-[1.2] text-primary lg:text-[34px]"><LocalizedContent entityType="product" entityId={activity.id} field="name" sourceText={activity.name} initialLocale={initialContentLocale} initialResult={initialNameTranslation} /></h1>
               <div className="trim-text mt-6 text-[15px] text-muted-foreground">
                 {outlet.reviews > 0 ? (

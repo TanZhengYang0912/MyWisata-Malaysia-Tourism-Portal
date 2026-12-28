@@ -15,6 +15,8 @@ type Props = {
   names: string[];
   /** The item is a voucher customers can already use, so the decision takes it away from them. */
   isLiveVoucher?: boolean;
+  /** The items are changes to listings on sale, which stay as they are after this decision. */
+  isListingUpdate?: boolean;
   initialDraft?: ReviewDecisionDraft;
   busy?: boolean;
   onCancel: (draft: ReviewDecisionDraft) => void;
@@ -22,7 +24,7 @@ type Props = {
 };
 
 /** Mount it per decision; the reason starts from `initialDraft`. */
-export function ReviewDecisionDialog({ action, names, isLiveVoucher = false, initialDraft, busy = false, onCancel, onConfirm }: Props) {
+export function ReviewDecisionDialog({ action, names, isLiveVoucher = false, isListingUpdate = false, initialDraft, busy = false, onCancel, onConfirm }: Props) {
   const { t } = useTranslation("admin");
   const [note, setNote] = useState(initialDraft?.note ?? "");
   const [category, setCategory] = useState(initialDraft?.category ?? "");
@@ -35,7 +37,7 @@ export function ReviewDecisionDialog({ action, names, isLiveVoucher = false, ini
       title={names.length === 1
         ? t(`catalogue.decision.${action}.title`, { name: names[0] })
         : t(`catalogue.decision.${action}.batchTitle`, { count: names.length })}
-      description={<p>{t(isLiveVoucher ? "catalogue.decision.liveVoucherImpact" : `catalogue.decision.${action}.impact`)}</p>}
+      description={<p>{t(isLiveVoucher ? "catalogue.decision.liveVoucherImpact" : isListingUpdate ? `catalogue.decision.${action}.updateImpact` : `catalogue.decision.${action}.impact`)}</p>}
       confirmLabel={action === "reject" ? "batchActions.reject" : "batchActions.request_changes"}
       confirmVariant={action === "reject" ? "destructive" : "default"}
       busy={busy}

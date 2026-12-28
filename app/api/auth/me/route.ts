@@ -138,8 +138,10 @@ export async function GET() {
     const rawLogoUrl = activeVendor?.logo_url?.trim() || null;
     activeVendorLogoUrl = rawLogoUrl ? vendorImageUrl(rawLogoUrl) : null;
   }
-  const outletIds = [...new Set(managerAssignments.map((row) => row.outlet_id))];
-  const assignedOutletRelation = managerAssignments[0] ? (Array.isArray(managerAssignments[0].outlets) ? managerAssignments[0].outlets[0] : managerAssignments[0].outlets) : null;
+  // Every vendor route checks one vendor, so an outlet of another vendor would only be refused there.
+  const assignedOutlets = managerAssignments
+    .map((row) => ({ id: row.outlet_id, outlet: Array.isArray(row.outlets) ? row.outlets[0] : row.outlets }))
+    .filter(({ outlet }) => !outlet?.vendor_id || outlet.vendor_id === activeVendorId);
   const profileVerification = computeProfileVerification({
     fullName: profileRow.full_name,
     avatarUrl: profileRow.avatar_url,
@@ -184,9 +186,10 @@ export async function GET() {
       activeVendorKind,
       activeVendorSuspended,
       activeVendorLogoUrl,
-      activeOutletIds: outletIds,
-      activeOutletName: assignedOutletRelation?.name || null,
-      activeOutletClosed: assignedOutletRelation?.status === 'closed',
+      activeOutletIds: [...new Set(assignedOutlets.map(({ id }) => id))],
+      // One name would be wrong for a manager of several outlets.
+      activeOutletName: assignedOutlets.length === 1 ? assignedOutlets[0].outlet?.name || null : null,
+      activeOutletClosed: assignedOutlets.length > 0 && assignedOutlets.every(({ outlet }) => outlet?.status === 'closed'),
       city: profileRow?.city || null,
       country: profileRow?.country || null,
       preferredLocale: profileRow?.preferred_locale || null,

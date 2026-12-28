@@ -6,12 +6,17 @@ const mocks = vi.hoisted(() => ({
   revalidateTag: vi.fn(),
 }));
 
-const shared = vi.hoisted(() => ({ soldElsewhere: vi.fn(async () => new Set<string>()) }));
+const shared = vi.hoisted(() => ({ soldElsewhere: vi.fn(async () => false) }));
 vi.mock('@/lib/vendor/product-scope', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@/lib/vendor/product-scope')>()), findListingsSoldElsewhere: shared.soldElsewhere,
+  ...(await importOriginal<typeof import('@/lib/vendor/product-scope')>()), isListingSoldElsewhere: shared.soldElsewhere,
 }));
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor, authorizeVendorProductWrite: mocks.authorizeVendor }));
 vi.mock('next/cache', () => ({ revalidateTag: mocks.revalidateTag }));
+const savedVersion = vi.hoisted(() => '2026-12-11T00:00:01Z');
+const versions = vi.hoisted(() => ({ load: vi.fn(async () => null), save: vi.fn(async () => ({ result: 'saved', productUpdatedAt: savedVersion })) }));
+vi.mock('@/lib/vendor/listing-version', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@/lib/vendor/listing-version')>()), loadOpenListingVersion: versions.load, saveListingVersion: versions.save,
+}));
 
 import { DELETE, PATCH } from '../route';
 import { GET as GETVariants } from '../variants/route';
@@ -50,6 +55,7 @@ function offersQuery(count: number) {
 describe('PATCH vendor product shared outlet scope', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.from.mockReset();
     mocks.authorizeVendor.mockResolvedValue(access());
 
     const productQuery = {
@@ -123,9 +129,10 @@ describe('PATCH vendor product shared outlet scope', () => {
     ['food', { name: 'Edited listing' }, { name: 'Edited listing' }],
     ['tours', { basePrice: 29 }, { base_price: 29 }],
     ['tours', { defaultCapacity: 4 }, { default_capacity: 4 }],
-    ['tours', { name: 'Edited listing' }, { name: 'Edited listing', review_status: 'pending_review', status: 'inactive' }],
+    ['tours', { name: 'Edited listing', basePrice: 29 }, { base_price: 29 }, { name: 'Edited listing' }],
+    ['tours', { name: 'Edited listing' }, null, { name: 'Edited listing' }],
     ['food', { name: 'Current listing', basePrice: 25 }, null],
-  ])('moderates %s edits based on the fields that changed', async (slug, body, expectedUpdate) => {
+  ])('moderates %s edits based on the fields that changed', async (slug, body, expectedUpdate, expectedProposal?: Record<string, unknown>) => {
     const version = '2026-12-11T00:00:00Z';
     const product = {
       id: productId, outlet_id: assignedOutletId, name: 'Current listing', base_price: 25,
@@ -151,11 +158,14 @@ describe('PATCH vendor product shared outlet scope', () => {
     expect(response.status).toBe(200);
     if (expectedUpdate) {
       expect(updateQuery.update).toHaveBeenCalledWith(expectedUpdate);
-      expect(updateQuery.eq).toHaveBeenCalledWith('updated_at', version);
+      expect(updateQuery.eq).toHaveBeenCalledWith('updated_at', expectedProposal ? savedVersion : version);
     } else {
       expect(updateQuery.update).not.toHaveBeenCalled();
       expect(mocks.revalidateTag).not.toHaveBeenCalled();
     }
+    expect((await response.json()).data.update_in_review).toBe(Boolean(expectedProposal));
+    if (expectedProposal) expect(versions.save).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ proposed: expectedProposal, productUpdatedAt: version }));
+    else expect(versions.save).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -194,7 +204,7 @@ describe('PATCH vendor product shared outlet scope', () => {
     }
   });
 
-  it('does not persist active status when a combined content edit and activation sends an inactive high-risk listing to pending review', async () => {
+  it('activates an approved listing with its approved text while the new text waits for review', async () => {
     const version = '2026-12-11T00:00:00Z';
     const product = {
       id: productId,
@@ -219,7 +229,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       eq: vi.fn().mockReturnThis(),
       select: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({
-        data: { ...product, name: 'Updated tour', review_status: 'pending_review', status: 'inactive' },
+        data: { ...product, status: 'active' },
         error: null,
       }),
     };
@@ -234,11 +244,8 @@ describe('PATCH vendor product shared outlet scope', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(updateQuery.update).toHaveBeenCalledWith({
-      name: 'Updated tour',
-      review_status: 'pending_review',
-    });
-    expect(updateQuery.update).not.toHaveBeenCalledWith(expect.objectContaining({ status: 'active' }));
+    expect(updateQuery.update).toHaveBeenCalledWith({ status: 'active' });
+    expect(versions.save).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ proposed: { name: 'Updated tour' } }));
   });
 
   it('invalidates the customer catalogue after a successful product archive', async () => {
@@ -256,7 +263,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       eq: vi.fn().mockReturnThis(),
     };
     mocks.from.mockImplementationOnce(() => productQuery).mockImplementationOnce(() => updateQuery);
-    shared.soldElsewhere.mockResolvedValue(new Set());
+    shared.soldElsewhere.mockResolvedValue(false);
 
     const response = await DELETE(
       new Request('http://localhost', { method: 'DELETE' }),
@@ -275,7 +282,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       }, error: null }),
     };
     mocks.from.mockImplementationOnce(() => productQuery);
-    shared.soldElsewhere.mockResolvedValueOnce(new Set([productId]));
+    shared.soldElsewhere.mockResolvedValueOnce(true);
 
     const response = await DELETE(new Request('http://localhost', { method: 'DELETE' }), { params: Promise.resolve({ vendorId, productId }) });
 
@@ -291,7 +298,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       }, error: null }),
     };
     mocks.from.mockImplementationOnce(() => productQuery);
-    shared.soldElsewhere.mockResolvedValueOnce(new Set([productId]));
+    shared.soldElsewhere.mockResolvedValueOnce(true);
 
     const response = await PATCH(new Request('http://localhost', { method: 'PATCH', body: JSON.stringify({ name: 'My biscuit' }) }), { params: Promise.resolve({ vendorId, productId }) });
 
@@ -724,7 +731,6 @@ describe('PATCH vendor product shared outlet scope', () => {
   });
 
   it('allows switching a bookable activity to a physical product when requiresBooking is also turned off', async () => {
-    let updatePayload: Record<string, unknown> | undefined;
     const product = {
       id: productId,
       outlet_id: assignedOutletId,
@@ -743,16 +749,7 @@ describe('PATCH vendor product shared outlet scope', () => {
       or: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: product, error: null }),
     };
-    const updateQuery = {
-      update: vi.fn().mockImplementation((payload: Record<string, unknown>) => {
-        updatePayload = payload;
-        return updateQuery;
-      }),
-      eq: vi.fn().mockReturnThis(),
-      select: vi.fn().mockReturnThis(),
-      maybeSingle: vi.fn().mockResolvedValue({ data: { ...product, ...updatePayload }, error: null }),
-    };
-    mocks.from.mockReturnValueOnce(productQuery).mockReturnValueOnce(updateQuery);
+    mocks.from.mockReturnValueOnce(productQuery);
 
     const response = await PATCH(
       new Request('http://localhost', {
@@ -763,13 +760,13 @@ describe('PATCH vendor product shared outlet scope', () => {
     );
 
     expect(response.status).toBe(200);
-    expect(updatePayload).toMatchObject({
+    expect(versions.save.mock.calls.at(-1)?.at(1)).toMatchObject({ proposed: {
       product_type: 'product',
       requires_booking: false,
       ticket_entry_policy: 'single_entry',
       ticket_entry_limit: 1,
       ticket_validity_days: null,
-    });
+    } });
   });
 });
 

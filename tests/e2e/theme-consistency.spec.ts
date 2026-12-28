@@ -48,7 +48,7 @@ const ROLES: Record<string, { email: string | null; pages: string[] }> = {
     email: ACCOUNTS.admin,
     pages: [
       '/admin/dashboard', '/admin/vendors', '/admin/vendors/platform-fees', '/admin/catalogue', '/admin/kyc', '/admin/recommendations', '/admin/recommendations/rewards', '/admin/refunds',
-      '/admin/withdrawals', '/admin/orders', '/admin/wallet/settings', '/admin/wallet/approvers', '/admin/reports/payouts', '/admin/reports/reconciliation', '/admin/support',
+      '/admin/withdrawals', '/admin/orders', '/admin/wallet/settings', '/admin/wallet/approvers', '/admin/reports/management', '/admin/reports/payouts', '/admin/reports/reconciliation', '/admin/support',
       '/admin/chat-reports', '/admin/affiliate', '/admin/chatbot', '/admin/users', '/admin/access-control', '/admin/ai-assistant', '/admin/staff-conduct', '/admin/moderation-words',
       '/admin/sponsored-placements', '/admin/promotion-campaigns', '/admin/event-registrations', '/admin/event-promotions', '/admin/announcements', '/admin/rewards',
     ],

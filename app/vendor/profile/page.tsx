@@ -9,6 +9,7 @@ import { SquareArrowRightUpIcon } from '@solar-icons/react/linear/square-arrow-r
 import { EyeIcon } from '@solar-icons/react/linear/eye';
 import { LinkIcon } from '@solar-icons/react/linear/link';
 import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
+import { useAiDraftOutcome } from '@/hooks/use-ai-draft-outcome';
 import { useAuth } from '@/hooks/use-auth';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import VendorOnboardingDocumentsPanel from '@/components/vendor/vendor-onboarding-documents-panel';
@@ -100,6 +101,7 @@ export default function VendorProfilePage() {
   const [aiBusy, setAiBusy] = useState(false);
   const [aiDraft, setAiDraft] = useState<string | null>(null);
   const [aiError, setAiError] = useState<string | null>(null);
+  const aiOutcome = useAiDraftOutcome(vendorId);
   const isDirty = useMemo(() => !isSameForm(form, savedForm), [form, savedForm]);
   const isShopVendor = profile?.kind !== 'event';
   const hasLegacyOverflow = form.businessTypes.length > MAX_VENDOR_BUSINESS_TYPES;
@@ -165,6 +167,7 @@ export default function VendorProfilePage() {
 
   async function generateProfileDraft() {
     if (!vendorId) return;
+    aiOutcome.settle('discarded');
     setAiBusy(true); setAiError(null); setAiDraft(null);
     try {
       const response = await fetch(`/api/vendors/${vendorId}/ai/content`, {
@@ -180,6 +183,7 @@ export default function VendorProfilePage() {
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error?.message || t('ui.profile.aiUnavailable'));
       setAiDraft(payload.data?.draft || null);
+      aiOutcome.track(payload.data?.generationId);
     } catch (reason) {
       setAiError(requestErrorMessage(reason, t('ui.profile.aiUnavailable')));
     } finally { setAiBusy(false); }
@@ -394,8 +398,8 @@ export default function VendorProfilePage() {
                       busy={aiBusy}
                       error={aiError}
                       onGenerate={() => void generateProfileDraft()}
-                      onApply={() => { if (aiDraft) updateField('description', aiDraft); setAiDraft(null); }}
-                      onDiscard={() => setAiDraft(null)}
+                      onApply={() => { if (aiDraft) updateField('description', aiDraft); setAiDraft(null); aiOutcome.settle('applied'); }}
+                      onDiscard={() => { setAiDraft(null); aiOutcome.settle('discarded'); }}
                     />
                   </div>
                   <textarea

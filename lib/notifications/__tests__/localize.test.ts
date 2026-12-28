@@ -170,6 +170,20 @@ describe('notification localization', () => {
     expect(text.body).toMatch(/ Add the duration\.$/);
   });
 
+  it('names the badge decision instead of calling it a listing', () => {
+    const metadata = { entityType: 'outlet_badges', entityName: 'Kopi Lane', reasonCategory: 'image_problem', note: 'The photos are too dark' };
+    expect(localizeNotification({ type: 'vendor_listing_approve', title: 'a', body: 'b', metadata: { ...metadata, note: null, reasonCategory: null } }, translate).title).toContain('vendorFeed.badgesApproved.title');
+    const rejected = localizeNotification({ type: 'vendor_listing_reject', title: 'a', body: 'b', metadata }, translate);
+    expect(rejected.body).toContain('vendorFeed.badgesRejected.body');
+    expect(rejected.body).toContain('The photos are too dark');
+    expect(localizeNotification({ type: 'vendor_listing_reject', title: 'a', body: 'b', metadata: { entityType: 'product', entityName: 'Kopi' } }, translate).title).toContain('vendorFeed.listingRejected.title');
+  });
+
+  it.each([['approve', 'listingUpdateApproved'], ['reject', 'listingUpdateRejected'], ['change_requested', 'listingUpdateChangeRequested']])('tells a decision on a listing update (%s) from one on a listing', (action, key) => {
+    const text = localizeNotification({ type: `vendor_listing_${action}`, title: 'a', body: 'b', metadata: { entityName: 'Kopi', entityType: 'product_version' } }, translate);
+    expect(text.title).toContain(`vendorFeed.${key}.title`);
+  });
+
   it('translates a stall approval and leaves out the empty old booth', () => {
     const stored = { type: 'vendor_event_update', title: 'Your event participation is approved', body: 'stored' };
     const metadata = { kind: 'approval', eventTitle: 'Night Market', locationName: 'Hall A', startsOn: '2026-12-27', endsOn: '2026-12-30', reason: 'fixed text', changes: [{ field: 'stallNumber', before: '', after: 'A12' }] };
@@ -197,5 +211,13 @@ describe('notification localization', () => {
     const refund = localizeNotification({ type: 'order_refund', title: 'Refund processed', body: 'stored', metadata: { orderReference: 'ORD-1103' } }, translate);
     expect(refund.body).toContain('notifications.events.orderRefund.bodyWithOrder');
     expect(refund.body).toContain('ORD-1103');
+  });
+
+  it('names the voucher that went back to draft', () => {
+    const row = { type: 'vendor_voucher_returned', title: 'Voucher returned to draft', body: 'Stored text' };
+    const result = localizeNotification({ ...row, metadata: { entityType: 'voucher', entityName: 'Lunch deal' } }, translate);
+    expect(result.title).toContain('vendorFeed.voucherReturned.title');
+    expect(result.body).toContain('Lunch deal');
+    expect(localizeNotification({ ...row, metadata: {} }, translate).body).toBe('Stored text');
   });
 });

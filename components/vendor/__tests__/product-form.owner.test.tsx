@@ -11,7 +11,6 @@ const mocks = vi.hoisted(() => ({ fetch: vi.fn(), success: vi.fn(), suggestion: 
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 vi.mock('next/image', () => ({ default: ({ src }: { src: string }) => <i data-photo={src} /> }));
 vi.mock('@/components/providers/action-feedback', () => ({ useActionFeedback: () => ({ showFeedback: vi.fn() }) }));
-vi.mock('@/components/providers/app-dialog', () => ({ useAppDialog: () => ({ confirm: vi.fn(async () => true) }) }));
 vi.mock('@/components/vendor/product-media-uploader', () => ({
   default: ({ kind = 'image', value, onUploaded }: { kind?: string; value?: string | null; onUploaded: (media: object) => void }) => (
     <button type="button" data-upload={kind === 'digital' ? 'digital' : value === null ? 'gallery' : 'cover'} onClick={() => onUploaded({ url: 'https://cdn.example.invalid/new.jpg', fileName: 'new.jpg' })} />
@@ -57,7 +56,7 @@ beforeAll(async () => { document = installTestDom(); ({ createRoot } = await imp
 beforeEach(() => {
   mocks.fetch.mockReset().mockImplementation(async (url: string) => ({
     ok: true,
-    json: async () => ({ data: url.endsWith('/suggestions') ? { suggestion: mocks.suggestion } : { review_status: 'approved' } }),
+    json: async () => ({ data: url.endsWith('/suggestions') ? { suggestion: mocks.suggestion, generationId: 'generation-1' } : { review_status: 'approved' } }),
   }));
   mocks.success.mockReset();
   vi.stubGlobal('fetch', mocks.fetch);
@@ -73,7 +72,7 @@ async function render(props: Partial<FormProps> = {}) {
   });
 }
 const field = (name: string) => findElements(container, (element) => (element.getAttribute('name') ?? (element as unknown as { name?: string }).name) === name)[0];
-async function change(name: string, value: string) {
+async function change(name: string, value: string | number) {
   const element = field(name) as unknown as Record<string, { onChange: (event: unknown) => void }>;
   const propsKey = Object.keys(element).find((key) => key.startsWith('__reactProps'))!;
   await act(async () => { element[propsKey].onChange({ type: 'change', target: { name, value } }); });
@@ -85,7 +84,7 @@ async function click(attribute: string, value?: string) {
 const saveButton = () => findOne(container, (element) => element.tagName === 'BUTTON' && element.textContent.includes('productForm.submitReview'));
 async function save() { await act(async () => { saveButton().click(); }); }
 const sent = () => mocks.fetch.mock.calls.filter(([, init]) => init.method === 'PATCH').map(([, init]) => JSON.parse(init.body));
-const notice = () => container.textContent.includes('productForm.ownerReviewNotice');
+const notice = () => container.textContent.includes('productForm.updateReviewNotice');
 
 describe('ProductForm for owners', () => {
   it('shows content fields only', async () => {
@@ -166,12 +165,12 @@ describe('ProductForm for owners', () => {
   });
 
   it.each([
-    ['approved activity', { productType: 'activity', categoryId: activityId }, 'approved', true],
-    ['approved bookable food', { requiresBooking: true }, 'approved', true],
-    ['approved food', {}, 'approved', false],
-    ['pending activity', { productType: 'activity', categoryId: activityId }, 'pending_review', false],
-  ] as const)('warns before saving an %s only when it goes back to review', async (_label, data, reviewStatus, expected) => {
-    await render({ initialData: { ...saved, ...data, reviewStatus } });
+    ['approved activity', { productType: 'activity', categoryId: activityId }, { isRoutine: false, pendingPhotos: null }, true],
+    ['approved bookable food', { requiresBooking: true }, { isRoutine: false, pendingPhotos: null }, true],
+    ['approved food', {}, { isRoutine: true, pendingPhotos: null }, false],
+    ['pending activity', { productType: 'activity', categoryId: activityId }, undefined, false],
+  ] as const)('says before saving an %s when the change waits for review', async (_label, data, approved, expected) => {
+    await render({ initialData: { ...saved, ...data }, approved: approved && { ...approved } });
     expect(notice()).toBe(false);
     await click('data-types');
     expect(notice()).toBe(false);
@@ -179,8 +178,19 @@ describe('ProductForm for owners', () => {
     expect(notice()).toBe(expected);
   });
 
-  it('warns when the new category needs review', async () => {
-    await render();
+  it('can drop a photo of the open update, but not one customers already see', async () => {
+    const pending = 'https://cdn.example.invalid/pending.jpg';
+    await render({ initialData: { ...saved, gallery: [...saved.gallery!, { url: pending }] }, approved: { isRoutine: false, pendingPhotos: [pending] } });
+    const removeButtons = findElements(container, (element) => element.getAttribute('aria-label') === 'productForm.removeGalleryImage');
+    expect(removeButtons).toHaveLength(1);
+    expect(saveButton().disabled).toBe(true);
+    await act(async () => { removeButtons[0].click(); });
+    await save();
+    expect(sent()).toEqual([{ gallery: [] }]);
+  });
+
+  it('says so when the new category needs review', async () => {
+    await render({ approved: { isRoutine: true, pendingPhotos: null } });
     await change('categoryId', activityId);
     expect(notice()).toBe(true);
   });
@@ -193,14 +203,30 @@ describe('product types on a manager save', () => {
     await render(manager);
     await change('name', 'New name');
     await save();
-    expect(sent()).toEqual([{ name: 'New name', submissionMode: 'review' }]);
+    expect(sent()).toEqual([{ name: 'New name', submissionMode: 'review', outletId: 'outlet-1' }]);
   });
 
   it('clears them on purpose', async () => {
     await render(manager);
     await click('data-types');
     await save();
-    expect(sent()).toEqual([{ typeSlugs: [] }]);
+    expect(sent()).toEqual([{ typeSlugs: [], outletId: 'outlet-1' }]);
+  });
+
+  it('sends the update it was opened with, so the route can refuse a stale form', async () => {
+    await render({ ...manager, initialData: { ...saved, updateVersion: null } });
+    await change('name', 'New name');
+    await save();
+    expect(sent()).toEqual([expect.objectContaining({ expectedUpdateVersion: null })]);
+  });
+
+  it('sets the price of the chosen outlet when the manager has several', async () => {
+    await render({ ...manager, initialData: { ...saved, outletPrices: [{ id: 'outlet-1', price: 12 }, { id: 'outlet-2', price: 18 }] } });
+    const select = findOne(container, (element) => element.getAttribute('id') === 'product-priceOutlet') as unknown as Record<string, { onChange: (event: unknown) => void }>;
+    await act(async () => { select[Object.keys(select).find((key) => key.startsWith('__reactProps'))!].onChange({ target: { value: 'outlet-2' } }); });
+    await change('basePrice', 20);
+    await save();
+    expect(sent()).toEqual([expect.objectContaining({ basePrice: 20, outletId: 'outlet-2' })]);
   });
 
   it('keeps them when an AI suggestion names the same category', async () => {
@@ -209,6 +235,27 @@ describe('product types on a manager save', () => {
     await click('data-ai', 'generate');
     await click('data-ai', 'apply');
     expect(findOne(container, (element) => element.hasAttribute('data-types')).getAttribute('data-types')).toBe('cafe-dessert');
+  });
+
+  it('reports an applied AI draft once and a replaced one as discarded', async () => {
+    mocks.suggestion = { title: 'Nasi lemak special', description: 'Better text', tags: ['rice'], category: 'Food' };
+    const outcomes = () => mocks.fetch.mock.calls.filter(([url]) => String(url).endsWith('/ai/generations/generation-1')).map(([, init]) => JSON.parse(init.body).outcome);
+    await render({ ...manager });
+    await click('data-ai', 'generate');
+    await click('data-ai', 'generate');
+    expect(outcomes()).toEqual(['discarded']);
+    await click('data-ai', 'apply');
+    act(() => root.render(null));
+    expect(outcomes()).toEqual(['discarded', 'applied']);
+  });
+
+  it.each([
+    ['a routine listing', { isRoutine: true, pendingPhotos: null }, true],
+    ['a routine listing with an open update', { isRoutine: true, pendingPhotos: [] }, false],
+    ['a listing whose changes wait for review', { isRoutine: false, pendingPhotos: null }, false],
+  ])('offers the draft button on %s that is approved: %#', async (_label, approved, expected) => {
+    await render({ ...manager, approved });
+    expect(container.textContent.includes('productForm.saveDraft')).toBe(expected);
   });
 
   it('still offers every manager field and the draft button', async () => {

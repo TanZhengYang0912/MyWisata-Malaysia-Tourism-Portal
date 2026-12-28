@@ -6,6 +6,9 @@ import { formatDate, formatMYR } from '@/lib/i18n/format';
 import type { AppLocale } from '@/lib/i18n/locale';
 import type { OperatingHours } from '@/backend/core/types';
 import { OPERATING_HOUR_WEEKDAYS } from '@/backend/core/types';
+import { ListingChanges } from '@/components/shared/listing-changes';
+import type { SimilarListing } from '@/lib/vendor/similar-listings';
+import { SimilarListings } from './similar-listings';
 
 type Named = { name?: string | null } | null;
 type SubmittedItem = {
@@ -37,11 +40,11 @@ type SubmittedItem = {
   valid_from?: string | null;
   valid_until?: string | null;
 };
-type Detail = { item: SubmittedItem; images: string[] };
+type Detail = { item: SubmittedItem; images?: string[]; proposed?: Record<string, unknown>; similar?: SimilarListing[] | null };
 type Fact = { field: string; value: string };
 
 /** The submitted content itself, so a decision is not made from the name alone. */
-export function SubmissionDetails({ entityType, entityId, version, locale }: { entityType: 'outlet' | 'product' | 'voucher'; entityId: string; version: string; locale: AppLocale }) {
+export function SubmissionDetails({ entityType, entityId, version, locale }: { entityType: 'outlet' | 'product' | 'product_version' | 'voucher'; entityId: string; version: string; locale: AppLocale }) {
   const { t } = useTranslation('admin');
   const [detail, setDetail] = useState<Detail | null>(null);
   const [failed, setFailed] = useState(false);
@@ -62,7 +65,23 @@ export function SubmissionDetails({ entityType, entityId, version, locale }: { e
   if (failed) return <p role="alert" className="rounded-xl border border-destructive/30 p-4 text-destructive">{t('catalogue.submission.failed')}</p>;
   if (!detail) return <div role="status" aria-label={t('catalogue.submission.loading')} className="h-40 animate-pulse rounded-xl bg-muted" />;
 
-  const { item, images } = detail;
+  const { item, images = [], proposed, similar } = detail;
+  if (proposed) {
+    return (
+      <div className="space-y-3">
+        <section aria-labelledby="listing-update-title" className="rounded-xl bg-muted p-4">
+          <h3 id="listing-update-title" className="mb-3 font-semibold text-foreground">{t('catalogue.update.title')}</h3>
+          <ListingChanges
+            live={item}
+            proposed={proposed}
+            productTypeLabel={(value) => t(`catalogue.submission.types.${value}`, value)}
+            typeSlugLabel={(value) => t(`catalogue.submission.typeSlugs.${value}`, value)}
+          />
+        </section>
+        <SimilarListings listings={similar ?? null} />
+      </div>
+    );
+  }
   const facts = (entityType === 'product' ? productFacts() : entityType === 'outlet' ? outletFacts() : voucherFacts()).filter((fact) => fact.value);
 
   function productFacts(): Fact[] {
@@ -117,32 +136,35 @@ export function SubmissionDetails({ entityType, entityId, version, locale }: { e
   }
 
   return (
-    <div className="space-y-4 rounded-xl bg-muted p-4">
-      {images.length > 0 ? (
-        <ul className="flex gap-2 overflow-x-auto pb-1">
-          {images.map((url, index) => (
-            <li key={url} className="shrink-0">
-              <a href={url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary">
-                {/* eslint-disable-next-line @next/next/no-img-element -- submitted photos are shown to staff as uploaded */}
-                <img src={url} alt={t('catalogue.submission.photo', { number: index + 1 })} className="h-32 w-40 object-cover" />
-              </a>
-            </li>
+    <div className="space-y-3">
+      <div className="space-y-4 rounded-xl bg-muted p-4">
+        {images.length > 0 ? (
+          <ul className="flex gap-2 overflow-x-auto pb-1">
+            {images.map((url, index) => (
+              <li key={url} className="shrink-0">
+                <a href={url} target="_blank" rel="noopener noreferrer" className="block overflow-hidden rounded-xl outline-none focus-visible:ring-2 focus-visible:ring-primary">
+                  {/* eslint-disable-next-line @next/next/no-img-element -- submitted photos are shown to staff as uploaded */}
+                  <img src={url} alt={t('catalogue.submission.photo', { number: index + 1 })} className="h-32 w-40 object-cover" />
+                </a>
+              </li>
+            ))}
+          </ul>
+        ) : entityType !== 'voucher' && <p className="font-medium text-amber-800 dark:text-amber-300">{t('catalogue.submission.noPhotos')}</p>}
+        {entityType === 'product' && (
+          item.description
+            ? <p className="max-h-48 overflow-y-auto whitespace-pre-line break-words text-foreground">{item.description}</p>
+            : <p className="font-medium text-amber-800 dark:text-amber-300">{t('catalogue.submission.noDescription')}</p>
+        )}
+        <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
+          {facts.map((fact) => (
+            <div key={fact.field} className="min-w-0">
+              <dt className="text-xs text-muted-foreground">{t(`catalogue.submission.fields.${fact.field}`)}</dt>
+              <dd className="mt-0.5 whitespace-pre-line break-words font-medium tabular-nums text-foreground">{fact.value}</dd>
+            </div>
           ))}
-        </ul>
-      ) : entityType !== 'voucher' && <p className="font-medium text-amber-800 dark:text-amber-300">{t('catalogue.submission.noPhotos')}</p>}
-      {entityType === 'product' && (
-        item.description
-          ? <p className="max-h-48 overflow-y-auto whitespace-pre-line break-words text-foreground">{item.description}</p>
-          : <p className="font-medium text-amber-800 dark:text-amber-300">{t('catalogue.submission.noDescription')}</p>
-      )}
-      <dl className="grid gap-x-6 gap-y-3 sm:grid-cols-2">
-        {facts.map((fact) => (
-          <div key={fact.field} className="min-w-0">
-            <dt className="text-xs text-muted-foreground">{t(`catalogue.submission.fields.${fact.field}`)}</dt>
-            <dd className="mt-0.5 whitespace-pre-line break-words font-medium tabular-nums text-foreground">{fact.value}</dd>
-          </div>
-        ))}
-      </dl>
+        </dl>
+      </div>
+      {similar !== undefined && <SimilarListings listings={similar} />}
     </div>
   );
 }

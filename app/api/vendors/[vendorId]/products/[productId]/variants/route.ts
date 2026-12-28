@@ -3,7 +3,7 @@
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { variantCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
-import { findListingsSoldElsewhere, getScopedProduct, scopeVariantInventory } from '@/lib/vendor/product-scope';
+import { getScopedProduct, isListingSoldElsewhere, scopeVariantInventory } from '@/lib/vendor/product-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string }> }
@@ -51,8 +51,7 @@ export async function POST(request: Request, { params }: Props) {
   const body = parsed.data;
 
   try {
-    const soldElsewhere = await findListingsSoldElsewhere(supabase, [productId], access.access.outletIds);
-    if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING_CONTENT', 'This listing is also sold at other outlets, so its options cannot be changed here. You can still change the stock.', 409);
+    if (await isListingSoldElsewhere(supabase, productId, access.access.outletIds)) return apiFail('SHARED_LISTING_CONTENT', 'This listing is also sold at other outlets, so its options cannot be changed here. You can still change the stock.', 409);
   } catch {
     return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
   }

@@ -32,6 +32,7 @@ export interface OutletRendererOutlet {
   wheelchair_accessible?: boolean | null;
   pet_friendly?: boolean | null;
   badgeSlugs?: string[];
+  badgeLabels?: Record<string, string>;
   accommodationTypeSlugs?: string[];
   logoUrl?: string | null;
   shopPhotos?: string[];

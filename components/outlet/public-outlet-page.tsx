@@ -29,6 +29,7 @@ import type { Activity, OperatingHours, PriceRule } from "@/backend/core/types";
 import { getCachedOutletRatings, getCachedPublicVendorPage } from "@/lib/cache/catalogue-cache";
 import { buildVendorLocationRows } from "@/lib/customer/vendor-page";
 import { getVendorVisual } from "@/lib/customer/vendor-visual";
+import { loadBadgeLabels } from "@/lib/outlet-badge-labels";
 import type { VendorLocationRow } from "@/components/customer/vendor-location-list";
 
 
@@ -263,7 +264,8 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
   const visibleGallery = selectOutletPhotos({ isHotel, isPublished, managerPhotos: document.gallery, samplePhotos: availableGallery }).filter((item) => item.url !== heroImageUrl);
   const windowFilters = voucherWindowFilters();
   // A hotel's reviews are its rooms' reviews; any other outlet shows those of every product.
-  const [reviewPage, reviewSummary, otherOutlets, voucherQuery] = await Promise.all([
+  const [badgeLabels, reviewPage, reviewSummary, otherOutlets, voucherQuery] = await Promise.all([
+    loadBadgeLabels(publicOutlet.badgeSlugs, locale),
     getScopedReviewPage("outlet", outletId, { page: 1, pageSize: 6, productCategorySlug: isHotel ? STAY_SLUG : undefined }, db),
     getReviewRatingSummary(isHotel ? "outlet_accommodation" : "outlet", outletId, createServiceClient()),
     !isHotel && outlets.length > 1 ? readOtherOutlets(vendorId, outletId) : [],
@@ -387,6 +389,7 @@ export async function renderPublicOutletPage({ params, searchParams }: PublicOut
 
   const stayOutlet = {
     ...publicOutlet,
+    badgeLabels,
     // Without a street address the profile makes one up from the city; the page then shows the city only.
     address: outlet.address?.trim() || null,
     ...(stayIds.length && {

@@ -28,25 +28,28 @@ import {
   dropHiddenProductFields,
   validateProductReviewReadiness,
 } from '@/lib/vendor/product-form-helpers';
-import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
+import { isRoutineListing } from '@/lib/vendor/moderation-policy';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
 import type { ListingSuggestion } from '@/lib/ai/listing-suggestions';
 import { canonicalCategorySlug, normalizeCategoryRows, type CanonicalCategoryOption } from '@/lib/customer/discovery-categories';
 import { isRealCategorySlug } from '@/lib/customer/discovery-categories';
+import { catalogueErrorKey } from '@/lib/vendor/catalogue-error';
 import { useTranslation } from 'react-i18next';
 import { formatMYRNumber } from '@/lib/i18n/format';
 import { ProductTypeSelector } from '@/components/vendor/product-type-selector';
-import { useAppDialog } from '@/components/providers/app-dialog';
+import { useAiDraftOutcome } from '@/hooks/use-ai-draft-outcome';
 import { requestErrorMessage } from '@/lib/request-error-message';
 
 interface Props {
   vendorId: string;
   outletIds?: string[];
-  initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean; reviewStatus?: string; listingStatus?: string; soldElsewhere?: boolean };
+  initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean; reviewStatus?: string; listingStatus?: string; soldElsewhere?: boolean; outletPrices?: { id: string; price?: number }[]; updateVersion?: string | null };
   /** Vendor owners edit the public content of a saved listing; every other field stays with the outlet manager. */
   contentOnly?: boolean;
+  /** For an approved listing: whether it is in a routine category now, and the photos an open update adds (null without one). */
+  approved?: { isRoutine: boolean; pendingPhotos: string[] | null };
   onSuccess?: () => void;
   onClose?: () => void;
 }
@@ -72,13 +75,13 @@ const LABEL_CLASS = 'mb-1.5 block text-xs font-medium text-foreground';
 type ListingContent = Partial<Pick<ProductCreate, (typeof OWNER_LISTING_FIELDS)[number]>>;
 
 /** The content fields that differ from the saved listing. Cleared text, tags and cover come back as empty values. */
-function getChangedContent(saved: ListingContent, values: Record<string, unknown>): ListingContent {
-  const savedPhotos = new Set(saved.gallery?.map((photo) => photo.url));
+function getChangedContent(saved: ListingContent, values: Record<string, unknown>, pendingPhotos: string[] = []): ListingContent {
+  const savedPhotos = new Set(saved.gallery?.map((photo) => photo.url).filter((url) => !pendingPhotos.includes(url)));
   const read = (source: Record<string, unknown>): ListingContent => ({
     name: String(source.name || '').trim(),
     description: String(source.description || '').trim(),
     coverUrl: String(source.coverUrl || ''),
-    // The route can only add photos, so only new ones count.
+    // The route can only add photos, so only new ones and those of an open update count.
     gallery: ((source.gallery || []) as NonNullable<ListingContent['gallery']>).filter((photo) => !savedPhotos.has(photo.url)),
     tags: normalizeProductTags(source.tags),
     categoryId: String(source.categoryId || saved.categoryId || ''),
@@ -99,11 +102,10 @@ const READINESS_MESSAGE_KEYS: Record<string, string> = {
 };
 const FIELDS_WITH_MESSAGE = new Set(['name', 'basePrice', 'categoryId', 'coverUrl', 'outletId', 'availableStock', 'lowStockThreshold', 'defaultCapacity', 'digitalAssetUrl']);
 
-export default function ProductForm({ vendorId, outletIds, initialData, contentOnly = false, onSuccess, onClose }: Props) {
+export default function ProductForm({ vendorId, outletIds, initialData, contentOnly = false, approved, onSuccess, onClose }: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
-  const { confirm } = useAppDialog();
   const [serverError, setServerError] = useState<string | null>(null);
   const [outlets, setOutlets] = useState<{ id: string; name: string; city?: string | null; state?: string | null }[]>([]);
   const [categories, setCategories] = useState<CanonicalCategoryOption[]>([]);
@@ -111,16 +113,21 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
   const [suggestionMessage, setSuggestionMessage] = useState<string | null>(null);
   const [suggestionDraft, setSuggestionDraft] = useState<ListingSuggestion | null>(null);
   const [suggestionError, setSuggestionError] = useState<string | null>(null);
+  const aiOutcome = useAiDraftOutcome(vendorId);
   // Which suggested fields the vendor chose to apply; nothing is written until Apply.
   const [suggestionPicks, setSuggestionPicks] = useState<Record<SuggestionField, boolean>>(ALL_SUGGESTION_PICKS);
   const [submitIntent, setSubmitIntent] = useState<'draft' | 'review'>('review');
   const [showCoverUrlInput, setShowCoverUrlInput] = useState(false);
+  // A listing sold at several of the manager's outlets has a price at each one.
+  const outletPrices = !contentOnly && initialData?.outletPrices && initialData.outletPrices.length > 1 ? initialData.outletPrices : null;
+  const [priceOutletId, setPriceOutletId] = useState(initialData?.outletId);
+  const savedPrice = outletPrices?.find((outlet) => outlet.id === priceOutletId)?.price ?? initialData?.basePrice;
   const supabase = createClient();
   const validationSchema = initialData?.id ? productUpdateBaseSchema : productCreateBaseSchema;
   const formSchema = validationSchema.extend({
     tags: z.union([z.string(), z.array(z.string().max(50)).max(20)]).optional(),
   }).superRefine((data, context) => {
-    if (initialData?.id && data.basePrice !== undefined && !canProductKeepPrice(data.basePrice, initialData.basePrice)) {
+    if (initialData?.id && data.basePrice !== undefined && !canProductKeepPrice(data.basePrice, savedPrice)) {
       context.addIssue({ code: z.ZodIssueCode.custom, path: ['basePrice'], message: PRICE_REQUIRED_MESSAGE });
     }
     if (data.productType && data.requiresBooking === true && !canProductRequireBooking(data.productType)) {
@@ -135,7 +142,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const validateForm = vendorFormResolver(formSchema as any, t) as Resolver<any>;
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const { register, handleSubmit, getValues, setValue, setFocus, watch, formState: { errors, isSubmitting, dirtyFields } } = useForm<any>({
+  const { register, handleSubmit, getValues, resetField, setValue, setFocus, watch, formState: { errors, isSubmitting, dirtyFields } } = useForm<any>({
     resolver: (values, context, options) => validateForm(dropHiddenProductFields(values), context, options),
     shouldFocusError: true,
     defaultValues: buildProductFormDefaults(initialData),
@@ -155,19 +162,16 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
   const typeSlugs = (watch('typeSlugs') || []) as string[];
   const gallery = (watch('gallery') || []) as { url: string; alt?: string }[];
   const coverUrl = watch('coverUrl');
-  const changedContent = contentOnly ? getChangedContent(initialData ?? {}, watch()) : null;
+  const pendingPhotos = approved?.pendingPhotos ?? [];
+  const changedContent = contentOnly ? getChangedContent(initialData ?? {}, watch(), pendingPhotos) : null;
   const hasNoChanges = changedContent !== null && Object.keys(changedContent).length === 0;
-  // Types never need a review; for the rest the route's own rule decides.
-  const returnsToReview = changedContent !== null && initialData?.reviewStatus === 'approved'
-    && Object.keys(changedContent).some((field) => field !== 'typeSlugs')
-    && resolveProductModerationState({
-      vendorApproved: true,
-      categorySlug: selectedCategory?.slug,
-      productType,
-      requiresBooking: Boolean(initialData?.requiresBooking),
-      currentReviewStatus: initialData.reviewStatus,
-      needsReview: true,
-    }).review_status !== 'approved';
+  // Types, price and stock never wait for review; for the rest the route's own rule decides.
+  const changedFieldNames = changedContent ? Object.keys(changedContent)
+    : Object.keys(dirtyFields).filter((field) => !['basePrice', 'defaultCapacity', 'availableStock', 'lowStockThreshold', 'submissionMode'].includes(field));
+  const isNextRoutine = isRoutineListing({ categorySlug: selectedCategory?.slug, productType, requiresBooking: effectiveRequiresBooking });
+  const waitsForReview = approved !== undefined && !(approved.isRoutine && isNextRoutine) && changedFieldNames.some((field) => field !== 'typeSlugs');
+  // A draft takes the listing off sale and drops its open update, so it is not offered where an update waits beside it.
+  const canSaveDraft = !contentOnly && (!approved || (approved.isRoutine && !approved.pendingPhotos));
 
   useEffect(() => {
     let outletsQuery = supabase.from('outlets').select('id, name, city, state').eq('vendor_id', vendorId);
@@ -231,6 +235,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
       const suggestion = payload.data?.suggestion;
       if (!suggestion) throw new Error(t('productForm.aiNoSuggestion'));
       setSuggestionDraft(suggestion);
+      aiOutcome.track(payload.data?.generationId);
       setSuggestionPicks(ALL_SUGGESTION_PICKS);
       setSuggestionMessage(t('productForm.draftReady'));
     } catch (error) {
@@ -257,6 +262,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
       setValue('typeSlugs', [], { shouldDirty: true, shouldValidate: true });
     }
     setSuggestionDraft(null);
+    aiOutcome.settle('applied');
     setSuggestionMessage(t('productForm.draftApplied'));
   }
 
@@ -301,7 +307,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
       digitalAssetName: data.productType === 'digital' ? (data.digitalAssetName || undefined) : undefined,
       digitalAssetType: data.productType === 'digital' ? (data.digitalAssetType || undefined) : undefined,
       digitalAssetSize: data.productType === 'digital' && data.digitalAssetSize != null ? Number(data.digitalAssetSize) : undefined,
-      gallery: gallery.length ? gallery : undefined,
+      gallery: gallery.length || pendingPhotos.length ? gallery : undefined,
       ...(initialData?.id ? {} : { outletId: data.outletId }),
     };
     if (intent === 'review') {
@@ -324,21 +330,6 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
         return;
       }
     }
-    if (!contentOnly && intent === 'review' && initialData?.id && initialData.listingStatus === 'active' && initialData.reviewStatus === 'approved') {
-      // Saving takes a live listing that needs review off sale, so the shop decides knowing that.
-      // Owners already read the same notice above the button.
-      const changesContent = Object.keys(dirtyFields).some((field) => !['basePrice', 'defaultCapacity', 'typeSlugs', 'availableStock', 'lowStockThreshold', 'submissionMode', 'outletId'].includes(field));
-      const next = resolveProductModerationState({
-        vendorApproved: true,
-        categorySlug: selectedCategory?.slug,
-        productType: normalizedData.productType,
-        requiresBooking: normalizedData.requiresBooking,
-        currentReviewStatus: initialData.reviewStatus,
-        currentStatus: initialData.listingStatus,
-        needsReview: changesContent,
-      });
-      if (next.status === 'inactive' && !await confirm(t('productForm.offlineUntilApproved'), { confirmLabel: t('productForm.submitReview') })) return;
-    }
     try {
       const isEdit = !!initialData?.id;
       const url = isEdit
@@ -350,7 +341,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
       const taxonomyOnly = Boolean(isEdit && dirtyFields.typeSlugs && changedFields.length === 0);
       const inventoryOnlySetup = Boolean(initialData?.id && initialData.inventoryConfigured === false && initialData.inventorySetupSingleEntry !== false && !contentFields.some((field) => dirtyFields[field]));
       const requestData = contentOnly
-        ? getChangedContent(initialData ?? {}, data)
+        ? getChangedContent(initialData ?? {}, data, pendingPhotos)
         : taxonomyOnly
         ? { typeSlugs: normalizedData.typeSlugs }
         : inventoryOnlySetup
@@ -372,21 +363,28 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(requestData),
+        body: JSON.stringify(isEdit ? {
+          ...requestData,
+          ...(contentOnly ? {} : { outletId: priceOutletId }),
+          expectedUpdateVersion: initialData.updateVersion,
+        } : requestData),
       });
 
       const result = await res.json().catch(() => null);
       if (!res.ok) {
         const detail = result?.error?.details?.fieldErrors;
         const fieldMessage = detail && Object.values(detail).flat().find(Boolean);
-        const message = result?.error?.code === 'SHARED_LISTING_CONTENT'
-          ? t('ui.products.sharedContent')
+        const errorKey = result?.error?.code === 'SHARED_LISTING_CONTENT' ? 'ui.products.sharedContent' : catalogueErrorKey(result?.error?.code);
+        const message = errorKey
+          ? t(errorKey)
           : String(fieldMessage || result?.error?.message || t('productForm.saveFailed'));
         setServerError(message);
         showFeedback('error', message);
         return;
       }
-      const feedbackKey = result?.data?.review_status === 'pending_review'
+      const feedbackKey = result?.data?.update_in_review
+        ? 'productForm.updateSubmitted'
+        : result?.data?.review_status === 'pending_review'
         ? 'productForm.submitted'
         : result?.data?.review_status === 'draft'
           ? 'productForm.savedDraft'
@@ -483,7 +481,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
           })()}
           onGenerate={() => void suggestListing()}
           onApply={suggestionDraft && SUGGESTION_FIELDS.some((field) => suggestionPicks[field]) ? applySuggestion : undefined}
-          onDiscard={suggestionDraft ? () => setSuggestionDraft(null) : undefined}
+          onDiscard={suggestionDraft ? () => { setSuggestionDraft(null); aiOutcome.settle('discarded'); } : undefined}
         />
         {suggestionMessage && <p className="text-xs font-medium text-primary" role="status">{suggestionMessage}</p>}
 
@@ -516,6 +514,23 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
           </div>
 
           <div className={contentOnly ? undefined : 'grid gap-4 sm:grid-cols-3'}>
+            {outletPrices && (
+              <div className="sm:col-span-full">
+                <label htmlFor="product-priceOutlet" className={LABEL_CLASS}>{t('productForm.priceOutlet')}</label>
+                <select
+                  id="product-priceOutlet"
+                  value={priceOutletId}
+                  onChange={(event) => {
+                    const next = outletPrices.find((outlet) => outlet.id === event.target.value);
+                    setPriceOutletId(event.target.value);
+                    resetField('basePrice', { defaultValue: next?.price });
+                  }}
+                  className={FIELD_CLASS}
+                >
+                  {outletPrices.map(({ id }) => <option key={id} value={id}>{outlets.find((outlet) => outlet.id === id)?.name ?? t('productForm.loadingOutlet')}</option>)}
+                </select>
+              </div>
+            )}
             {!contentOnly && <div>
               <label htmlFor="product-productType" className={LABEL_CLASS}>{t('productForm.typeRequired')}</label>
               <select
@@ -651,7 +666,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
                 {gallery.map((media, index) => (
                   <div key={media.url} className="group relative overflow-hidden rounded-xl border border-border">
                     <NextImage unoptimized width={800} height={800} src={media.url} alt={media.alt || t('productForm.galleryImageAlt', { count: index + 1 })} className="h-16 w-full object-cover" />
-                    {!(contentOnly && initialData?.gallery?.some((saved) => saved.url === media.url)) && <button
+                    {!(contentOnly && initialData?.gallery?.some((saved) => saved.url === media.url && !pendingPhotos.includes(media.url))) && <button
                       type="button"
                       onClick={() => setValue('gallery', gallery.filter((_, itemIndex) => itemIndex !== index), { shouldDirty: true })}
                       className="absolute right-1 top-1 cursor-pointer rounded-full bg-foreground/75 p-1.5 text-background opacity-0 transition-[opacity,background-color,scale] duration-150 hover:bg-foreground hover:text-background active:scale-[0.9] group-hover:opacity-100 motion-reduce:active:scale-100"
@@ -673,7 +688,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
               <label htmlFor="product-outletId" className={LABEL_CLASS}>{t('productForm.outletRequired')}</label>
               {initialData?.id ? (
                 <div className="flex min-h-10 flex-col justify-center rounded-xl border border-border/70 bg-muted/35 px-3.5 py-2 text-sm text-foreground">
-                  <span className="font-medium">{outlets.find((outlet) => outlet.id === initialData.outletId)?.name || t('productForm.loadingOutlet')}</span>
+                  <span className="font-medium">{outlets.filter((outlet) => outletPrices ? outletPrices.some(({ id }) => id === outlet.id) : outlet.id === initialData.outletId).map((outlet) => outlet.name).join(', ') || t('productForm.loadingOutlet')}</span>
                   <span className="text-[11px] text-muted-foreground">{t('productForm.outletLocked')}</span>
                 </div>
               ) : (
@@ -824,9 +839,9 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
         </div>}
       </div>
 
-      {returnsToReview && (
+      {waitsForReview && (
         <p className="shrink-0 bg-amber-50/90 px-6 py-2.5 text-xs leading-5 text-amber-900 dark:bg-amber-500/10 dark:text-amber-200" role="status">
-          {t('productForm.ownerReviewNotice')}
+          {t('productForm.updateReviewNotice')}
         </p>
       )}
 
@@ -837,7 +852,7 @@ export default function ProductForm({ vendorId, outletIds, initialData, contentO
             {tCommon('actions.cancel')}
           </Button>
         )}
-        {!contentOnly && <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => submitForm('draft')} className="h-9 rounded-full border-border px-4 text-xs font-semibold">
+        {canSaveDraft && <Button type="button" variant="outline" disabled={isSubmitting} onClick={() => submitForm('draft')} className="h-9 rounded-full border-border px-4 text-xs font-semibold">
           {isSubmitting && submitIntent === 'draft' ? t('productForm.savingDraft') : t('productForm.saveDraft')}
         </Button>}
         <Button type="button" disabled={isSubmitting || hasNoChanges} onClick={() => submitForm('review')} className="h-9 rounded-full px-5 text-xs font-semibold">

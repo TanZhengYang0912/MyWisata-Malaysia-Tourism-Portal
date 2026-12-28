@@ -160,6 +160,22 @@ describe("GET /api/auth/me", () => {
     expect(mocks.resolveServerCustomerCapabilities).toHaveBeenCalledWith("user-1");
   });
 
+  it.each([
+    ["one closed outlet", [["a", "vendor-1", "closed"]], ["a"], "Outlet a", true],
+    ["several outlets, one still open", [["a", "vendor-1", "closed"], ["b", "vendor-1", "active"]], ["a", "b"], null, false],
+    ["several outlets, all closed", [["a", "vendor-1", "closed"], ["b", "vendor-1", "closed"]], ["a", "b"], null, true],
+    ["an old assignment at another vendor", [["a", "vendor-1", "active"], ["z", "vendor-2", "closed"]], ["a"], "Outlet a", false],
+  ])("describes a manager of %s", async (_label, assignments, ids, name, closed) => {
+    const originalFrom = mocks.from.getMockImplementation()!;
+    mocks.from.mockImplementation((table: string) => {
+      if (table === "user_roles") return queryResult([{ vendor_id: "vendor-1", outlet_id: "a", roles: { name: "outlet_manager" }, outlets: null }]);
+      if (table === "outlet_managers") return queryResult((assignments as string[][]).map(([id, vendor_id, status]) => ({ outlet_id: id, outlets: { vendor_id, name: `Outlet ${id}`, status } })));
+      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "shop", logo_url: null, status: "approved" });
+      return originalFrom(table);
+    });
+    expect((await (await GET()).json()).user).toMatchObject({ activeOutletIds: ids, activeOutletName: name, activeOutletClosed: closed });
+  });
+
   it("returns the active vendor name, kind, and resolved logo URL with vendor workspace details", async () => {
     const originalFrom = mocks.from.getMockImplementation()!;
     mocks.from.mockImplementation((table: string) => {

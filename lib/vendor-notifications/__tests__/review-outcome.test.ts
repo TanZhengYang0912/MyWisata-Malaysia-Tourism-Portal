@@ -29,6 +29,11 @@ describe('notifyOutletManagersOfReview', () => {
     expect(mocks.emit.mock.calls.map(([input]) => [input.outletId, input.email])).toEqual([['o1', false], ['o3', false]]);
   });
 
+  it('finds the outlet of a listing update through its listing', async () => {
+    await notifyOutletManagersOfReview(db({ notifications: notice, products: { outlet_id: 'o1' } }), { ...receipt, entityType: 'product_version', productId: 'p1' });
+    expect(mocks.emit.mock.calls.map(([input]) => [input.outletId, input.metadata.entityType])).toEqual([['o1', 'product_version']]);
+  });
+
   it('stays silent when the database sent no owner message', async () => {
     await notifyOutletManagersOfReview(db({ products: { outlet_id: 'o1' } }), receipt);
     expect(mocks.emit).not.toHaveBeenCalled();

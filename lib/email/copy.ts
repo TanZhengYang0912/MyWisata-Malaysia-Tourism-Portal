@@ -203,6 +203,7 @@ export const vendorStatusLines = {
   review_approved: ['Review result: approved', '审核结果：已通过', 'Keputusan semakan: diluluskan'],
   review_rejected: ['Review result: not approved', '审核结果：未通过', 'Keputusan semakan: tidak diluluskan'],
   review_change_requested: ['Review result: changes needed', '审核结果：需要修改', 'Keputusan semakan: perlu diubah'],
+  review_returned: ['Voucher returned to draft', '优惠券已退回草稿', 'Baucar kembali menjadi draf'],
   manager_assigned: ['Outlet manager access given', '已授予门店经理权限', 'Akses pengurus cawangan diberikan'],
   manager_removed: ['Outlet manager access removed', '已移除门店经理权限', 'Akses pengurus cawangan ditarik balik'],
   outlet_closed: ['Outlet closed', '门店已关闭', 'Cawangan ditutup'],
@@ -329,6 +330,8 @@ export function emailReason(reason: string, locale?: unknown, code?: EventEmailR
       : `Order ${confirmed[1]} is confirmed and ready to prepare.`;
   }
   if (selected !== 'en') {
+    const returned = /^([\s\S]+) got no decision from the owner within 7 days and is a draft again\. You can send it again\.$/.exec(reason);
+    if (returned) return selected === 'zh-CN' ? `老板在 7 天内没有对 ${returned[1]} 做决定，它已退回草稿。您可以再次发送。` : `Pemilik tidak membuat keputusan tentang ${returned[1]} dalam 7 hari, jadi ia kembali menjadi draf. Anda boleh menghantarnya semula.`;
     const updated = /^Order ([\w-]+) was updated\.$/.exec(reason);
     if (updated) return selected === 'zh-CN' ? `订单 ${updated[1]} 已更新。` : `Pesanan ${updated[1]} dikemas kini.`;
     const refund = /^A customer requested a refund for ([\w-]+)\. Do not hand over anything until MYLawatan has decided\.$/.exec(reason);

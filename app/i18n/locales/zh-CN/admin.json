@@ -105,7 +105,8 @@
     "Wallet Hub": "钱包管理",
     "Finance Reports": "财务报表",
     "Chat Moderation": "聊天审核",
-    "Affiliate & Bot": "推广与问答"
+    "Affiliate & Bot": "推广与问答",
+    "Management Reports": "管理报表"
   },
   "navigationSections": {
     "workspace": "工作区",
@@ -799,6 +800,7 @@
         "vendorResubmitted": "商家重新提交了申请",
         "voucherVendorApprove": "店主批准了优惠券",
         "voucherVendorReject": "店主拒绝了优惠券",
+        "voucherVendorExpired": "店主 7 天内未决定，优惠券退回草稿",
         "walletAdjusted": "调整了钱包余额",
         "walletRefunded": "退款到了钱包",
         "withdrawalRejected": "拒绝了提现",
@@ -806,7 +808,13 @@
         "withdrawalEscalated": "升级处理了提现",
         "withdrawalPayoutReconciled": "与付款服务核对了提现",
         "withdrawalPaidTransferReversed": "已付款的提现被退回",
-        "withdrawalRiskOverridden": "风险核查后放行了提现"
+        "withdrawalRiskOverridden": "风险核查后放行了提现",
+        "badgeActivated": "开启了门店标签",
+        "badgeCreated": "新增了门店标签",
+        "badgeDeactivated": "关闭了门店标签",
+        "badgeRenamed": "修改了门店标签名称",
+        "outletBadgesApprove": "批准了门店标签",
+        "outletBadgesReject": "拒绝了门店标签"
       },
       "fieldLabels": {
         "status": "状态",
@@ -825,7 +833,12 @@
         "roleName": "角色名称",
         "moduleKeys": "模块",
         "permissionKeys": "权限",
-        "isActive": "角色已启用"
+        "isActive": "角色已启用",
+        "badges": "标签",
+        "requestedBadges": "申请的标签",
+        "labelEn": "英文名称",
+        "labelMs": "马来文名称",
+        "labelZh": "中文名称"
       },
       "valueLabels": {
         "missing": "未记录",
@@ -1284,7 +1297,8 @@
       "listing": "商品",
       "outlet": "门店",
       "voucher": "优惠券",
-      "hotelProfile": "酒店资料"
+      "hotelProfile": "酒店资料",
+      "listingUpdate": "商品修改"
     },
     "errors": {
       "actionFailed": "审核操作失败",
@@ -1335,14 +1349,16 @@
         "batchTitle": "拒绝所选的 {{count}} 个项目？",
         "batchTitle_one": "拒绝所选的 {{count}} 个项目？",
         "batchTitle_other": "拒绝所选的 {{count}} 个项目？",
-        "impact": "这次提交不会上线。商家会收到原因。"
+        "impact": "这次提交不会上线。商家会收到原因。",
+        "updateImpact": "修改不会上线，当前商品保持不变。商家会收到原因。"
       },
       "change_requested": {
         "title": "要求修改“{{name}}”？",
         "batchTitle": "要求修改所选的 {{count}} 个项目？",
         "batchTitle_one": "要求修改所选的 {{count}} 个项目？",
         "batchTitle_other": "要求修改所选的 {{count}} 个项目？",
-        "impact": "商家可以修改后再次提交。"
+        "impact": "商家可以修改后再次提交。",
+        "updateImpact": "当前商品保持不变。商家可以编辑修改后重新提交。"
       }
     },
     "hotelDiff": {
@@ -1403,7 +1419,43 @@
         "usageLimit": "总使用次数",
         "perCustomer": "每位顾客次数",
         "listing": "适用商品"
+      },
+      "typeSlugs": {
+        "chinese": "中式",
+        "malay": "马来式",
+        "nyonya": "娘惹 / 土生华人",
+        "indian": "印度式",
+        "mamak": "嘛嘛档 / 街头美食",
+        "western": "西式",
+        "seafood": "海鲜",
+        "cafe-dessert": "咖啡馆 / 甜点",
+        "fusion": "融合料理",
+        "nature": "自然",
+        "adventure": "探险",
+        "cultural": "文化 / 遗产",
+        "nightlife": "夜生活",
+        "wellness": "养生 / 水疗",
+        "water": "水上活动",
+        "sightseeing": "观光 / 导览",
+        "handicrafts": "手工艺品",
+        "souvenirs": "纪念品",
+        "batik-textiles": "蜡染 / 纺织品",
+        "fashion": "时尚",
+        "jewellery": "珠宝",
+        "local-produce": "本地特产 / 食品",
+        "art-prints": "艺术品与版画",
+        "duty-free": "免税商品"
       }
+    },
+    "update": {
+      "title": "在售商品的修改"
+    },
+    "similar": {
+      "title": "相似商品",
+      "hint": "同一商家和门店中名称相近的商品，请确认不是重复商品。",
+      "none": "没有找到相似商品。",
+      "failed": "无法检查相似商品，您仍可以做出决定。",
+      "score": "相似度 {{percent}}%"
     }
   },
   "chatbot": {
@@ -4825,5 +4877,116 @@
     "explanation": "原因",
     "hint": "至少 10 个字符。商家会看到这个原因。",
     "waiting": "等待时间"
+  },
+  "managementReports": {
+    "tabs": {
+      "funnel": "入驻漏斗",
+      "turnaround": "审核时长",
+      "ai": "AI 使用情况",
+      "reasons": "拒绝原因"
+    },
+    "show": "显示报表",
+    "empty": "此期间没有记录。",
+    "loadError": "无法加载报表。",
+    "exported": "报表已导出。",
+    "invalidPeriod": "结束日期不能早于开始日期或晚于今天，期间最多 {{days}} 天。",
+    "untimedNote": "没有提交时间记录的决定不计入时长和 2 天的数字。",
+    "notRecorded": "未记录",
+    "inHours": "{{label}}（小时）",
+    "catalogueItem": "目录：{{item}}",
+    "stages": {
+      "submitted": "已提交",
+      "information_requested": "要求补充资料",
+      "approved": "已批准",
+      "rejected": "已拒绝",
+      "waiting": "等待决定"
+    },
+    "queues": {
+      "vendor": "商家申请",
+      "catalogue": "目录（全部类型）"
+    },
+    "items": {
+      "outlet": "门店",
+      "product": "商品",
+      "product_version": "商品更新",
+      "voucher": "优惠券",
+      "hotel_profile": "酒店资料"
+    },
+    "surfaces": {
+      "listing": "商品",
+      "business_profile": "商家资料",
+      "outlet_page": "门店页面",
+      "inbox_reply": "收件箱回复"
+    },
+    "columns": {
+      "stage": "阶段",
+      "inPeriod": "本期",
+      "ofSubmitted": "本期提交的申请中",
+      "conversion": "转化率",
+      "queue": "队列",
+      "decisions": "决定数",
+      "median": "中位数",
+      "p90": "第 90 百分位",
+      "average": "平均",
+      "withinTarget": "2 天内",
+      "overTarget": "超过 2 天",
+      "untimed": "无提交时间",
+      "surface": "写作位置",
+      "generated": "生成草稿",
+      "applied": "已采用",
+      "discarded": "已放弃",
+      "undecided": "未记录选择",
+      "applyRate": "采用率",
+      "withoutDraft": "未生成草稿的请求（至少）",
+      "reason": "原因",
+      "vendorInformationRequested": "申请：要求补充资料",
+      "vendorRejected": "申请：拒绝",
+      "catalogueChangeRequested": "目录：要求修改",
+      "catalogueRejected": "目录：拒绝",
+      "total": "合计",
+      "share": "占比"
+    }
+  },
+  "outletBadges": {
+    "title": "门店标签",
+    "requests": "等待审核（{{total}}）",
+    "noRequests": "目前没有等待审核的标签。",
+    "current": "目前显示",
+    "proposed": "批准后显示",
+    "none": "无",
+    "approveFor": "批准 {{name}} 的标签",
+    "rejectFor": "拒绝 {{name}} 的标签",
+    "list": "标签清单",
+    "empty": "还没有标签",
+    "form": {
+      "labelEn": "英文名称",
+      "labelMs": "马来文名称",
+      "labelZh": "中文名称",
+      "add": "新增标签",
+      "save": "保存名称"
+    },
+    "rename": "改名",
+    "renameFor": "修改 {{name}} 的名称",
+    "turnOn": "开启",
+    "turnOnFor": "开启 {{name}}",
+    "turnOff": "关闭",
+    "turnOffFor": "关闭 {{name}}",
+    "turnOffTitle": "关闭“{{name}}”？",
+    "turnOffImpact": "顾客将不会在任何门店看到它，店主也不能再选择。重新开启后会恢复。",
+    "success": {
+      "approve": "已批准 {{name}} 的标签",
+      "reject": "已拒绝 {{name}} 的标签",
+      "added": "已新增标签",
+      "renamed": "标签名称已修改",
+      "on": "标签已开启",
+      "off": "标签已关闭"
+    },
+    "errors": {
+      "load": "无法加载此清单",
+      "save": "无法保存，请再试一次。",
+      "duplicate": "已有使用这个英文名称的标签。",
+      "conflict": "这个选择已更改或已处理，请重新查看清单。",
+      "ownVendor": "您不能审核自己拥有或管理的商家。"
+    }
   }
 }

@@ -52,7 +52,7 @@ describe('authorizeVendor draft owner access', () => {
     expect(result.ok).toBe(false);
     if (!result.ok) {
       expect(result.response.status).toBe(403);
-      expect((await result.response.json()).error.code).toBe('FORBIDDEN');
+      expect((await result.response.json()).error.code).toBe('VENDOR_NOT_APPROVED');
     }
   });
 
@@ -122,19 +122,20 @@ describe('product write authority', () => {
     mocks.createServiceClient.mockReturnValue({});
   });
 
-  it.each(['approved', 'suspended'])('rejects %s owners even when onboarding is requested', async (status) => {
+  it.each([
+    ['approved', 'FORBIDDEN'],
+    ['pending', 'VENDOR_NOT_APPROVED'],
+    ['rejected', 'VENDOR_NOT_APPROVED'],
+    ['suspended', 'VENDOR_SUSPENDED'],
+  ])('refuses the owner of a %s vendor with %s', async (status, code) => {
     const vendor = chain({ data: { id: VENDOR_ID, owner_id: 'owner-1', status }, error: null });
     mocks.from.mockImplementation((table: string) => table === 'vendors' ? vendor : chain({ data: [{ id: 'outlet-1' }], error: null }));
-    const result = await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerSetup: true });
+    const result = await authorizeVendorProductWrite(VENDOR_ID);
     expect(result.ok).toBe(false);
-    if (!result.ok) expect(result.response.status).toBe(403);
-  });
-
-  it.each(['pending', 'rejected'])('allows only explicit %s onboarding', async (status) => {
-    const vendor = chain({ data: { id: VENDOR_ID, owner_id: 'owner-1', status }, error: null });
-    mocks.from.mockImplementation((table: string) => table === 'vendors' ? vendor : chain({ data: [], error: null }));
-    expect((await authorizeVendorProductWrite(VENDOR_ID)).ok).toBe(false);
-    expect((await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerSetup: true })).ok).toBe(true);
+    if (!result.ok) {
+      expect(result.response.status).toBe(403);
+      expect((await result.response.json()).error.code).toBe(code);
+    }
   });
 
   it('lets only the owner of an approved vendor edit listing content', async () => {

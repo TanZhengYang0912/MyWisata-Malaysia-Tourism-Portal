@@ -49,13 +49,13 @@ describe('owner access by vendor status and route option', () => {
     ['approved', allowSuspended, 'ok'],
     ['approved', both, 'ok'],
     ['pending', none, 'ok'],
-    ['pending', requireApproved, '403 FORBIDDEN'],
+    ['pending', requireApproved, '403 VENDOR_NOT_APPROVED'],
     ['pending', allowSuspended, 'ok'],
-    ['pending', both, '403 FORBIDDEN'],
+    ['pending', both, '403 VENDOR_NOT_APPROVED'],
     ['rejected', none, 'ok'],
-    ['rejected', requireApproved, '403 FORBIDDEN'],
+    ['rejected', requireApproved, '403 VENDOR_NOT_APPROVED'],
     ['rejected', allowSuspended, 'ok'],
-    ['rejected', both, '403 FORBIDDEN'],
+    ['rejected', both, '403 VENDOR_NOT_APPROVED'],
     ['suspended', none, '403 VENDOR_SUSPENDED'],
     ['suspended', requireApproved, '403 VENDOR_SUSPENDED'],
     ['suspended', allowSuspended, 'ok'],
@@ -82,7 +82,7 @@ describe('owner access by vendor status and route option', () => {
 
   it('never lets a suspended owner write products', async () => {
     vendorWith('suspended');
-    expect(await answer(await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerSetup: true, allowOwnerContent: true }))).toBe('403 VENDOR_SUSPENDED');
+    expect(await answer(await authorizeVendorProductWrite(VENDOR_ID, { allowOwnerContent: true }))).toBe('403 VENDOR_SUSPENDED');
   });
 });
 

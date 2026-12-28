@@ -1,4 +1,5 @@
 import 'server-only';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 import { prepareExternalText } from '@/lib/chatbot/pii';
 
 export type AiProvider = 'qwencloud' | 'modelscope' | 'gemini';
@@ -23,7 +24,7 @@ function providerConfig(provider?: 'gemini'): ProviderConfig | null {
       provider: 'gemini',
       apiKey,
       baseUrl: 'https://generativelanguage.googleapis.com/v1beta/models',
-      models: ['gemini-flash-lite-latest'],
+      models: [GEMINI_TEXT_MODEL],
     };
   }
 

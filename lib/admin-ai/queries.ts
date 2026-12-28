@@ -123,12 +123,16 @@ const productsTotal: QueryDef<z.infer<typeof productStatusSchema>> = {
 
 const productsPendingReviewCount: QueryDef<z.infer<typeof emptySchema>> = {
   name: 'products_pending_review_count',
-  description: 'Count of products with review_status=pending_review (awaiting content moderation, separate from operational status).',
+  description: 'Count of products waiting for content review: new listings, and changes to approved listings that stay on sale meanwhile.',
   paramsSchema: emptySchema,
   async run(service) {
-    const { count, error } = await service.from('products').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review');
+    const [listings, updates] = await Promise.all([
+      service.from('products').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review'),
+      service.from('product_versions').select('id,products!inner(status)', { count: 'exact', head: true }).eq('status', 'pending_review').neq('products.status', 'archived'),
+    ]);
+    const error = listings.error ?? updates.error;
     if (error) throw new Error(error.message);
-    return { count: count ?? 0 };
+    return { count: (listings.count ?? 0) + (updates.count ?? 0), newListings: listings.count ?? 0, listingUpdates: updates.count ?? 0 };
   },
 };
 

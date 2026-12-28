@@ -77,10 +77,11 @@ export async function GET(request: Request) {
   const canReviewRecommendations = permissions.has('admin.recommendation.review');
   const canReadSupport = permissions.has('admin.support_tickets.manage');
   const service = createServiceClient();
-  const [vendors, outlets, products, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support] = await Promise.all([
+  const [vendors, outlets, products, listingUpdates, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support] = await Promise.all([
     canReviewVendors ? service.from('vendors').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
     canReviewCatalogue ? service.from('outlets').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review') : null,
     canReviewCatalogue ? service.from('products').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review') : null,
+    canReviewCatalogue ? service.from('product_versions').select('id,products!inner(status)', { count: 'exact', head: true }).eq('status', 'pending_review').neq('products.status', 'archived') : null,
     canReviewCatalogue ? service.from('vouchers').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review').eq('vendor_review_status', 'approved') : null,
     canReviewKyc ? service.from('kyc_submissions').select('id', { count: 'exact', head: true }).in('status', ['pending', 'info_requested']) : null,
     canReviewWithdrawals ? service.from('withdrawal_requests').select('id', { count: 'exact', head: true }).or(`status.in.(${WITHDRAWAL_REVIEW_STATUSES.join(',')}),and(status.eq.approved,payout_failure_at.not.is.null)`) : null,
@@ -90,7 +91,7 @@ export async function GET(request: Request) {
     canReadSupport ? service.from('support_tickets').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
   ]);
 
-  const results: Array<CountResult | null> = [vendors, outlets, products, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support];
+  const results: Array<CountResult | null> = [vendors, outlets, products, listingUpdates, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support];
   const failed = results.find((result) => result?.error);
   if (failed?.error && !dashboardView) {
     console.error('[admin-navigation-counts]', failed.error);
@@ -99,7 +100,7 @@ export async function GET(request: Request) {
 
   const data: Record<string, unknown> = {
     ...(vendors && !vendors.error ? { vendors: vendors.count ?? 0 } : {}),
-    ...(outlets && products && vouchers && !outlets.error && !products.error && !vouchers.error ? { catalogue: (outlets.count ?? 0) + (products.count ?? 0) + (vouchers.count ?? 0) } : {}),
+    ...(outlets && products && listingUpdates && vouchers && !outlets.error && !products.error && !listingUpdates.error && !vouchers.error ? { catalogue: (outlets.count ?? 0) + (products.count ?? 0) + (listingUpdates.count ?? 0) + (vouchers.count ?? 0) } : {}),
     ...(kyc && !kyc.error ? { kyc: kyc.count ?? 0 } : {}),
     ...(withdrawals && !withdrawals.error ? { withdrawals: withdrawals.count ?? 0 } : {}),
     ...(refunds && !refunds.error ? { refunds: refunds.count ?? 0 } : {}),

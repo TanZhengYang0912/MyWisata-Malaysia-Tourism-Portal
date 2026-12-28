@@ -2,7 +2,7 @@
 // "one of the three AI features the proposal promises."
 //
 // Same Gemini generation model already verified working for the chatbot
-// (lib/chatbot/generate.ts) — gemini-flash-lite-latest. Much simpler call
+// (lib/chatbot/generate.ts). Much simpler call
 // than the chatbot's: no retrieval, no grounding context, just a
 // single-word category classification.
 //
@@ -14,8 +14,9 @@
 
 import { classifyTicket, type TicketCategory } from './classify';
 import { prepareExternalText } from './pii';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
-const CLASSIFY_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const CLASSIFY_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const CLASSIFY_TIMEOUT_MS = 10_000;
 
 const VALID_CATEGORIES: readonly TicketCategory[] = ['booking', 'payment', 'withdrawal', 'kyc', 'technical', 'affiliate', 'vendor', 'general'];

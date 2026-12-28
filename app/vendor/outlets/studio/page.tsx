@@ -7,6 +7,7 @@ import { useAuth } from '@/hooks/use-auth';
 import OutletPageBuilder from '@/components/vendor/outlet-page-builder';
 import { outletShortName } from '@/lib/outlet-display';
 import { requestErrorMessage } from '@/lib/request-error-message';
+import { getOutletManagerDestination, getOutletManagerEditorDestination } from '@/lib/vendor/outlet-manager-navigation';
 
 interface StudioOutletRecord {
   id: string;
@@ -111,10 +112,11 @@ function VendorOutletStudioContent() {
       router.push('/vendor/outlets');
       return;
     }
+    const outletId = outlet?.id ?? requestedOutletId;
     router.push(
       outlet?.isAccommodationOutlet
-        ? '/vendor/outlets?mode=shop&edit=1'
-        : '/vendor/outlets?mode=shop',
+        ? getOutletManagerEditorDestination(true, outletId)
+        : getOutletManagerDestination(true, outletId),
     );
   };
 

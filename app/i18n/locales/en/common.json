@@ -484,6 +484,10 @@
           "title": "Voucher rejected",
           "body": "{{entityName}} was rejected."
         },
+        "voucherReturned": {
+          "title": "Voucher returned to draft",
+          "body": "{{entityName}} got no decision from the owner within 7 days. You can send it again."
+        },
         "refundApproved": {
           "title": "Refund approved",
           "body": "The refund for {{orderReference}} was approved. Do not hand over this order."
@@ -499,6 +503,26 @@
         "promotionResumed": {
           "title": "Your event promotion is visible again",
           "body": "{{promotionTitle}}. Customers can see it again."
+        },
+        "badgesApproved": {
+          "title": "Badges approved",
+          "body": "Customers now see the badges you chose for {{entityName}}."
+        },
+        "badgesRejected": {
+          "title": "Badges not approved",
+          "body": "The badges you chose for {{entityName}} were not approved."
+        },
+        "listingUpdateApproved": {
+          "title": "Listing update approved",
+          "body": "Your changes to {{entityName}} are now live."
+        },
+        "listingUpdateRejected": {
+          "title": "Listing update rejected",
+          "body": "Your changes to {{entityName}} were rejected. The current version stays live."
+        },
+        "listingUpdateChangeRequested": {
+          "title": "Listing update needs changes",
+          "body": "Your update of {{entityName}} needs changes. The current version stays live."
         }
       },
       "orderRefund": {
@@ -823,5 +847,34 @@
     "duplicate_listing": "Duplicate listing",
     "image_problem": "Image problem",
     "other": "Other"
+  },
+  "listingChanges": {
+    "live": "Current",
+    "proposed": "Proposed",
+    "empty": "Empty",
+    "yes": "Yes",
+    "no": "No",
+    "photo": "New photo {{number}}",
+    "fields": {
+      "name": "Name",
+      "cover_url": "Cover photo",
+      "gallery": "Photos to add",
+      "description": "Description",
+      "category_id": "Category",
+      "type_slugs": "Product types",
+      "tags": "Tags",
+      "product_type": "Type",
+      "requires_booking": "Booking required",
+      "default_capacity": "Default booking capacity",
+      "ticket_entry_policy": "Entry policy",
+      "ticket_entry_limit": "Entries per ticket",
+      "ticket_validity_days": "Valid for (days)",
+      "digital_asset_url": "Download file"
+    },
+    "entryPolicies": {
+      "single_entry": "One-time ticket",
+      "group_entry": "Group ticket",
+      "multi_entry": "Multi-entry pass"
+    }
   }
 }

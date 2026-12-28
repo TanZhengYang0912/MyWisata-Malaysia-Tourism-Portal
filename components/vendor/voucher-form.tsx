@@ -116,10 +116,13 @@ export default function VoucherForm({
     }).catch((error) => setServerError(error instanceof Error && error.message !== 'export_failed' ? error.message : t('ui.vouchers.loadOptionsFailed')));
   }, [t, vendorId]);
 
+  const choosesOutlet = isOutletManager && outlets.length > 1;
+  const presetOutletId = initialOutletId ?? (isOutletManager && outlets.length === 1 ? outlets[0].id : undefined);
+
   useEffect(() => {
     // The owner's select shows "All outlets" when its value is set before the outlet options exist.
-    if (initialOutletId && (isOutletManager || outlets.length)) setValue('outletId', initialOutletId, { shouldValidate: true });
-  }, [initialOutletId, isOutletManager, outlets, setValue]);
+    if (presetOutletId && (isOutletManager || outlets.length)) setValue('outletId', presetOutletId, { shouldValidate: true });
+  }, [isOutletManager, outlets, presetOutletId, setValue]);
 
   async function generateCode() {
     setGeneratingCode(true);
@@ -182,6 +185,11 @@ export default function VoucherForm({
   }
 
   function onSubmit(data: VoucherFormData) {
+    if (isOutletManager && !data.outletId) {
+      setError('outletId', { type: 'required', message: t('voucher.form.outletRequired') }, { shouldFocus: true });
+      onInvalid();
+      return;
+    }
     setPendingData(data);
   }
 
@@ -207,7 +215,7 @@ export default function VoucherForm({
   const numericDiscount = Number(discountValue);
   const numericMinSpend = Number(minSpend);
   const hasMinSpend = Number.isFinite(numericMinSpend) && numericMinSpend > 0;
-  const assignedOutletName = outlets.find((outlet) => outlet.id === (selectedOutlet || initialOutletId))?.name;
+  const assignedOutletName = outlets.find((outlet) => outlet.id === (selectedOutlet || presetOutletId))?.name;
 
   const discountHighlight = voucherType === 'bogo'
     ? (Number(buyQuantity) > 0 && Number(freeQuantity) > 0
@@ -236,7 +244,7 @@ export default function VoucherForm({
       : null,
     selectedOutlet
       ? (assignedOutletName ?? t('voucher.form.outletRestricted'))
-      : t('voucher.form.allOutlets'),
+      : isOutletManager ? null : t('voucher.form.allOutlets'),
   ].filter(Boolean);
 
   const pendingSummary = pendingData
@@ -254,7 +262,7 @@ export default function VoucherForm({
             <h2 className="text-lg font-bold tracking-[-0.015em] text-foreground">{t('voucher.form.create')}</h2>
             {isOutletManager && (
               <p className="mt-1 text-xs text-muted-foreground">
-                {assignedOutletName ? `${t('voucher.form.assignedOutlet')} · ${assignedOutletName}` : t('voucher.form.assignedOutlet')}
+                {choosesOutlet ? t('voucher.form.chooseOutlet') : assignedOutletName ? `${t('voucher.form.assignedOutlet')} · ${assignedOutletName}` : t('voucher.form.assignedOutlet')}
               </p>
             )}
           </div>
@@ -487,13 +495,13 @@ export default function VoucherForm({
           </div>
         </section>
 
-        {isOutletManager ? (
+        {isOutletManager && !choosesOutlet ? (
           <div>
             <input
               type="hidden"
               aria-label={t('voucher.form.assignedOutlet')}
-              {...register('outletId')}
-              value={initialOutletId ?? ''}
+              {...register('outletId', { setValueAs: optionalSelect })}
+              value={presetOutletId ?? ''}
               readOnly
             />
             <FieldError message={fieldError('outletId')} />
@@ -502,9 +510,9 @@ export default function VoucherForm({
           <section className="space-y-4 border-t border-border pt-5">
             <SectionTitle>{t('voucher.form.sections.where')}</SectionTitle>
             <div>
-              <FieldLabel>{t('strictMigration.specificOutletOptional')}</FieldLabel>
-              <select {...register('outletId', { setValueAs: optionalSelect })} aria-invalid={Boolean(fieldError('outletId'))} className={controlClass('outletId')}>
-                <option value="">{t('voucher.form.allOutlets')}</option>
+              <FieldLabel htmlFor="voucher-outlet" required={choosesOutlet}>{t(choosesOutlet ? 'voucher.csv.outlet' : 'strictMigration.specificOutletOptional')}</FieldLabel>
+              <select id="voucher-outlet" {...register('outletId', { setValueAs: optionalSelect })} aria-required={choosesOutlet} aria-invalid={Boolean(fieldError('outletId'))} className={controlClass('outletId')}>
+                <option value="">{t(choosesOutlet ? 'voucher.form.chooseOutlet' : 'voucher.form.allOutlets')}</option>
                 {outlets.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
               </select>
               <FieldError message={fieldError('outletId')} />

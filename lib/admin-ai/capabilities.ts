@@ -117,11 +117,13 @@ export const CAPABILITY_REGISTRY: AdminCapability[] = [
     name: 'catalogue_review',
     title: 'Catalogue',
     description:
-      'Reviewing vendor-submitted listings (outlets, products, and vouchers) that are waiting for approval before going live.',
+      'Reviewing vendor-submitted listings (outlets, products, and vouchers) that are waiting for approval before going live, and changes to listings that are already on sale.',
     path: '/admin/catalogue',
     role: 'admin_or_approver',
     actions: [
       'See every outlet, product, and voucher currently in pending_review',
+      'Compare a change to an approved listing with the version customers see now; that version stays on sale until the change is approved',
+      'See listings of the same shop and outlet with a similar name',
       'Approve an item, which sets it live/active',
       'Reject an item, which leaves it inactive',
       'Attach a review note explaining the decision',
@@ -151,6 +153,27 @@ export const CAPABILITY_REGISTRY: AdminCapability[] = [
     ],
     keywords: ['hotel amenity', 'hotel amenities', 'amenity checklist'],
     source: 'app/admin/hotel-amenities/page.tsx, app/api/admin/hotel-amenities/route.ts',
+  },
+  {
+    name: 'outlet_badges',
+    title: 'Outlet Badges',
+    description: 'Managing the badges outlets can show, and deciding the badges vendor owners choose.',
+    path: '/admin/catalogue/badges',
+    role: 'admin_or_approver',
+    actions: [
+      'Open it from Catalogue Review with the outlet badges button',
+      'See the badge choices waiting for approval, oldest first, with the badges shown now and after approval',
+      'Approve a choice, or reject it with a reason category and a reason',
+      'Add a badge with its English, Malay and Chinese names, rename it, or turn it on or off',
+    ],
+    notes: [
+      'Needs the catalogue review permission.',
+      'An outlet shows up to three badges. Customers keep seeing the approved badges while a new choice waits.',
+      'A rejection needs a reason of at least 10 characters, and the owner is told.',
+      'Turning a badge off hides it from customers on every outlet until it is turned on again.',
+    ],
+    keywords: ['outlet badge', 'outlet badges', 'badge approval'],
+    source: 'app/admin/catalogue/badges/page.tsx, app/api/admin/outlet-badges/route.ts, app/api/admin/outlet-badges/reviews/route.ts',
   },
   {
     name: 'sponsored_placements',
@@ -344,6 +367,24 @@ export const CAPABILITY_REGISTRY: AdminCapability[] = [
     ],
     keywords: ['vendor tier', 'fee tier', 'platform fee tier', 'change the platform fee', 'event fee', 'fee per item', 'commission rate'],
     source: 'app/admin/vendors/platform-fees/page.tsx, app/api/admin/vendor-fee-tiers/route.ts, app/api/admin/vendors/[id]/fee-tier/route.ts, lib/vendor/fee-tiers.ts, supabase/migrations/20261007230000_vendor_platform_fee_tiers.sql',
+  },
+  {
+    name: 'management_reports',
+    title: 'Management reports',
+    description: 'Four management reports for a chosen period: onboarding funnel, review turnaround time, AI usage and rejection reasons, each with a CSV export.',
+    path: '/admin/reports/management',
+    role: 'admin_or_approver',
+    actions: [
+      'Pick a report and a start and end date (the last 30 days by default, up to 366 days, Malaysia time)',
+      'Export the report on screen as a CSV file',
+    ],
+    notes: [
+      'Needs the admin overview permission. The vendor application figures also need the vendor permission, and the catalogue figures the catalogue review permission.',
+      'Turnaround runs from the submission to the decision it led to, and a resubmission starts again. Decisions with no recorded submission time are counted but not timed.',
+      'Decisions made before reason categories existed are shown as Not recorded.',
+    ],
+    keywords: ['management report', 'management reports', 'onboarding funnel', 'review turnaround', 'ai usage', 'rejection reasons'],
+    source: 'app/admin/reports/management/page.tsx, app/api/admin/reports/management/route.ts, lib/admin/management-reports.ts, supabase/migrations/20261228000700_management_reports.sql',
   },
   {
     name: 'payout_reports',

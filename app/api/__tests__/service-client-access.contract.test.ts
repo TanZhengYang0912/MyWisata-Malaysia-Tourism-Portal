@@ -89,6 +89,7 @@ const EXISTING: string[] = [
   "app/api/admin/refunds/[refundId]/route.ts",
   "app/api/admin/refunds/route.ts",
   "app/api/admin/report-bans/[userId]/route.ts",
+  "app/api/admin/reports/management/route.ts",
   "app/api/admin/reports/payouts/route.ts",
   "app/api/admin/system-settings/route.ts",
   "app/api/admin/tickets/[id]/route.ts",
@@ -149,6 +150,7 @@ const EXISTING: string[] = [
   "app/api/cron/reconcile-connect-payouts/route.ts",
   "app/api/cron/reconcile-toyyibpay-checkouts/route.ts",
   "app/api/cron/reconcile-wallet-topups/route.ts",
+  "app/api/cron/return-unanswered-vouchers/route.ts",
   "app/api/cron/send-event-stop-reminders/route.ts",
   "app/api/customer/budget-guard/route.ts",
   "app/api/customer/cart/route.ts",
@@ -358,6 +360,11 @@ const EXISTING: string[] = [
 
 /** Files added later, each with the reason it needs the service client. */
 const ADDED: Record<string, string> = {
+  "app/api/vendors/[vendorId]/ai/generations/[generationId]/route.ts": "only the server may write draft records; the update is limited to the caller's own open draft",
+  "app/api/admin/outlet-badges/reviews/route.ts": "catalogue reviewers only; the decision itself runs as the user",
+  "app/api/admin/outlet-badges/route.ts": "catalogue reviewers only; the badge list has no user grants",
+  "lib/outlet-badge-labels.ts": "public names of badges; the badge list has no user grants",
+  "lib/vendor-notifications/badge-review.ts": "notifies the owner after an admin decision; the route passes its client",
   "app/api/admin/catalogue/reviews/detail/route.ts": "reads unpublished submissions after admin.catalogue.review",
   "app/api/admin/promotion-campaigns/[id]/route.ts": "notifies the shops with a stall after admin.promotion_campaign.manage",
   "app/api/auth/request-reset/route.ts": "creates a recovery link after the human check; never says whether the email exists",
@@ -366,6 +373,7 @@ const ADDED: Record<string, string> = {
   "app/api/stripe/connect-status/route.ts": "writes payout status",
   "lib/events/event-pickup-access.ts": "reads the caller's own stall memberships through the client authorizeVendor already scoped",
   "app/api/vendors/[vendorId]/outlet-manager-invitations/[invitationId]/route.ts": "only the server may write invitations; authorizeVendor checks the owner and the update is limited to this vendor",
+  "app/api/vendors/[vendorId]/products/[productId]/version/route.ts": "only the server may end an update; authorizeVendorProductWrite checks the shop and getScopedProduct the listing",
   "app/api/vouchers/validate/route.ts": "only the server may write voucher_events",
   "lib/vendor-notifications/event-promotion.ts": "notifies the shop after an admin decision; the route passes its client",
   "lib/vendor-notifications/event-registration.ts": "notifies the shop after an admin decision; the route passes its client",

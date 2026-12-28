@@ -1,7 +1,7 @@
 export type VoucherReviewAction = "approve" | "reject";
 export type SuperAdminVoucherReviewAction = VoucherReviewAction | "change_requested";
 
-export type VendorVoucherReviewStatus = "pending" | "approved" | "rejected";
+export type VendorVoucherReviewStatus = "draft" | "pending" | "approved" | "rejected";
 
 export function canVendorOwnerReviewVoucher(input: {
   actorId: string;

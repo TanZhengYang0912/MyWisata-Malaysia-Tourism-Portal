@@ -50,8 +50,7 @@ export async function GET(request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId, undefined, { allowSuspended: true });
   if (!access.ok) return access.response;
-  const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
-  if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to manage voucher CSV drafts.', 403);
+  if (access.access.isOutletManager && !access.access.outletIds.length) return apiFail('FORBIDDEN', 'You have no assigned outlet to manage voucher CSV drafts for.', 403);
 
   const draftId = new URL(request.url).searchParams.get('id');
   let baseQuery = access.access.serviceDb
@@ -75,17 +74,18 @@ export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId);
   if (!access.ok) return access.response;
-  const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
-  if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to manage voucher CSV drafts.', 403);
+  if (access.access.isOutletManager && !access.access.outletIds.length) return apiFail('FORBIDDEN', 'You have no assigned outlet to manage voucher CSV drafts for.', 403);
   const parsed = await parseBody(request, saveSchema);
   if (!parsed.ok) return parsed.response;
 
   const normalizedDocument = normalizeVoucherCsvDraft(parsed.data.document as VoucherCsvDraftDocument);
-  if (access.access.isOutletManager && normalizedDocument.rows.some((row) => row.outletId && row.outletId !== managerOutletId)) {
+  if (access.access.isOutletManager && normalizedDocument.rows.some((row) => row.outletId && !access.access.outletIds.includes(row.outletId))) {
     return apiFail('FORBIDDEN', 'Voucher CSV draft contains an outlet outside your assigned scope.', 403, { reason: 'outlet is outside your assigned scope' });
   }
-  const document = access.access.isOutletManager
-    ? { ...normalizedDocument, rows: normalizedDocument.rows.map((row) => ({ ...row, outletId: managerOutletId })) }
+  // With several outlets a row may still be waiting for its outlet; importing it asks for one.
+  const onlyOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
+  const document = onlyOutletId
+    ? { ...normalizedDocument, rows: normalizedDocument.rows.map((row) => ({ ...row, outletId: onlyOutletId })) }
     : normalizedDocument;
   const db = access.access.serviceDb;
   if (parsed.data.id) {
@@ -126,8 +126,7 @@ export async function DELETE(request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId);
   if (!access.ok) return access.response;
-  const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
-  if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to manage voucher CSV drafts.', 403);
+  if (access.access.isOutletManager && !access.access.outletIds.length) return apiFail('FORBIDDEN', 'You have no assigned outlet to manage voucher CSV drafts for.', 403);
   const draftId = new URL(request.url).searchParams.get('id');
   if (!draftId || !databaseUuidSchema.safeParse(draftId).success) return apiFail('INVALID_DRAFT', 'A valid draft id is required', 400);
   let deleteQuery = access.access.serviceDb

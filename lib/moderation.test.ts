@@ -30,7 +30,7 @@ describe("moderateAccountText", () => {
 
     await expect(moderateAccountText("Please review my account fairly.", "suspension_appeal")).resolves.toEqual({ flagged: false });
     expect(fetchMock).toHaveBeenCalledWith(
-      expect.stringContaining("/v1beta/models/gemini-3.1-flash-lite:generateContent?key=test-key"),
+      expect.stringContaining("/v1beta/models/gemini-3.5-flash-lite:generateContent?key=test-key"),
       expect.objectContaining({ method: "POST" }),
     );
     const body = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));

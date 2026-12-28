@@ -11,6 +11,7 @@ vi.mock('@/lib/vendor-authorization', () => ({
   authorizeVendorProductWrite: mocks.authorizeVendor,
 }));
 
+vi.mock('@/lib/vendor/listing-version', () => ({ loadNewestListingVersions: vi.fn(async () => new Map()) }));
 vi.mock('@/backend/domains/catalogue', () => ({
   getOutletProductIds: mocks.getOutletProductIds,
 }));

@@ -5,6 +5,7 @@ import { RefreshIcon } from "@solar-icons/react/linear/refresh";
 import { useTranslation } from "react-i18next";
 import { RedemptionScanner } from "@/components/vendor/redemption-scanner";
 import { useAuth } from "@/hooks/use-auth";
+import { outletIdLabel } from "@/lib/outlet-display";
 import type { ScannerCapabilities } from "@/lib/vendor/scanner-capabilities";
 
 type Outlet = { id: string; name: string };
@@ -31,7 +32,7 @@ export default function VendorScannerPage() {
     const assignedOutlets = activeOutletIdsKey
       .split("|")
       .filter(Boolean)
-      .map((id) => ({ id, name: user?.activeOutletName ?? id }));
+      .map((id) => ({ id, name: user?.activeOutletName ?? outletIdLabel(id) }));
     setOutletsLoading(true);
     setOutletsError(false);
     fetch(`/api/vendors/${vendorId}/outlets?view=booking_metadata&pageSize=200&sort=name&includeCapabilities=1`, { cache: "no-store" })

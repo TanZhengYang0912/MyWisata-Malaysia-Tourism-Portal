@@ -18,6 +18,7 @@ vi.mock('@/lib/vendor-authorization', () => ({
 vi.mock('@/lib/vendor/product-scope', () => ({
   getScopedProduct: mocks.getScopedProduct,
   scopeVariantInventory: mocks.scopeVariantInventory,
+  needsOutletChoice: () => false,
 }));
 vi.mock('@/lib/audit', () => ({
   AuditPersistenceError: class AuditPersistenceError extends Error {},

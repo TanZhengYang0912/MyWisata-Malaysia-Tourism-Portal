@@ -77,12 +77,26 @@ export async function findListingsSoldElsewhere(serviceDb: SupabaseClient, produ
   return new Set((data ?? []).map((offer) => offer.product_id as string));
 }
 
+/** The same for one listing. The id comes from the URL, so it may be written differently from the stored one. */
+export async function isListingSoldElsewhere(serviceDb: SupabaseClient, productId: string, outletIds: string[]): Promise<boolean> {
+  return (await findListingsSoldElsewhere(serviceDb, [productId], outletIds)).size > 0;
+}
+
+/** Price and stock belong to one outlet, so a listing sold at several outlets of the caller needs the outlet named. */
+export function needsOutletChoice(product: ProductOutletCandidate, outletIds: string[]): boolean {
+  if (product.outlet_id) return false;
+  const allowed = new Set(outletIds);
+  return new Set((product.outlet_offers ?? []).filter((offer) => allowed.has(offer.outlet_id) && offer.status !== 'inactive').map((offer) => offer.outlet_id)).size > 1;
+}
+
 export async function getScopedProduct<T extends Record<string, unknown>>(
   serviceDb: SupabaseClient,
   vendorId: string,
   productId: string,
   outletIds: string[],
   select: string,
+  /** One of `outletIds`: the outlet whose price and stock are meant. The listing itself may belong to another of them. */
+  outletId?: string,
 ): Promise<{ data: (T & ProductOutletCandidate) | null; outlet: OutletSummary | null; error: unknown }> {
   if (!outletIds.length) return { data: null, outlet: null, error: null };
 
@@ -102,7 +116,7 @@ export async function getScopedProduct<T extends Record<string, unknown>>(
 
   if (error || !data) return { data: null, outlet: null, error };
   const product = data as unknown as T & ProductOutletCandidate;
-  const outlet = resolveProductOutlet(product, outletIds);
+  const outlet = resolveProductOutlet(product, outletId ? [outletId] : outletIds);
   if (!outlet) return { data: null, outlet: null, error: null };
   const scoped = scopeProductOutletData(product, outletIds);
   if ('base_price' in scoped) Object.assign(scoped, { base_price: outletSellingPrice(scoped, outlet.id) });

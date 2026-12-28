@@ -66,6 +66,19 @@ describe('Group B proposals', () => {
       .toEqual({ error: 'a reason category and a note of at least 10 characters are required unless approving' });
   });
 
+  it('names the changed fields of a listing update and sends the later of the two versions', async () => {
+    const update = {
+      id: TICKET, status: 'pending_review', updated_at: '2026-11-01T10:00:00+00:00',
+      proposed: { name: 'Cendol Deluxe', cover_url: 'https://x/a.jpg' }, products: { name: 'Cendol', status: 'active', updated_at: '2026-11-01T10:00:00.5+00:00' },
+    };
+    const args = JSON.stringify({ type: 'product_version', id: TICKET, decision: 'approve' });
+    expect(await proposeAction(fakeDb(update), 'review_catalogue_item', args)).toMatchObject({
+      details: [{ field: 'item', value: 'Cendol (product_version)' }, { field: 'change', value: 'name: Cendol Deluxe, cover url' }, { field: 'decision', value: 'approve' }],
+      request: { body: { entityType: 'product_version', expectedVersion: '2026-11-01T10:00:00.5+00:00' } },
+    });
+    expect(await proposeAction(fakeDb({ ...update, products: { ...update.products, status: 'archived' } }), 'review_catalogue_item', args)).toEqual({ error: 'pending item not found' });
+  });
+
   it('sends the recommendation version with a change request', async () => {
     const card = await proposeAction(fakeDb({ id: TICKET, vendor_name: 'Kopi Co', status: 'pending', updated_at: '2026-11-02T00:00:00+00:00' }), 'recommendation_request_changes', JSON.stringify({ id: TICKET, customerMessage: 'Please add the opening hours.' }));
     expect(card).toMatchObject({ request: { body: { recommendationId: TICKET, expectedVersion: '2026-11-02T00:00:00+00:00', action: 'request_changes' } } });

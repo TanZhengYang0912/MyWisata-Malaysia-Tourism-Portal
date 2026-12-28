@@ -1,9 +1,10 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
-const mocks = vi.hoisted(() => ({ permission: vi.fn(), from: vi.fn(), is: vi.fn() }));
+const mocks = vi.hoisted(() => ({ permission: vi.fn(), from: vi.fn(), is: vi.fn(), rpc: vi.fn() }));
 vi.mock('@/lib/staff-permissions/server', () => ({ requireStaffPermission: mocks.permission }));
-vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from: mocks.from }) }));
+vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from: mocks.from, rpc: mocks.rpc }) }));
 
+import { SIMILAR_LISTING_THRESHOLD } from '@/lib/vendor/similar-listings';
 import { GET } from '../route';
 
 const id = 'c7712d04-8c53-4f1d-ab57-f1da28c29f2a';
@@ -27,6 +28,7 @@ describe('GET catalogue review detail', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.permission.mockResolvedValue({ user: { id: 'staff' } });
+    mocks.rpc.mockResolvedValue({ data: [{ id: 'other', name: 'Kopi O', score: 0.7 }], error: null });
   });
 
   it('reads nothing without the catalogue review permission', async () => {
@@ -41,6 +43,28 @@ describe('GET catalogue review detail', () => {
     expect(payload.data.item.description).toBe('Text');
     expect(payload.data.images).toEqual(['https://x/a.jpg', 'https://x/b.jpg']);
     expect(mocks.is).not.toHaveBeenCalled();
+    expect(payload.data.similar).toEqual([{ id: 'other', name: 'Kopi O', score: 0.7 }]);
+    expect(mocks.rpc).toHaveBeenCalledWith('find_similar_listings', { p_product_id: id, p_threshold: SIMILAR_LISTING_THRESHOLD, p_name: null });
+  });
+
+  it('still opens the review when the similarity check fails', async () => {
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'down' } });
+    mocks.from.mockImplementation(table({ detail: { id } }));
+    const response = await request(`entityType=product&entityId=${id}`);
+    expect(response.status).toBe(200);
+    expect((await response.json()).data.similar).toBeNull();
+  });
+
+  it('returns a listing update next to the live listing and compares its proposed name', async () => {
+    const rows: Record<string, unknown> = {
+      product_versions: { id, product_id: 'p1', proposed: { name: 'Kopi O Ais', category_id: 'c2' }, products: { name: 'Kopi', categories: { name: 'Food' } } },
+      categories: { name: 'Retail', slug: 'retail' },
+    };
+    mocks.from.mockImplementation((name: string) => table({ detail: rows[name] })(name));
+    const { data } = await (await request(`entityType=product_version&entityId=${id}`)).json();
+    expect(data.item).toEqual({ name: 'Kopi', categories: { name: 'Food' } });
+    expect(data.proposed).toEqual({ name: 'Kopi O Ais', category_id: 'c2', categories: { name: 'Retail', slug: 'retail' } });
+    expect(mocks.rpc).toHaveBeenCalledWith('find_similar_listings', expect.objectContaining({ p_product_id: 'p1', p_name: 'Kopi O Ais' }));
   });
 
   it('shows an outlet only its own photos', async () => {

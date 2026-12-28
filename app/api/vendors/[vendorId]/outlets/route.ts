@@ -11,6 +11,8 @@ import { selectEntityGallery, type EntityMediaRow } from '@/lib/customer/entity-
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { ACCOMMODATION_CATEGORY_ID } from '@/lib/customer/hotel-outlet';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { isOutletBadgeError, OUTLET_BADGE_LINKS, outletBadgeChoice } from '@/lib/outlet-badges';
+import { isVendorNotApprovedError, vendorNotApproved } from '@/lib/vendor/approval-gate';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -31,7 +33,7 @@ export async function GET(request: Request, { params }: Props) {
   const sort = url.searchParams.get('sort') || 'newest';
 
   const operationalFields = 'id,display_id,name,slug,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,review_note,created_at,outlet_pages(hero_url,brand_colour)';
-  const ownerFields = 'outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(id,invited_email,expires_at,email_delivery_status,email_delivery_started_at)';
+  const ownerFields = `outlet_managers(user_id,users(id,full_name,email)),outlet_manager_invitations(id,invited_email,expires_at,email_delivery_status,email_delivery_started_at),${OUTLET_BADGE_LINKS}`;
   const selection = metadataOnly
     ? 'id,name,city,state,status,operating_hours'
     : access.access.isOwner ? `${operationalFields},${ownerFields}` : operationalFields;
@@ -134,12 +136,15 @@ export async function GET(request: Request, { params }: Props) {
     });
   }
 
-  const [{ data, error, count }, { data: stateRows, error: stateError }, { data: managedPlaces, error: managedPlacesError }] = await Promise.all([
+  const [{ data, error, count }, { data: stateRows, error: stateError }, { data: managedPlaces, error: managedPlacesError }, { data: badgeOptions, error: badgeError }] = await Promise.all([
     query,
     supabase.from('outlets').select('state').in('id', access.access.outletIds.length ? access.access.outletIds : ['none']).not('state', 'is', null).order('state'),
     supabase.from('places').select('name,image_url').eq('managed_by_vendor_id', vendorId).eq('level', 'poi').eq('status', 'active'),
+    access.access.isOwner
+      ? supabase.from('badges').select('slug,label_en,label_ms,label_zh').eq('is_active', true).order('sort_order').order('slug')
+      : { data: null, error: null },
   ]);
-  if (error || stateError || managedPlacesError) return apiFail('DB_ERROR', 'Failed to load outlets', 500);
+  if (error || stateError || managedPlacesError || badgeError) return apiFail('DB_ERROR', 'Failed to load outlets', 500);
 
   const outletIds = ((data ?? []) as unknown as Array<{ id: string }>).map((outlet) => outlet.id);
   const [
@@ -186,32 +191,23 @@ export async function GET(request: Request, { params }: Props) {
     const outletGalleryUrl = selectEntityGallery(outletMediaById.get(outlet.id) ?? [])[0]?.url;
     const assignment = Array.isArray(outlet.outlet_managers) ? outlet.outlet_managers[0] : outlet.outlet_managers;
     const manager = Array.isArray(assignment?.users) ? assignment.users[0] : assignment?.users;
-    const { outlet_manager_invitations: invitations, ...outletFields } = outlet;
+    const { outlet_manager_invitations: invitations, outlet_badges: badgeLinks, ...outletFields } = outlet;
     const pendingInvite = Array.isArray(invitations) ? invitations[0] : null;
     const emailDeliveryStatus = pendingInvite?.email_delivery_status === 'sending'
       && Date.parse(pendingInvite.email_delivery_started_at) <= now.getTime() - 120_000
       ? 'unconfirmed' : pendingInvite?.email_delivery_status;
     const listingSummary = listingSummaryByOutletId.get(outlet.id);
-    return { ...outletFields, coverUrl: resolveOutletImage({ outletName: outlet.name, outletGalleryUrl, outletHeroUrl: outletPage?.hero_url, managedPlaceImages }), productsCount: listingSummary?.products_count ?? 0, isAccommodationOutlet: listingSummary?.is_accommodation_outlet ?? false, manager: manager ? { id: manager.id, fullName: manager.full_name, email: manager.email } : null, pendingInvitation: pendingInvite ? { id: pendingInvite.id, email: pendingInvite.invited_email, expiresAt: pendingInvite.expires_at, emailDeliveryStatus } : null };
+    return { ...outletFields, ...(access.access.isOwner ? { badgeChoice: outletBadgeChoice(badgeLinks) } : {}), coverUrl: resolveOutletImage({ outletName: outlet.name, outletGalleryUrl, outletHeroUrl: outletPage?.hero_url, managedPlaceImages }), productsCount: listingSummary?.products_count ?? 0, isAccommodationOutlet: listingSummary?.is_accommodation_outlet ?? false, manager: manager ? { id: manager.id, fullName: manager.full_name, email: manager.email } : null, pendingInvitation: pendingInvite ? { id: pendingInvite.id, email: pendingInvite.invited_email, expiresAt: pendingInvite.expires_at, emailDeliveryStatus } : null };
   });
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  return apiOk({ items, availableStates: [...new Set((stateRows || []).map((row: any) => row.state))], pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) } });
+  return apiOk({ items, ...(badgeOptions ? { badgeOptions } : {}), availableStates: [...new Set((stateRows || []).map((row: any) => row.state))], pagination: { page, pageSize, total: count || 0, totalPages: Math.max(1, Math.ceil((count || 0) / pageSize)) } });
 }
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ['vendor_owner']);
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true });
   if (!access.ok) return access.response;
   const supabase = access.access.serviceDb;
-
-  const { data: vendor } = await supabase
-    .from('vendors')
-    .select('id, owner_id, status')
-    .eq('id', vendorId)
-    .single();
-
-  if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
-  if (!['pending', 'rejected', 'approved'].includes(vendor.status)) return apiFail('INVALID_STATE', 'Vendor is not available for draft setup', 400);
 
   const parsed = await parseBody(request, outletCreateSchema);
   if (!parsed.ok) return parsed.response;
@@ -251,6 +247,8 @@ export async function POST(request: Request, { params }: Props) {
     review_status: 'pending_review',
   }).select().single();
 
+  if (isVendorNotApprovedError(error)) return vendorNotApproved();
+  if (isOutletBadgeError(error)) return apiFail('INVALID_BADGES', 'A chosen badge is no longer available. Refresh and choose again.', 422);
   if (error) return apiFail('DB_ERROR', 'Failed to create outlet', 400);
   revalidatePublicCatalogue({ outlets: true, vendors: true });
   return apiOk(data, { status: 201 });

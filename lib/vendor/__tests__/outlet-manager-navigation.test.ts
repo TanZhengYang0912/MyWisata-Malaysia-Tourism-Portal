@@ -29,4 +29,10 @@ describe("outlet manager navigation", () => {
     expect(isOutletManagerShopEditMode(true, null)).toBe(false);
     expect(isOutletManagerShopEditMode(false, "1")).toBe(false);
   });
+
+  it("keeps the chosen outlet of a manager with several outlets", () => {
+    expect(getOutletManagerDestination(true, "a b")).toBe("/vendor/outlets?mode=shop&outletId=a%20b");
+    expect(getOutletManagerEditorDestination(true, "x")).toBe("/vendor/outlets?mode=shop&edit=1&outletId=x");
+    expect(getOutletManagerDestination(false, "x")).toBe("/vendor/outlets");
+  });
 });

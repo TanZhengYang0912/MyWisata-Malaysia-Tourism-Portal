@@ -153,6 +153,13 @@ describe("getOutletTaxonomyLabels", () => {
       { slug: "property:boutique", kind: "propertyType", label: "Boutique" },
     ]);
   });
+
+  it("uses the managed names, including badges added later", () => {
+    const badgeLabels = { late_night: "Late Night", family_friendly: "Good for Families" };
+    expect(getOutletTaxonomyLabels({ badgeSlugs: ["late_night", "family_friendly"], badgeLabels }).map((item) => item.label)).toEqual(["Late Night", "Good for Families"]);
+    const chips = getCategoryChips(makeActivity(), undefined, { badgeSlugs: ["late_night", "family_friendly"], accommodationTypeSlugs: [], badgeLabels });
+    expect(chips.find((chip) => chip.key === "_goodFor")?.value).toBe("Good for Families");
+  });
 });
 
 describe("isPlaceBound", () => {

@@ -1171,7 +1171,7 @@ export function OutletBlockRenderer({
             : [
                 outlet.wheelchair_accessible ? 'Wheelchair accessible' : null,
                 outlet.pet_friendly ? 'Pet friendly' : null,
-                ...(outlet.badgeSlugs ?? []).map((s) => s.replace(/_/g, ' ')),
+                ...(outlet.badgeSlugs ?? []).map((s) => outlet.badgeLabels?.[s] ?? s.replace(/_/g, ' ')),
               ].filter((v): v is string => Boolean(v))
           ).length > 0 ? (
             <div className="flex flex-wrap gap-2">
@@ -1180,7 +1180,7 @@ export function OutletBlockRenderer({
                 : [
                     outlet.wheelchair_accessible ? 'Wheelchair accessible' : null,
                     outlet.pet_friendly ? 'Pet friendly' : null,
-                    ...(outlet.badgeSlugs ?? []).map((s) => s.replace(/_/g, ' ')),
+                    ...(outlet.badgeSlugs ?? []).map((s) => outlet.badgeLabels?.[s] ?? s.replace(/_/g, ' ')),
                   ].filter((v): v is string => Boolean(v))
               ).map((label) => (
                 <span key={label} className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-medium ${chipBg}`}>

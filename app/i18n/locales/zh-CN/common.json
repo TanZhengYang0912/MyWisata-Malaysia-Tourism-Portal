@@ -484,6 +484,10 @@
           "title": "优惠券未通过",
           "body": "{{entityName}} 已被拒绝。"
         },
+        "voucherReturned": {
+          "title": "优惠券已退回草稿",
+          "body": "老板在 7 天内没有对 {{entityName}} 做决定。您可以再次发送。"
+        },
         "refundApproved": {
           "title": "退款已批准",
           "body": "订单 {{orderReference}} 的退款已批准，请不要交付这个订单。"
@@ -499,6 +503,26 @@
         "promotionResumed": {
           "title": "您的活动推广已重新显示",
           "body": "{{promotionTitle}}。顾客可以再次看到它。"
+        },
+        "badgesApproved": {
+          "title": "标签已批准",
+          "body": "顾客现在可以看到您为 {{entityName}} 选择的标签。"
+        },
+        "badgesRejected": {
+          "title": "标签未获批准",
+          "body": "您为 {{entityName}} 选择的标签未获批准。"
+        },
+        "listingUpdateApproved": {
+          "title": "商品修改已通过",
+          "body": "您对{{entityName}}的修改已上线。"
+        },
+        "listingUpdateRejected": {
+          "title": "商品修改被拒绝",
+          "body": "您对{{entityName}}的修改被拒绝，当前版本继续展示。"
+        },
+        "listingUpdateChangeRequested": {
+          "title": "商品修改需要调整",
+          "body": "您对{{entityName}}的修改需要调整，当前版本继续展示。"
         }
       },
       "orderRefund": {
@@ -823,5 +847,34 @@
     "duplicate_listing": "重复商品",
     "image_problem": "图片问题",
     "other": "其他"
+  },
+  "listingChanges": {
+    "live": "当前",
+    "proposed": "修改后",
+    "empty": "空",
+    "yes": "是",
+    "no": "否",
+    "photo": "新照片 {{number}}",
+    "fields": {
+      "name": "名称",
+      "cover_url": "封面照片",
+      "gallery": "要添加的照片",
+      "description": "描述",
+      "category_id": "分类",
+      "type_slugs": "商品类型",
+      "tags": "标签",
+      "product_type": "类型",
+      "requires_booking": "需要预约",
+      "default_capacity": "默认预约人数",
+      "ticket_entry_policy": "入场规则",
+      "ticket_entry_limit": "每张票可入场次数",
+      "ticket_validity_days": "有效天数",
+      "digital_asset_url": "下载文件"
+    },
+    "entryPolicies": {
+      "single_entry": "单次票",
+      "group_entry": "团体票",
+      "multi_entry": "多次入场票"
+    }
   }
 }

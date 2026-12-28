@@ -58,7 +58,7 @@ export async function POST(_request: Request, { params }: Props) {
       invitation_not_pending: { code: "INVITATION_USED", message: "This invitation has already been used or revoked", status: 409 },
       invitation_expired: { code: "INVITATION_EXPIRED", message: "This invitation has expired", status: 410 },
       email_mismatch: { code: "EMAIL_MISMATCH", message: "Sign in with the email address that received this invitation", status: 403 },
-      manager_already_assigned: { code: "MANAGER_ALREADY_ASSIGNED", message: "This account is already assigned to an outlet", status: 409 },
+      manager_already_assigned: { code: "MANAGER_ALREADY_ASSIGNED", message: "This account already manages an outlet of another shop", status: 409 },
       outlet_already_assigned: { code: "OUTLET_ALREADY_ASSIGNED", message: "This outlet already has an Outlet Manager", status: 409 },
       vendor_or_outlet_unavailable: { code: "OUTLET_UNAVAILABLE", message: "This vendor or outlet is no longer available", status: 409 },
     };

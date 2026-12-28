@@ -9,6 +9,7 @@ const ADMIN_TABLE_ROUTE_PAGES = [
   "app/admin/hotel-amenities/page.tsx",
   "app/admin/moderation-words/page.tsx",
   "app/admin/orders/page.tsx",
+  "app/admin/reports/management/page.tsx",
   "app/admin/reports/payouts/page.tsx",
   "app/admin/reports/reconciliation/page.tsx",
   "app/admin/rewards/page.tsx",
@@ -18,7 +19,7 @@ const ADMIN_TABLE_ROUTE_PAGES = [
 
 describe("Admin mobile record pages", () => {
   it("keeps every wide Admin table on a desktop-only surface with a mobile alternative", () => {
-    expect(ADMIN_TABLE_ROUTE_PAGES).toHaveLength(9);
+    expect(ADMIN_TABLE_ROUTE_PAGES).toHaveLength(10);
     for (const file of ADMIN_TABLE_ROUTE_PAGES) {
       const source = read(file);
       expect(source, `${file} still owns a wide table`).toContain("<table");

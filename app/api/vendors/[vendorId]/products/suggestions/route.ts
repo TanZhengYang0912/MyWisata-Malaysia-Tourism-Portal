@@ -2,6 +2,7 @@ import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/
 import { z } from 'zod';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { generateListingSuggestion } from '@/lib/ai/listing-suggestions';
+import { startAiGenerationLog } from '@/lib/ai/generation-log';
 import { reserveAiQuota } from '@/lib/rate-limit/ai';
 
 interface Props { params: Promise<{ vendorId: string }> }
@@ -52,8 +53,10 @@ export async function POST(request: Request, { params }: Props) {
   if (requestedOutletId && !scopedOutletIds.includes(requestedOutletId)) {
     return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
   }
+  const generation = startAiGenerationLog({ request, db: access.access.serviceDb, userId: access.access.userId, vendorId, surface: 'listing' });
   // One counter for every vendor writing surface (see ai/content/route.ts).
   if (!await reserveAiQuota(request, 'vendor-content', access.access.userId)) {
+    generation.rateLimited();
     return apiFail('AI_RATE_LIMITED', 'You have used AI drafting many times in a short period. Please try again in a few minutes, or write the listing manually.', 429);
   }
   // A manager with a single outlet has an unambiguous context even before the form picks one.
@@ -89,6 +92,7 @@ export async function POST(request: Request, { params }: Props) {
 
   try {
     const result = await generateListingSuggestion({ ...listing, location, outletName, allowedCategories });
+    await generation.finished(result);
     if (!result.available) {
       const message = result.reason === 'rate_limited'
           ? 'The free AI provider is temporarily rate limited. Please try again later.'
@@ -98,8 +102,9 @@ export async function POST(request: Request, { params }: Props) {
       const code = result.reason === 'authentication_failed' || result.reason === 'not_configured' ? 'AI_UNAVAILABLE' : `AI_${result.reason.toUpperCase()}`;
       return apiFail(code, message, result.reason === 'rate_limited' ? 429 : result.reason === 'sensitive_input' ? 422 : 503);
     }
-    return apiOk(result);
+    return apiOk({ ...result, generationId: generation.id });
   } catch (error) {
+    generation.failed();
     console.error('[ai] listing suggestion failed', error instanceof Error ? error.message : error);
     return apiFail('AI_UNAVAILABLE', 'AI suggestions are temporarily unavailable.', 503);
   }

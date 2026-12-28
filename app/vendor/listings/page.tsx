@@ -53,7 +53,8 @@ function parseListingPage(payload: unknown): ListingPage | null {
 export default function VendorListingsPage() {
   const { t } = useTranslation("vendor");
   const { activeVendorId, activeOutletIds } = useAuth();
-  const activeOutletId = activeOutletIds?.[0];
+  // The API already limits a manager to the assigned outlets.
+  const activeOutletId = activeOutletIds?.length === 1 ? activeOutletIds[0] : undefined;
   const scopeKey = `${activeVendorId ?? ""}:${activeOutletId ?? ""}`;
   const [listingState, setListingState] = useState<{ scopeKey: string; items: Listing[] }>({ scopeKey: "", items: [] });
 

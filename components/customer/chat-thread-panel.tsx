@@ -82,7 +82,7 @@ interface ChatThreadPanelProps {
   readByOthers?: Set<string>;
   /** Ids of my messages the counterpart's client has received — renders the grey ✓✓ receipt. */
   deliveredByOthers?: Set<string>;
-  aiReply?: { draft: string | null; busy: boolean; error: string | null; onGenerate: () => void; onDiscard: () => void };
+  aiReply?: { draft: string | null; busy: boolean; error: string | null; onGenerate: () => void; onApply: () => void; onDiscard: () => void };
   /** Admin moderation view: hides the composer and report action. */
   readOnly?: boolean;
   /** CLAUDE-SUPPORT-MUTE-REPORT.md Feature 2 — current user's own mute state for this thread. Omit both to hide the toggle entirely (e.g. readOnly admin view). */
@@ -680,7 +680,7 @@ export function ChatThreadPanel({
                 busy={aiReply.busy}
                 error={aiReply.error}
                 onGenerate={aiReply.onGenerate}
-                onApply={() => { if (aiReply.draft) { setText(aiReply.draft); aiReply.onDiscard(); } }}
+                onApply={() => { if (aiReply.draft) { setText(aiReply.draft); aiReply.onApply(); } }}
                 onDiscard={aiReply.onDiscard}
               />
             </div>

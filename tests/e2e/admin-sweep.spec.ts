@@ -42,10 +42,10 @@ const OUT = process.env.ADMIN_SWEEP_OUT ?? "test-results/admin-sweep";
 const RUN = Date.now().toString(36);
 const ADMIN_ROUTES = [
   "/admin/dashboard", "/admin/access-control", "/admin/affiliate", "/admin/ai-assistant", "/admin/announcements",
-  "/admin/catalogue", "/admin/catalogue/hotel-amenities", "/admin/chat-reports", "/admin/chatbot",
+  "/admin/catalogue", "/admin/catalogue/badges", "/admin/catalogue/hotel-amenities", "/admin/chat-reports", "/admin/chatbot",
   "/admin/event-promotions", "/admin/event-registrations", "/admin/help", "/admin/kyc",
   "/admin/moderation-words", "/admin/notifications", "/admin/orders", "/admin/promotion-campaigns",
-  "/admin/recommendations", "/admin/recommendations/rewards", "/admin/refunds", "/admin/reports/payouts",
+  "/admin/recommendations", "/admin/recommendations/rewards", "/admin/refunds", "/admin/reports/management", "/admin/reports/payouts",
   "/admin/reports/reconciliation", "/admin/rewards", "/admin/sponsored-placements", "/admin/staff-conduct",
   "/admin/support", "/admin/system-settings", "/admin/users", "/admin/vendors", "/admin/vendors/platform-fees",
   "/admin/wallet/approvers", "/admin/wallet/settings", "/admin/withdrawals",

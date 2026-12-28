@@ -61,14 +61,16 @@ import { voucherRowIssueText, type VoucherRowIssue } from '@/lib/vendor/voucher-
 
 type FailedVoucherRow = { row: number; issues: VoucherRowIssue[] };
 
-interface VoucherData { id: string; updated_at: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; vendor_review_note?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
+interface VoucherData { id: string; updated_at: string; code: string; name: string; voucher_type: string; discount_value: number; min_spend: number; max_uses: number | null; uses_count: number; valid_from: string | null; valid_until: string | null; is_active: boolean; status: string; vendor_review_status?: string | null; vendor_review_note?: string | null; owner_review_due_at?: string | null; buy_quantity?: number | null; free_quantity?: number | null; product_id?: string | null; outlets?: { id?: string; name?: string; city?: string; state?: string } | null }
 interface VoucherAnalytics { voucherId: string; code: string; name: string; outletName: string; views: number; entries: number; applies: number; redemptions: number; uniqueCustomers: number; redemptionRate: number | null; discount: number; revenue: number; revenueImpact: number }
 interface OutletOption { id: string; name: string; coverUrl?: string | null }
 interface ProductOption { id: string; name: string }
 interface Pagination { page: number; pageSize: number; total: number; totalPages: number }
-const statuses = ['all', 'pending_review', 'active', 'scheduled', 'inactive', 'expired'] as const;
+const statuses = ['all', 'pending_review', 'draft', 'active', 'scheduled', 'inactive', 'expired'] as const;
 
 function dateLabel(value: string | null, locale: string, fallback: string) { return value ? new Date(value).toLocaleDateString(displayDateLocale(locale), { day: '2-digit', month: 'short', year: 'numeric', timeZone: 'Asia/Kuala_Lumpur' }) : fallback; }
+
+function shortDateLabel(value: string, locale: string) { return new Date(value).toLocaleDateString(displayDateLocale(locale), { day: 'numeric', month: 'short', timeZone: 'Asia/Kuala_Lumpur' }); }
 
 type PendingAction =
   | { kind: 'toggle'; voucher: VoucherData; nextActive: boolean }
@@ -91,6 +93,11 @@ export default function VendorVouchersPage() {
   const { user, isVendorOwner, isOutletManager } = useAuth();
   const { showFeedback } = useActionFeedback();
   const vendorId = user?.activeVendorId;
+  const managedOutletIds = user?.activeOutletIds ?? [];
+  // A manager of several outlets chooses one, unless the link names it.
+  const managerOutletId = managedOutletIds.length === 1
+    ? managedOutletIds[0]
+    : managedOutletIds.find((id) => id === requestedOutletId);
   const [vouchers, setVouchers] = useState<VoucherData[]>([]);
   const [selectedVoucher, setSelectedVoucher] = useState<VoucherData | null>(null);
   const [pagination, setPagination] = useState<Pagination>({ page: 1, pageSize: 10, total: 0, totalPages: 1 });
@@ -268,13 +275,43 @@ export default function VendorVouchersPage() {
     }
   }
 
+  async function sendToOwner(voucher: VoucherData) {
+    if (!vendorId || reviewBusy) return;
+    setReviewBusy(true);
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/vouchers/${voucher.id}`, { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ submitForReview: true }) });
+      const payload = await response.json();
+      if (!response.ok) throw new Error(payload.error?.code === 'VOUCHER_ENDED' ? t('ui.vouchers.endedCannotSend') : payload.error?.message || t('ui.vouchers.sendFailed'));
+      setSelectedVoucher(null);
+      await loadVouchers(pagination.page);
+      showFeedback('success', t('ui.vouchers.sentToOwner'));
+    } catch (requestError) {
+      showFeedback('error', requestErrorMessage(requestError, t('ui.vouchers.sendFailed')));
+    } finally {
+      setReviewBusy(false);
+    }
+  }
+
   // Only the owner can switch a voucher on or off, and only once it has been approved.
   function canToggle(voucher: VoucherData) {
-    return isVendorOwner && voucher.status !== 'pending_review' && voucher.status !== 'rejected' && voucher.status !== 'change_requested';
+    return isVendorOwner && !['draft', 'pending_review', 'rejected', 'change_requested'].includes(voucher.status);
   }
 
   function canReview(voucher: VoucherData) {
     return isVendorOwner && voucher.status === 'pending_review' && voucher.vendor_review_status === 'pending';
+  }
+
+  function canSendToOwner(voucher: VoucherData) {
+    return !isVendorOwner && isOutletManager && voucher.status === 'draft';
+  }
+
+  function decisionDeadline(voucher: VoucherData) {
+    if (!voucher.owner_review_due_at) return null;
+    return (
+      <span className="mt-1 block text-[11.5px] leading-4 tabular-nums text-muted-foreground">
+        {t('ui.vouchers.decisionBy', { date: shortDateLabel(voucher.owner_review_due_at, locale) })}
+      </span>
+    );
   }
 
   function requestToggle(voucher: VoucherData) {
@@ -534,6 +571,11 @@ export default function VendorVouchersPage() {
       .map((outlet) => ({ src: outlet.coverUrl!, alt: outlet.name }))
     : [];
 
+  // A button with words needs more room than the on/off switch.
+  const tableColumns = vouchers.some((voucher) => canSendToOwner(voucher) || canReview(voucher))
+    ? 'grid-cols-[32px_minmax(150px,1.25fr)_minmax(150px,1.6fr)_104px_112px_104px_136px]'
+    : 'grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px]';
+
   return (
     <div className="min-w-0 space-y-7 overflow-x-clip text-foreground">
       <VendorPageHeader
@@ -672,7 +714,13 @@ export default function VendorVouchersPage() {
                     }
                     footer={
                       <div className="flex items-center justify-between gap-2">
-                        <StatusBadge status={voucher.status} />
+                        <div className="min-w-0">
+                          <StatusBadge status={voucher.status} />
+                          {decisionDeadline(voucher)}
+                        </div>
+                        {canSendToOwner(voucher) && (
+                          <Button type="button" variant="outline" size="sm" onClick={() => setSelectedVoucher(voucher)} aria-label={t('ui.vouchers.sendVoucherToOwner', { code: voucher.code })}>{t('ui.vouchers.sendToOwner')}</Button>
+                        )}
                         {canReview(voucher) && (
                           <Button type="button" variant="outline" size="sm" onClick={() => setSelectedVoucher(voucher)} aria-label={t('ui.vouchers.reviewVoucher', { code: voucher.code })}>{t('ui.vouchers.review')}</Button>
                         )}
@@ -740,7 +788,7 @@ export default function VendorVouchersPage() {
             {/* Desktop (>= 1280px) data table */}
             <div className="hidden overflow-x-auto xl:block">
               <div className="xl:min-w-[880px]">
-                <div className="grid grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground">
+                <div className={`grid ${tableColumns} items-center gap-4 border-b border-border bg-transparent px-2 py-3 text-[11px] font-semibold uppercase tracking-[0.06em] text-muted-foreground`}>
                   <div className="flex items-center">
                     <PageSelectionCheckbox
                       checked={allOnPageSelected}
@@ -764,7 +812,7 @@ export default function VendorVouchersPage() {
                       <article
                         key={voucher.id}
                         onClick={() => setSelectedVoucher(voucher)}
-                        className="group vp-row-interactive grid cursor-pointer grid-cols-[32px_minmax(185px,1.25fr)_minmax(190px,1.6fr)_116px_136px_108px_44px] items-center gap-4 px-2 py-4.5"
+                        className={`group vp-row-interactive grid cursor-pointer ${tableColumns} items-center gap-4 px-2 py-4.5`}
                       >
                         <div onClick={(event) => event.stopPropagation()}>
                           <input type="checkbox" checked={selectedIds.includes(voucher.id)} onChange={() => toggleSelected(voucher.id)} aria-label={t('ui.vouchers.selectVoucher', { code: voucher.code })} />
@@ -819,9 +867,13 @@ export default function VendorVouchersPage() {
 
                         <div>
                           <StatusBadge status={voucher.status} />
+                          {decisionDeadline(voucher)}
                         </div>
 
                         <div className="flex justify-end" onClick={(event) => event.stopPropagation()}>
+                          {canSendToOwner(voucher) && (
+                            <Button type="button" variant="outline" size="sm" className="h-auto min-h-8 whitespace-normal py-1" onClick={() => setSelectedVoucher(voucher)} aria-label={t('ui.vouchers.sendVoucherToOwner', { code: voucher.code })}>{t('ui.vouchers.sendToOwner')}</Button>
+                          )}
                           {canReview(voucher) && (
                             <Button type="button" variant="outline" size="sm" onClick={() => setSelectedVoucher(voucher)} aria-label={t('ui.vouchers.reviewVoucher', { code: voucher.code })}>{t('ui.vouchers.review')}</Button>
                           )}
@@ -981,7 +1033,8 @@ export default function VendorVouchersPage() {
         subtitle={
           isOutletManager
             ? (() => {
-                const assignedName = outlets.find((outlet) => outlet.id === user?.activeOutletIds?.[0])?.name;
+                if (managedOutletIds.length > 1) return undefined;
+                const assignedName = outlets.find((outlet) => outlet.id === managedOutletIds[0])?.name;
                 return assignedName
                   ? `${t('voucher.form.assignedOutlet')} · ${assignedName}`
                   : t('voucher.form.assignedOutlet');
@@ -995,7 +1048,7 @@ export default function VendorVouchersPage() {
         {vendorId && (
           <VoucherForm
             vendorId={vendorId}
-            initialOutletId={isOutletManager ? user?.activeOutletIds?.[0] : requestedOutletId}
+            initialOutletId={isOutletManager ? managerOutletId : requestedOutletId}
             isOutletManager={isOutletManager}
             embedded
             onSuccess={() => { setShowForm(false); void Promise.all([loadVouchers(1), loadAnalytics()]); }}
@@ -1012,10 +1065,15 @@ export default function VendorVouchersPage() {
         {selectedVoucher.status === 'pending_review' && <div className="mt-5 rounded-xl border border-amber-200 dark:border-amber-500/30 bg-amber-50/70 dark:bg-amber-500/10 px-4 py-3 text-sm text-amber-900 dark:text-amber-200">
           <p className="font-semibold">{t('ui.vouchers.status')}</p>
           <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">{selectedVoucher.vendor_review_status === 'pending' ? t('ui.vouchers.awaitingVendorApproval') : t('ui.vouchers.awaitingSuperAdminReview')}</p>
+          {selectedVoucher.owner_review_due_at && <p className="mt-1 text-xs leading-5 text-amber-800 dark:text-amber-200">{t('ui.vouchers.returnsToDraft', { date: dateLabel(selectedVoucher.owner_review_due_at, locale, '') })}</p>}
         </div>}
+        {selectedVoucher.status === 'draft' && <p className="mt-5 rounded-xl border border-border bg-muted/45 px-4 py-3 text-sm text-foreground">{t('ui.vouchers.returnedToDraft')}</p>}
         {selectedVoucher.status === 'rejected' && selectedVoucher.vendor_review_note && <p className="mt-5 rounded-xl border border-destructive/25 bg-destructive/5 px-4 py-3 text-sm text-foreground">{t('ui.vouchers.rejectedBecause', { reason: selectedVoucher.vendor_review_note })}</p>}
         <div className="mt-6 flex flex-col-reverse gap-2 border-t border-border pt-4 sm:flex-row">
-          <Button type="button" onClick={() => void copyCode(selectedVoucher.code)} className="flex-1 px-4 py-2.5 font-semibold">
+          {canSendToOwner(selectedVoucher) && <Button type="button" disabled={reviewBusy} onClick={() => void sendToOwner(selectedVoucher)} className="flex-1 px-4 py-2.5 font-semibold">
+            {t('ui.vouchers.sendToOwner')}
+          </Button>}
+          <Button type="button" variant={canSendToOwner(selectedVoucher) ? 'outline' : 'default'} onClick={() => void copyCode(selectedVoucher.code)} className="flex-1 px-4 py-2.5 font-semibold">
             {copiedCode === selectedVoucher.code ? <CheckIcon size={15} /> : <CopyIcon size={15} />}
             {copiedCode === selectedVoucher.code ? t('ui.vouchers.copied') : t('ui.vouchers.copyCode')}
           </Button>
@@ -1197,7 +1255,7 @@ export default function VendorVouchersPage() {
           </div>
         </div>
       )}
-      {vendorId && csvBuilderOpen && <VoucherCsvBuilder key={`open:${csvDraft?.id || 'new'}`} open={csvBuilderOpen} outlets={outlets} products={products} isOutletManager={isOutletManager} assignedOutletId={isOutletManager ? user?.activeOutletIds?.[0] : undefined} drafts={csvDrafts} initialDraft={csvDraft} onLoadDraft={loadCsvDraft} onSaveDraft={saveCsvDraft} onDeleteDraft={deleteCsvDraft} onBack={returnToUpload} onUseCsv={useBuiltCsv} />}
+      {vendorId && csvBuilderOpen && <VoucherCsvBuilder key={`open:${csvDraft?.id || 'new'}`} open={csvBuilderOpen} outlets={outlets} products={products} isOutletManager={isOutletManager} assignedOutletIds={isOutletManager ? user?.activeOutletIds : undefined} drafts={csvDrafts} initialDraft={csvDraft} onLoadDraft={loadCsvDraft} onSaveDraft={saveCsvDraft} onDeleteDraft={deleteCsvDraft} onBack={returnToUpload} onUseCsv={useBuiltCsv} />}
       <ActionConfirmationDialog open={Boolean(pendingAction)} title={confirmationCopy?.title || ''} description={confirmationCopy?.description || ''} confirmLabel={confirmationCopy?.confirmLabel || t('ui.vouchers.confirm')} tone={confirmationCopy?.tone} busy={actionBusy} onCancel={() => { if (!actionBusy) setPendingAction(null); }} onConfirm={() => void confirmPendingAction()} />
       {selectedVoucher && canReview(selectedVoucher) && <div className="vp-sheet-up-in fixed inset-x-0 bottom-5 z-[70] mx-auto flex max-w-md gap-2 rounded-full border border-border bg-card p-2.5 shadow-[0_18px_42px_-12px_rgba(15,23,42,0.22)]"><button type="button" disabled={reviewBusy} onClick={() => void reviewVoucher(selectedVoucher, 'approve')} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-emerald-600 px-4 py-2.5 text-sm font-semibold text-emerald-50 transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-emerald-700 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.approve')}</button><button type="button" disabled={reviewBusy} onClick={() => void reviewVoucher(selectedVoucher, 'reject')} className="inline-flex flex-1 cursor-pointer items-center justify-center rounded-full bg-destructive/10 px-4 py-2.5 text-sm font-semibold text-destructive transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-destructive/15 active:scale-[0.97] motion-reduce:transform-none">{t('ui.vouchers.reject')}</button></div>}
     </div>

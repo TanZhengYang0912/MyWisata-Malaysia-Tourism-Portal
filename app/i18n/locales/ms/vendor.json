@@ -31,11 +31,9 @@
     },
     "outletBadges": {
       "title": "Lencana cawangan",
-      "options": {
-        "hiddenGem": "Permata Tersembunyi",
-        "familyFriendly": "Mesra Keluarga",
-        "coupleFriendly": "Mesra Pasangan"
-      }
+      "count": "{{chosen}} daripada {{max}} dipilih",
+      "inReview": "Dalam semakan",
+      "rejected": "Tidak diluluskan: {{names}}"
     },
     "accommodationTypes": {
       "title": "Jenis penginapan",
@@ -119,6 +117,9 @@
     "brand": "MYLawatan",
     "navigation": "Navigasi portal",
     "outletOperations": "Operasi outlet",
+    "managedOutlets": "{{count}} outlet",
+    "managedOutlets_one": "{{count}} outlet",
+    "managedOutlets_other": "{{count}} outlet",
     "loadingWorkspace": "Memuatkan ruang kerja…",
     "workspace": "Ruang kerja vendor",
     "roles": {
@@ -1559,6 +1560,7 @@
       "loadFailed": "Outlet tidak dapat dimuatkan",
       "shopUnavailable": "Halaman kedai tidak tersedia",
       "noAssignedOutlet": "Tiada outlet yang ditugaskan tersedia untuk akaun ini lagi.",
+      "outletToShow": "Outlet untuk dipaparkan",
       "malaysiaNetwork": "Rangkaian outlet Malaysia",
       "title": "Outlet",
       "add": "Tambah outlet",
@@ -1861,6 +1863,14 @@
       "approved": "Baucar diluluskan dan dihantar untuk semakan akhir admin.",
       "rejected": "Baucar ditolak.",
       "awaitingVendorApproval": "Menunggu kelulusan Vendor Owner.",
+      "decisionBy": "Keputusan sebelum {{date}}",
+      "returnsToDraft": "Tanpa keputusan sebelum {{date}}, baucar ini kembali menjadi draf.",
+      "returnedToDraft": "Tiada keputusan dalam 7 hari, jadi baucar ini kembali menjadi draf.",
+      "sendToOwner": "Hantar kepada pemilik",
+      "sendVoucherToOwner": "Hantar {{code}} kepada pemilik",
+      "sentToOwner": "Dihantar kepada pemilik untuk kelulusan.",
+      "sendFailed": "Baucar ini tidak dapat dihantar. Sila cuba lagi.",
+      "endedCannotSend": "Baucar ini sudah tamat tempoh. Cipta baucar baharu.",
       "review": "Semak",
       "reviewVoucher": "Semak {{code}}",
       "rejectReason": "Tolak baucar {{code}}? Nyatakan sebabnya. Pengurus outlet akan melihatnya.",
@@ -1972,6 +1982,7 @@
       "statuses": {
         "all": "Semua",
         "pending_review": "Menunggu semakan pemilik",
+        "draft": "Draf",
         "active": "Aktif",
         "scheduled": "Dijadualkan",
         "inactive": "Tidak aktif",
@@ -2905,7 +2916,8 @@
     "yes": "Ya",
     "noChanges": "Tiada perubahan untuk disimpan.",
     "reviewNotice": "Perubahan butiran perniagaan disemak oleh admin sebelum disiarkan.",
-    "savedPendingReview": "Disimpan. Cawangan luar talian sehingga admin meluluskan perubahan."
+    "savedPendingReview": "Disimpan. Cawangan luar talian sehingga admin meluluskan perubahan.",
+    "badgesPending": "Cawangan disimpan. Lencana baharu dipaparkan kepada pelanggan selepas diluluskan."
   },
   "outletManager": {
     "copyLink": "Salin pautan",
@@ -3042,7 +3054,6 @@
     "capacityHint": "Cipta slot masa tepat daripada halaman Tempahan selepas menyimpan.",
     "roomCount": "Bilangan bilik jenis ini *",
     "roomCountHint": "Bilangan bilik paling banyak yang boleh ditempah untuk satu malam.",
-    "offlineUntilApproved": "Penyenaraian ini sedang dijual. Jika perubahan disimpan, ia tidak dijual sehingga admin meluluskannya. Teruskan?",
     "capacityPlaceholder": "contoh: 12",
     "category": "Kategori",
     "categoryInvalid": "Pilih kategori yang sah.",
@@ -3114,7 +3125,9 @@
     "galleryImageAlt_other": "Imej galeri {{count}}",
     "removeGalleryImage_one": "Buang imej galeri {{count}}",
     "removeGalleryImage_other": "Buang imej galeri {{count}}",
-    "ownerReviewNotice": "Menyimpan akan menghantar senarai ini untuk semakan semula. Pelanggan tidak dapat melihatnya sehingga admin meluluskannya."
+    "updateReviewNotice": "Perubahan yang perlu disemak akan disiarkan selepas pentadbir meluluskannya. Sementara itu, pelanggan melihat versi semasa.",
+    "updateSubmitted": "Kemas kini dihantar untuk semakan. Pelanggan melihat versi semasa sehingga ia diluluskan.",
+    "priceOutlet": "Harga di outlet"
   },
   "shopPreview": {
     "customerPreview": "Pratonton pelanggan",
@@ -3515,6 +3528,8 @@
   "voucher": {
     "form": {
       "allOutlets": "Semua outlet",
+      "chooseOutlet": "Pilih outlet",
+      "outletRequired": "Pilih salah satu outlet anda.",
       "allProducts": "Semua produk",
       "amountOff": "Diskaun {{value}}",
       "assignedOutlet": "Outlet yang ditugaskan",
@@ -3664,7 +3679,8 @@
         "codeTaken": "Kod ini sudah digunakan. Pilih kod lain.",
         "dateFormat": "Gunakan tarikh sebenar seperti 2027-01-31.",
         "datePast": "Tarikh ini sudah berlalu.",
-        "outletScope": "Anda hanya boleh mencipta baucar untuk cawangan anda sendiri.",
+        "outletMissing": "Pilih salah satu outlet anda.",
+        "outletScope": "Anda hanya boleh mencipta baucar untuk cawangan yang anda urus.",
         "outletUnknown": "Cawangan ini bukan milik kedai anda.",
         "productUnknown": "Produk ini bukan milik kedai anda.",
         "productNotSold": "Produk ini tidak dijual di cawangan yang dipilih."
@@ -3986,5 +4002,31 @@
     },
     "columnCount_other": "{{count}} lajur",
     "columnCount_one": "{{count}} lajur"
+  },
+  "catalogueErrors": {
+    "vendorNotApproved": "Akaun vendor anda mesti diluluskan sebelum anda boleh menambah cawangan atau penyenaraian.",
+    "vendorSuspended": "Kedai anda digantung, jadi cawangan dan penyenaraian tidak boleh diubah.",
+    "badgesUnavailable": "Lencana yang anda pilih tidak lagi tersedia. Tutup borang ini dan buka semula.",
+    "listingChanged": "Kemas kini senarai ini telah diubah semasa borang ini dibuka. Tutup borang dan buka semula.",
+    "outletRequired": "Senarai ini dijual di lebih daripada satu outlet anda. Pilih outlet dahulu."
+  },
+  "listingUpdate": {
+    "title": "Kemas kini penyenaraian",
+    "edit": "Edit kemas kini",
+    "withdraw": "Tarik balik kemas kini",
+    "withdrawing": "Menarik balik…",
+    "withdrawn": "Kemas kini ditarik balik.",
+    "withdrawFailed": "Kemas kini tidak dapat ditarik balik. Sila cuba lagi.",
+    "withdrawConfirm": "Tarik balik kemas kini ini? Penyenaraian semasa tidak berubah.",
+    "status": {
+      "pending_review": "Kemas kini disemak",
+      "change_requested": "Kemas kini perlu diubah",
+      "rejected": "Kemas kini ditolak"
+    },
+    "description": {
+      "pending_review": "Pelanggan melihat versi semasa sehingga pentadbir meluluskan perubahan ini.",
+      "change_requested": "Edit kemas kini untuk menghantarnya semula. Pelanggan masih melihat versi semasa.",
+      "rejected": "Pelanggan masih melihat versi semasa. Anda boleh mengedit penyenaraian untuk menghantar kemas kini baharu."
+    }
   }
 }

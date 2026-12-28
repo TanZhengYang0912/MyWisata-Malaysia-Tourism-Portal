@@ -196,6 +196,11 @@ function AuditRow({ item, locale, selected, expanded, summaryId, policyVersion, 
 }
 
 const AUDIT_FIELD_LABELS: Readonly<Record<string, string>> = {
+  badges: "badges",
+  requested_badges: "requestedBadges",
+  label_en: "labelEn",
+  label_ms: "labelMs",
+  label_zh: "labelZh",
   status: "status",
   submissionId: "submissionId",
   submission_id: "submissionId",

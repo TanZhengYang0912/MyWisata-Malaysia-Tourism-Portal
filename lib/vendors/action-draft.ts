@@ -18,8 +18,9 @@
 // admin UI and the existing approve/suspend routes run.
 
 import { prepareExternalText } from '@/lib/chatbot/pii';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
-const DRAFT_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const DRAFT_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const DRAFT_TIMEOUT_MS = 15_000;
 const SUPPORT_EMAIL = 'support@mylawatan.my';
 

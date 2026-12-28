@@ -37,27 +37,9 @@ describe("vendor voucher catalogue linkage", () => {
     expect(updateSource).toContain("Object.assign(updateData, resolveVoucherModerationState");
   });
 
-  it("binds single-create vouchers to the manager's only assigned outlet", () => {
-    const source = read("app/api/vendors/[vendorId]/vouchers/route.ts");
-    expect(source).toContain("managerOutletId");
-    expect(source).toContain("body.outletId !== managerOutletId");
-    expect(source).toContain("outlet_id: targetOutletId");
-  });
-
-  it("fills and validates the manager outlet scope for bulk voucher imports", () => {
-    const source = read("app/api/vendors/[vendorId]/vouchers/bulk/route.ts");
-    expect(source).toContain("managerOutletId");
-    expect(source).toContain("item.record.outlet_id = managerOutletId");
-    expect(source).toContain("rowIssue('outletId', 'outletScope')");
-  });
-
-  it("allows manager-owned CSV drafts while keeping their outlet scope and creator boundary", () => {
-    const source = read("app/api/vendors/[vendorId]/vouchers/drafts/route.ts");
-    expect(source).toContain("authorizeVendor(vendorId)");
-    expect(source).toContain("managerOutletId");
-    expect(source).toContain("created_by");
-    expect(source).toContain("access.access.isOutletManager");
-    expect(source).toContain("outlet is outside your assigned scope");
+  it("offers a returned draft to its manager in the card list and in the desktop table", () => {
+    const page = read("app/vendor/vouchers/page.tsx");
+    expect(page.split("{canSendToOwner(voucher) && (")).toHaveLength(3);
   });
 
   it("persists redemption mode in CSV drafts and defaults older rows to online", () => {

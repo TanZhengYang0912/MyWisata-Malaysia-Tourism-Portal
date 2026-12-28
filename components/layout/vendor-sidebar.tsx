@@ -78,7 +78,10 @@ export default function VendorSidebar() {
       ? tVendor('shell.roles.vendorOwner')
       : tVendor('shell.roles.teamMember');
   const workspaceName = isOutletManager
-    ? user?.activeOutletName || tVendor('shell.outletOperations')
+    ? user?.activeOutletName
+      || ((user?.activeOutletIds?.length ?? 0) > 1
+        ? tVendor('shell.managedOutlets', { count: user?.activeOutletIds?.length })
+        : tVendor('shell.outletOperations'))
     : user?.vendorName;
   // The business or outlet answers "whose workspace is this", so it leads; the role is secondary.
   const contextLabel = workspaceName || roleLabel;

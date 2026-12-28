@@ -17,6 +17,8 @@ const OUTLET_BADGE_LABEL_KEYS: Record<string, string> = {
   family_friendly: "strictMigration.activityDetail.familyFriendly",
   couple_friendly: "strictMigration.activityDetail.coupleFriendly",
 };
+/** Shown as "Good for" on a product; every other badge is a pill at the top of the page. */
+export const GOOD_FOR_BADGES = [["family_friendly", "Family Friendly"], ["couple_friendly", "Couple Friendly"]] as const;
 
 type FieldType = "text" | "number" | "select" | "boolean" | "list";
 
@@ -194,13 +196,23 @@ export const CATEGORY_DETAILS: Record<string, CategoryDetail> = {
 
 const GENERIC_DETAIL: CategoryDetail = { priceUnit: "each", types: [], fields: [HOURS, TAGS, CONTACT] };
 
+type OutletTaxonomy = Pick<Outlet, "badgeSlugs" | "accommodationTypeSlugs"> & {
+  /** Names from the managed badge list; the built-in names stand in when they could not be loaded. */
+  badgeLabels?: Record<string, string>;
+};
+
+function outletBadgeLabel(slug: string, outlet: OutletTaxonomy, translate?: Translate): string | null {
+  const labelKey = OUTLET_BADGE_LABEL_KEYS[slug];
+  return outlet.badgeLabels?.[slug] ?? (labelKey ? (translate ? translate(labelKey) : slug.replace(/_/g, " ")) : null);
+}
+
 export function getOutletTaxonomyLabels(
-  outlet: Pick<Outlet, "badgeSlugs" | "accommodationTypeSlugs">,
+  outlet: OutletTaxonomy,
   translate?: Translate,
 ): OutletTaxonomyLabel[] {
   const badges = (outlet.badgeSlugs ?? []).flatMap((slug): OutletTaxonomyLabel[] => {
-    const labelKey = OUTLET_BADGE_LABEL_KEYS[slug];
-    return labelKey ? [{ slug, kind: "badge", label: translate ? translate(labelKey) : slug.replace(/_/g, " ") }] : [];
+    const label = outletBadgeLabel(slug, outlet, translate);
+    return label ? [{ slug, kind: "badge", label }] : [];
   });
   const propertyTypes = (outlet.accommodationTypeSlugs ?? []).flatMap((slug): OutletTaxonomyLabel[] => {
     const option = CATEGORY_DETAILS.accommodation.types.find((type) => type.slug === slug);
@@ -288,17 +300,17 @@ function resolveValue(field: AttrField, activity: ComputedActivity, translate?: 
 
 // Renders one chip per configured field that has a value; missing/empty
 // attributes are skipped rather than shown blank. Address, Type(s) and
-// cross-cutting badges (family/couple friendly — Hidden Gem already has its
-// own hero badge, so it's not repeated here) are universal, prepended ahead
+// cross-cutting badges (family/couple friendly — the other badges are pills in
+// the hero, so they're not repeated here) are universal, prepended ahead
 // of the category's own fields.
 export function getCategoryChips(
   activity: ComputedActivity,
   translate?: Translate,
-  outletTaxonomy?: Pick<Outlet, "badgeSlugs" | "accommodationTypeSlugs">,
+  outletTaxonomy?: OutletTaxonomy,
 ): DetailChip[] {
   const detail = CATEGORY_DETAILS[activity.categorySlug ?? ""] ?? GENERIC_DETAIL;
   const isAccommodation = activity.categorySlug === "accommodation";
-  const outlet = outletTaxonomy ?? activity.outlet;
+  const outlet: OutletTaxonomy = outletTaxonomy ?? activity.outlet;
   const chips: DetailChip[] = [];
 
   if (activity.outlet.address) {
@@ -311,10 +323,8 @@ export function getCategoryChips(
     chips.push({ key: "_type", label: translate ? translate(label) : isAccommodation ? "Property type" : "Type", value: labels.join(" · "), icon: Tag });
   }
   const badgeSlugs = outlet.badgeSlugs ?? [];
-  const badgeLabels = [
-    badgeSlugs.includes("family_friendly") && (translate ? translate("strictMigration.activityDetail.familyFriendly") : "Family Friendly"),
-    badgeSlugs.includes("couple_friendly") && (translate ? translate("strictMigration.activityDetail.coupleFriendly") : "Couple Friendly"),
-  ].filter(Boolean) as string[];
+  const badgeLabels = GOOD_FOR_BADGES.filter(([slug]) => badgeSlugs.includes(slug))
+    .map(([slug, english]) => outlet.badgeLabels?.[slug] ?? (translate ? translate(OUTLET_BADGE_LABEL_KEYS[slug]) : english));
   if (badgeLabels.length > 0) {
     chips.push({ key: "_goodFor", label: translate ? translate("strictMigration.activityDetail.fields.goodFor") : "Good For", value: badgeLabels.join(" · "), icon: Heart });
   }

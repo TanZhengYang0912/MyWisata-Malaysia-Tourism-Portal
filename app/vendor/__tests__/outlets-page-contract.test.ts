@@ -108,8 +108,8 @@ describe("vendor outlets management affordances", () => {
     expect(editButton).toBeDefined();
     expect(findElements(container, (element) => element.tagName === "A" && element.textContent.includes("shopPreview.openOutletStudio"))).toHaveLength(0);
     expect(container.textContent).not.toContain("shopPreview.editHotelProfile");
-    expect(source).toContain("outlets[0].isAccommodationOutlet");
-    expect(source).toContain("/vendor/outlets/studio?outletId=${encodeURIComponent(outlets[0].id)}");
+    expect(source).toContain("shopOutlet.isAccommodationOutlet");
+    expect(source).toContain("/vendor/outlets/studio?outletId=${encodeURIComponent(shopOutlet.id)}");
   });
 
   it("shows both Edit Hotel Profile and Open Outlet Studio actions for hotel outlets", async () => {

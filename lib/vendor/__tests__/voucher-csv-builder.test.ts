@@ -58,4 +58,10 @@ describe('voucher CSV builder', () => {
       { field: 'redemptionMode', key: 'formErrors.choose' },
     ]));
   });
+
+  it('asks for an outlet on every row only when one has to be chosen', () => {
+    const rows = [baseRow, { ...baseRow, outletId: '11111111-1111-4111-8111-111111111111' }];
+    expect(validateVoucherCsvDrafts(rows)).toEqual({});
+    expect(validateVoucherCsvDrafts(rows, true)).toEqual({ 0: [{ field: 'outletId', key: 'voucher.csv.issues.outletMissing' }] });
+  });
 });

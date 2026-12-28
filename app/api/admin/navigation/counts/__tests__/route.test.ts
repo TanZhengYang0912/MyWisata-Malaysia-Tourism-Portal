@@ -45,6 +45,7 @@ function countQuery(count: number, error: { message: string } | null = null) {
   builder.select = vi.fn(() => builder);
   builder.eq = vi.fn(() => builder);
   builder.in = vi.fn(() => builder);
+  builder.neq = vi.fn(() => builder);
   builder.or = vi.fn(() => builder);
   builder.then = (resolve: (value: unknown) => unknown, reject?: (reason: unknown) => unknown) => Promise.resolve({ count, error }).then(resolve, reject);
   return builder;
@@ -70,6 +71,7 @@ describe('GET /api/admin/navigation/counts', () => {
         vendors: 2,
         outlets: 3,
         products: 4,
+        product_versions: 3,
         vouchers: 1,
         kyc_submissions: 5,
         withdrawal_requests: 6,
@@ -103,7 +105,7 @@ describe('GET /api/admin/navigation/counts', () => {
     await expect(response.json()).resolves.toMatchObject({
       data: {
         vendors: 2,
-        catalogue: 8,
+        catalogue: 11,
         kyc: 5,
         withdrawals: 6,
         refunds: 7,
@@ -143,7 +145,7 @@ describe('GET /api/admin/navigation/counts', () => {
     mockRoles('admin', 'approver');
     const response = await GET(new Request('http://localhost/api/admin/navigation/counts'));
     const body = await response.json();
-    expect(body.data).toEqual({ vendors: 2, catalogue: 8, kyc: 5, withdrawals: 6, refunds: 7, chatReports: 8, recommendations: 9 });
+    expect(body.data).toEqual({ vendors: 2, catalogue: 11, kyc: 5, withdrawals: 6, refunds: 7, chatReports: 8, recommendations: 9 });
   });
 
   it('returns only wallet tasks for a custom Staff approver', async () => {

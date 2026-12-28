@@ -20,6 +20,7 @@ import { REVIEW_NOTE_MIN_LENGTH, REVIEW_REASON_CATEGORIES, reviewReasonCategoryS
 import { contentReviewSchema } from '@/lib/validation/vendor-schemas';
 import { vendorAnnouncementCreateSchema } from '@/lib/validation/schemas';
 import { databaseUuidSchema } from '@/lib/validation/uuid';
+import { laterTimestamp } from '@/lib/vendor/listing-version';
 
 const LIST_LIMIT = 20;
 const THREAD_REPLIES = 6;
@@ -121,7 +122,7 @@ export async function listRecords(service: SupabaseClient, kind: string, id?: st
         type: item.entityType,
         name: safe(String(item.name ?? '')),
         vendor: safe((item.vendors as { name?: string } | null)?.name),
-        submitted: day(String(item.created_at ?? '')),
+        submitted: day(String(item.submitted_at ?? item.created_at ?? '')),
       })),
     };
   }
@@ -192,6 +193,19 @@ const yesNo = (value: boolean) => (value ? 'on' : 'off');
 async function exists(service: SupabaseClient, table: string, column: string, value: string, select = column) {
   const { data } = await service.from(table).select(select).eq(column, value).maybeSingle();
   return data as Record<string, unknown> | null;
+}
+
+async function pendingListingUpdate(service: SupabaseClient, id: string) {
+  const update = await exists(service, 'product_versions', 'id', id, 'id, status, proposed, updated_at, products(name, status, updated_at)');
+  const listing = update?.products as { name: string; status: string; updated_at: string } | undefined;
+  if (!update || !listing || listing.status === 'archived') return null;
+  const proposed = update.proposed as Record<string, unknown>;
+  return {
+    name: listing.name,
+    review_status: update.status,
+    updated_at: laterTimestamp(String(update.updated_at), listing.updated_at),
+    changes: Object.keys(proposed).map((field) => (field === 'name' ? `name: ${proposed.name}` : field.replaceAll('_', ' '))).join(', '),
+  };
 }
 
 export const ACTION_SPECS = {
@@ -375,17 +389,19 @@ export const ACTION_SPECS = {
     },
   },
   review_catalogue_item: {
-    description: 'Approve, request changes to, or reject a pending outlet, product or voucher. Args: {"type": "outlet"|"product"|"voucher", "id": item id from list_records catalogue_queue, "decision": "approve"|"change_requested"|"reject", "note"?: required (10 to 500 characters) unless approving, "reasonCategory"?: "' + REVIEW_REASON_CATEGORIES.join('"|"') + '", required unless approving}. Only propose a decision the admin stated.',
-    args: z.object({ type: z.enum(['outlet', 'product', 'voucher']), id: uuid, decision: z.enum(['approve', 'change_requested', 'reject']), note: z.string().trim().max(500).optional(), reasonCategory: reviewReasonCategorySchema.optional() }).strict(),
-    async build(service, args: { type: 'outlet' | 'product' | 'voucher'; id: string; decision: string; note?: string; reasonCategory?: string }) {
-      const table = { outlet: 'outlets', product: 'products', voucher: 'vouchers' }[args.type];
-      const item = await exists(service, table, 'id', args.id, 'id, name, review_status, updated_at');
+    description: 'Approve, request changes to, or reject a pending outlet, product, change to an approved product (product_version) or voucher. Args: {"type": "outlet"|"product"|"product_version"|"voucher", "id": item id from list_records catalogue_queue, "decision": "approve"|"change_requested"|"reject", "note"?: required (10 to 500 characters) unless approving, "reasonCategory"?: "' + REVIEW_REASON_CATEGORIES.join('"|"') + '", required unless approving}. Only propose a decision the admin stated.',
+    args: z.object({ type: z.enum(['outlet', 'product', 'product_version', 'voucher']), id: uuid, decision: z.enum(['approve', 'change_requested', 'reject']), note: z.string().trim().max(500).optional(), reasonCategory: reviewReasonCategorySchema.optional() }).strict(),
+    async build(service, args: { type: 'outlet' | 'product' | 'product_version' | 'voucher'; id: string; decision: string; note?: string; reasonCategory?: string }) {
+      const item = args.type === 'product_version'
+        ? await pendingListingUpdate(service, args.id)
+        : await exists(service, { outlet: 'outlets', product: 'products', voucher: 'vouchers' }[args.type], 'id', args.id, 'id, name, review_status, updated_at');
       if (!item || item.review_status !== 'pending_review') return { error: 'pending item not found' };
       const body = { entityType: args.type, entityId: args.id, action: args.decision, ...(args.note ? { note: args.note } : {}), ...(args.reasonCategory ? { reasonCategory: args.reasonCategory } : {}), expectedVersion: item.updated_at };
       if (!contentReviewSchema.safeParse(body).success) return { error: 'a reason category and a note of at least 10 characters are required unless approving' };
       return {
         details: [
           { field: 'item', value: `${item.name} (${args.type})` },
+          ...('changes' in item ? [{ field: 'change', value: String(item.changes) }] : []),
           { field: 'decision', value: args.decision },
           ...(args.note ? [{ field: 'note', value: args.note }] : []),
         ],

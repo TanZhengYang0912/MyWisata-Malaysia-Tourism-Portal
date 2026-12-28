@@ -17,6 +17,14 @@ export function resolveVoucherModerationState(input: {
   } as const;
 }
 
+/** A routine category alone cannot fast-track a bookable listing or a ticket. */
+export function isRoutineListing(input: { categorySlug?: string | null; productType: string; requiresBooking: boolean }): boolean {
+  return !input.requiresBooking && (
+    (input.categorySlug === 'food' && ['food', 'product'].includes(input.productType))
+    || (input.categorySlug === 'retail' && input.productType === 'product')
+  );
+}
+
 export function resolveProductModerationState(input: {
   vendorApproved: boolean;
   categorySlug?: string | null;
@@ -33,12 +41,7 @@ export function resolveProductModerationState(input: {
     return { review_status: 'draft', status: 'inactive' };
   }
 
-  // A routine category alone cannot fast-track a bookable listing or a ticket.
-  const isRoutine = !input.requiresBooking && (
-    (input.categorySlug === 'food' && ['food', 'product'].includes(input.productType))
-    || (input.categorySlug === 'retail' && input.productType === 'product')
-  );
-  if (input.needsReview && (!input.vendorApproved || !isRoutine || requiresAdminResubmission(input.currentReviewStatus)
+  if (input.needsReview && (!input.vendorApproved || !isRoutineListing(input) || requiresAdminResubmission(input.currentReviewStatus)
     || (input.currentReviewStatus !== 'approved' && input.hasPriorAdminDecision))) {
     return { review_status: 'pending_review', status: 'inactive' };
   }

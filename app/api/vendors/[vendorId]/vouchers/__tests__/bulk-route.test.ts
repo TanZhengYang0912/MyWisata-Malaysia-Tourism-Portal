@@ -5,6 +5,7 @@ const fixtures = vi.hoisted(() => ({
   inserted: [] as Record<string, unknown>[],
   existingCodes: [] as { code: string }[],
   outletIds: [] as string[],
+  assignedOutletIds: [] as string[],
   outletId: '11111111-1111-4111-8111-111111111111',
 }));
 
@@ -15,7 +16,7 @@ vi.mock('@/lib/vendor-authorization', () => ({
       userId: fixtures.isOutletManager ? 'manager-user' : 'owner-user',
       vendorId: 'vendor-1',
       role: fixtures.isOutletManager ? 'outlet_manager' : 'vendor_owner',
-      outletIds: fixtures.isOutletManager ? [fixtures.outletId] : [fixtures.outletId],
+      outletIds: fixtures.assignedOutletIds,
       isOwner: !fixtures.isOutletManager,
       isOutletManager: fixtures.isOutletManager,
       authDb: {},
@@ -88,6 +89,7 @@ describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
     fixtures.inserted = [];
     fixtures.existingCodes = [];
     fixtures.outletIds = [OUTLET_ID];
+    fixtures.assignedOutletIds = [OUTLET_ID];
     notices.submitted.mockClear();
   });
 
@@ -174,5 +176,20 @@ describe('POST /api/vendors/[vendorId]/vouchers/bulk', () => {
     expect(payload.error.details.failed).toEqual([
       { row: 2, issues: [{ field: 'code', key: 'voucher.csv.issues.codeTaken' }] },
     ]);
+  });
+
+  it('keeps the chosen outlet of each row for a manager of several outlets, and asks where it is missing', async () => {
+    const second = '22222222-2222-4222-8222-222222222222';
+    const foreign = '33333333-3333-4333-8333-333333333333';
+    fixtures.outletIds = [OUTLET_ID, second, foreign];
+    fixtures.assignedOutletIds = [OUTLET_ID, second];
+    const response = await upload(`code,name,voucherType,discountValue,outletId\nMULTI1,First offer,percent,10,${OUTLET_ID}\nMULTI2,Second offer,percent,10,${second}\nMULTI3,Third offer,percent,10,\nMULTI4,Fourth offer,percent,10,${foreign}`);
+    expect(response.status).toBe(201);
+    expect(fixtures.inserted.map((record) => [record.code, record.outlet_id])).toEqual([['MULTI1', OUTLET_ID], ['MULTI2', second]]);
+    expect((await response.json()).data.failed).toEqual([
+      { row: 4, issues: [{ field: 'outletId', key: 'voucher.csv.issues.outletMissing' }] },
+      { row: 5, issues: [{ field: 'outletId', key: 'voucher.csv.issues.outletScope' }] },
+    ]);
+    expect(notices.submitted).toHaveBeenCalledOnce();
   });
 });

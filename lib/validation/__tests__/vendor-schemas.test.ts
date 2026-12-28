@@ -84,10 +84,12 @@ describe('taxonomy-only update schemas', () => {
     expect(productUpdateSchema.safeParse({ productType: 'activity', requiresBooking: true }).success).toBe(true);
   });
 
-  it('rejects arbitrary badge slugs and accepts the fixed list', () => {
+  it('takes up to three different badge slugs', () => {
     expect(outletCreateSchema.safeParse({ name: 'Valid outlet', badgeSlugs: ['hidden_gem'] }).success).toBe(true);
     expect(outletCreateSchema.safeParse({ name: 'Valid outlet', badgeSlugs: ['vendor-made-up'] }).success).toBe(false);
     expect(outletCreateSchema.safeParse({ name: 'Valid outlet', badgeSlugs: ['hidden_gem', 'hidden_gem'] }).success).toBe(false);
+    expect(outletCreateSchema.safeParse({ name: 'Valid outlet', badgeSlugs: ['late_night', 'hidden_gem', 'halal'] }).success).toBe(true);
+    expect(outletCreateSchema.safeParse({ name: 'Valid outlet', badgeSlugs: ['a1', 'a2', 'a3', 'a4'] }).success).toBe(false);
   });
 
   it('allows the owner endpoint to update only product type metadata', () => {

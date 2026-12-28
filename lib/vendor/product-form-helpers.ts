@@ -27,7 +27,7 @@ export function usesStockInventory(productType: string | null | undefined, requi
   return Boolean(productType) && productType !== 'digital' && !usesBookingCapacity(productType, requiresBooking);
 }
 
-export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean; reviewStatus?: string; listingStatus?: string; soldElsewhere?: boolean }) {
+export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & { id?: string; inventoryConfigured?: boolean; inventorySetupSingleEntry?: boolean; reviewStatus?: string; listingStatus?: string; soldElsewhere?: boolean; outletPrices?: { id: string; price?: number }[]; updateVersion?: string | null }) {
   if (!initialData) {
     return {
       requiresBooking: false,
@@ -44,7 +44,7 @@ export function buildProductFormDefaults(initialData?: Partial<ProductCreate> & 
   const productType = initialData.productType ?? 'product';
   const requiresBooking = canProductRequireBooking(productType) ? Boolean(initialData.requiresBooking) : false;
   // The form schema refuses fields it does not know, so facts about the listing never become form values.
-  const { id: _id, outletId: _outletId, inventoryConfigured: _inventoryConfigured, inventorySetupSingleEntry: _singleStockEntry, reviewStatus: _reviewStatus, listingStatus: _listingStatus, soldElsewhere: _soldElsewhere, ...editableFields } = initialData;
+  const { id: _id, outletId: _outletId, inventoryConfigured: _inventoryConfigured, inventorySetupSingleEntry: _singleStockEntry, reviewStatus: _reviewStatus, listingStatus: _listingStatus, soldElsewhere: _soldElsewhere, outletPrices: _outletPrices, updateVersion: _updateVersion, ...editableFields } = initialData;
   return {
     ...editableFields,
     ...(initialData.inventoryConfigured === false ? { availableStock: undefined, lowStockThreshold: undefined } : {}),
