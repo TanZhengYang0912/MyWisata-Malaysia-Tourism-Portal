@@ -9,7 +9,7 @@ import { cartItemKey, cartItemTupleKey, cartTotals, unitPrice } from '@/backend/
 import type { CartItem, StayBookingDetails, Voucher, VoucherProblemCode } from '@/backend/core/types';
 import { activeCheckoutOrderId, getCheckoutErrorCode, getCheckoutErrorMessage, type CheckoutErrorCode } from '@/lib/checkout/errors';
 import { planCheckoutPayment, startCheckoutPayment } from '@/lib/checkout/start-payment';
-import { stampReferralFromCookie } from '@/lib/affiliate/referral-cookie';
+import { stampReferral } from '@/lib/affiliate/referral-cookie';
 import { stayBookingDetailsSchema } from '@/lib/validation/schemas';
 
 type Relation<T> = T | T[] | null;
@@ -438,6 +438,6 @@ export async function POST(request: Request) {
 
   // Before payment starts: free/wallet orders are paid inside startCheckoutPayment,
   // and redirect payments leave the site, so the referral must be saved now.
-  await stampReferralFromCookie((prepared as { order_id?: string } | null)?.order_id);
+  await stampReferral((prepared as { order_id?: string } | null)?.order_id);
   return startCheckoutPayment({ db, user, request, prepared, total: totals.total, plan: planned.plan });
 }

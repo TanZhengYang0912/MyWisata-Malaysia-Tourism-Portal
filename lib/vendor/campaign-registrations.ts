@@ -36,6 +36,8 @@ export interface VendorCampaignRegistration {
   status: CampaignRegistrationStatus;
   rejectionReason: string | null;
   changesRequestedReason: string | null;
+  /** Removed because the shop was suspended: it may apply to this location again. */
+  releasedBySuspension: boolean;
   products: VendorCampaignProduct[];
   /** Pickup windows customers choose from when reserving at this location. */
   pickupSlots: VendorPickupSlot[];
@@ -64,6 +66,7 @@ type RegistrationRow = {
   status: CampaignRegistrationStatus;
   rejection_reason: string | null;
   changes_requested_reason: string | null;
+  released_by_suspension?: boolean;
   created_at: string;
   promotion_campaigns: { title: string } | { title: string }[] | null;
   location: { name: string } | { name: string }[] | null;
@@ -87,7 +90,7 @@ function single<T>(value: T | T[] | null): T | null {
   return Array.isArray(value) ? (value[0] ?? null) : value;
 }
 
-const REGISTRATION_COLUMNS = 'id,campaign_id,event_location_id,vendor_id,stall_number,requested_stall_number,stall_description,stall_poster_url,status,rejection_reason,changes_requested_reason,created_at,promotion_campaigns(title),location:promotion_campaign_locations(name)';
+const REGISTRATION_COLUMNS = 'id,campaign_id,event_location_id,vendor_id,stall_number,requested_stall_number,stall_description,stall_poster_url,status,rejection_reason,changes_requested_reason,released_by_suspension,created_at,promotion_campaigns(title),location:promotion_campaign_locations(name)';
 const PRODUCT_COLUMNS = 'id,registration_id,product_id,name,price,image_url,position,item_kind,daily_quantity,active,products(name,base_price,cover_url)';
 
 function toProduct(row: ProductRow): VendorCampaignProduct {
@@ -155,6 +158,7 @@ function toRegistration(row: RegistrationRow, products: VendorCampaignProduct[],
     status: row.status,
     rejectionReason: row.rejection_reason,
     changesRequestedReason: row.changes_requested_reason,
+    releasedBySuspension: row.released_by_suspension === true,
     products,
     pickupSlots,
     createdAt: row.created_at,

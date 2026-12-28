@@ -6,7 +6,7 @@ const mocks = vi.hoisted(() => ({
 
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => ({ auth: { getUser: mocks.getUser }, from: mocks.userFrom }) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => mocks.service }));
-vi.mock('@/lib/affiliate/referral-cookie', () => ({ stampReferralFromCookie: mocks.stamp }));
+vi.mock('@/lib/affiliate/referral-cookie', () => ({ stampReferral: mocks.stamp }));
 vi.mock('@/lib/vendor/settlement', () => ({ settleOrderVendorEarnings: mocks.settle }));
 vi.mock('@/lib/orders/paid-order-effects', () => ({ runPaidOrderEffects: mocks.effects }));
 

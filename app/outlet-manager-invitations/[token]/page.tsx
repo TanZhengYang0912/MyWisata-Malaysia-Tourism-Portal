@@ -35,7 +35,15 @@ type Invitation = {
   outletName: string;
   city: string | null;
   state: string | null;
+  currentWorkspaces: string[];
 };
+
+async function fetchInvitation(token: string, fallback: string): Promise<Invitation> {
+  const response = await fetch(`/api/outlet-manager-invitations/${encodeURIComponent(token)}`, { cache: "no-store" });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error?.message || fallback);
+  return body.data as Invitation;
+}
 
 export default function OutletManagerInvitationPage() {
   const params = useParams<{ token: string }>();
@@ -68,11 +76,7 @@ export default function OutletManagerInvitationPage() {
   useEffect(() => {
     let cancelled = false;
     Promise.all([
-      fetch(`/api/outlet-manager-invitations/${encodeURIComponent(params.token)}`).then(async (response) => {
-        const body = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(body.error?.message || tRef.current("outletInvitation.notFound"));
-        return body.data as Invitation;
-      }),
+      fetchInvitation(params.token, tRef.current("outletInvitation.notFound")),
       supabase.auth.getUser(),
     ]).then(([data, auth]) => {
       if (cancelled) return;
@@ -119,6 +123,10 @@ export default function OutletManagerInvitationPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) { setError(body.error?.message || t("outletInvitation.acceptError")); return; }
       setMessage(t("outletInvitation.accepted"));
+      // Open the outlet they just accepted. If this fails, the portal asks which one.
+      await fetch("/api/vendor/workspace", {
+        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: `outlet:${body.data?.outlet_id}` }),
+      }).catch(() => undefined);
       await refreshUser();
       router.push("/vendor/dashboard");
       router.refresh();
@@ -135,7 +143,7 @@ export default function OutletManagerInvitationPage() {
 
   useEffect(() => {
     if (loading || !invitation || !sessionEmail) return;
-    if (!shouldAutoAcceptOutletManagerInvitation(window.location.search, invitation.email, sessionEmail)) return;
+    if (!shouldAutoAcceptOutletManagerInvitation(window.location.search, invitation.email, sessionEmail, invitation.currentWorkspaces)) return;
 
     const attemptKey = `${params.token}:${sessionEmail.trim().toLowerCase()}`;
     if (autoAcceptAttempt.current === attemptKey) return;
@@ -190,7 +198,12 @@ export default function OutletManagerInvitationPage() {
         setMessage(t("outletInvitation.accountCreated"));
         return;
       }
-      setSessionEmail(invitation.email.trim().toLowerCase());
+      // The invitation was read while signed out. Read it again before anything can accept it: someone
+      // who already has a shop or an outlet must first see that, and accept it themselves.
+      const current = await fetchInvitation(params.token, t("outletInvitation.notFound"));
+      setInvitation(current);
+      setSessionEmail(current.email.trim().toLowerCase());
+      if (current.currentWorkspaces.length > 0) return;
       handedOffToAccept = true;
       await accept();
     } catch {
@@ -310,6 +323,11 @@ export default function OutletManagerInvitationPage() {
                 <p className="text-sm leading-6 text-muted-foreground">
                   {t("outletInvitation.signedInAs")} <strong className="font-medium text-foreground break-all">{normalizedSessionEmail}</strong>.
                 </p>
+                {invitation.currentWorkspaces.length > 0 && (
+                  <p className="text-sm leading-6 text-foreground">
+                    {t("outletInvitation.alreadyManage", { names: invitation.currentWorkspaces.join("; "), outlet: invitation.outletName })}
+                  </p>
+                )}
                 <Button type="button" size="lg" onClick={accept} disabled={busy} className="h-11 w-full gap-2">
                   <CheckCircleIcon size={16} aria-hidden="true" />
                   {busy ? t("outletInvitation.accepting") : t("outletInvitation.accept")}

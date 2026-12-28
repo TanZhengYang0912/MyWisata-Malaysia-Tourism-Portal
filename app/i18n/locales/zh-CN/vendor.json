@@ -121,7 +121,6 @@
     "managedOutlets_one": "{{count}} 家门店",
     "managedOutlets_other": "{{count}} 家门店",
     "loadingWorkspace": "正在加载工作区…",
-    "workspace": "商家工作区",
     "roles": {
       "outletManager": "门店经理",
       "vendorOwner": "商家所有者",
@@ -132,10 +131,20 @@
     "outletClosed": "店主已关闭这家分店，顾客看不到它，也不能下单。",
     "suspended": {
       "title": "您的店铺已被暂停",
-      "owner": "顾客目前看不到您的店铺，也无法下单。我们已将原因发送到您的邮箱。处理好之后，或需要协助时，请联系客服。",
+      "owner": "您的商店已停权。您可以查看资料，并把顾客已付款的订单交完。",
       "manager": "MYLawatan 已暂停此店铺，顾客目前看不到，也无法下单。请向店主了解详情。",
-      "support": "联系客服"
-    }
+      "appeal": "申诉"
+    },
+    "choose": {
+      "title": "你要进入哪里？",
+      "switch": "切换商店",
+      "owner": "老板，全部分店",
+      "manager": "分店经理",
+      "failed": "没有成功，请再试一次。",
+      "changed": "您在另一个分页切换了商店",
+      "reload": "重新加载"
+    },
+    "workspace": "商家工作区"
   },
   "navigation": {
     "Dashboard": "仪表板",
@@ -570,7 +579,9 @@
       "partialUploadFailed": "商家申请已保存，但证明文件上传失败：{{reason}}",
       "retryUpload": "重试上传文件",
       "uploadRetryError": "重试前请先选择有效的商业证明文件。",
-      "view": "查看"
+      "view": "查看",
+      "sendBy": "请在 {{date}} 前补交",
+      "sent": "已补交，等待审核"
     }
   },
   "ui": {
@@ -2177,7 +2188,8 @@
       "retrySameWithdrawal": "使用同一请求重试",
       "loadingPastWithdrawals": "正在加载历史提现记录…",
       "pastWithdrawalsError": "无法加载历史提现记录。",
-      "tryAgainHistory": "重试"
+      "tryAgainHistory": "重试",
+      "withdrawalsPaused": "商店停权期间不能提现。"
     },
     "actions": {
       "save": "保存"
@@ -2598,6 +2610,16 @@
       "unnamedExperience": "未命名商品",
       "noPriorPeriodData": "暂无上期数据",
       "eventSales": "活动销售"
+    },
+    "suspension": {
+      "loading": "正在加载…",
+      "loadFailed": "暂时无法加载停权资料。",
+      "retry": "再试一次",
+      "reason": "原因",
+      "noReason": "没有记录原因。",
+      "since": "停权时间",
+      "deadline": "活动摊位移除时间",
+      "notSuspended": "您的商店没有被停权"
     }
   },
   "address": {

@@ -18,6 +18,7 @@ import { UsersGroupRoundedIcon as UsersGroupRoundedBoldIcon } from "@solar-icons
 import { UsersGroupRoundedIcon } from "@solar-icons/react/linear/users-group-rounded";
 import Link from "next/link";
 import { useAuth } from "@/hooks/use-auth";
+import { useVendorReadOnly } from "@/hooks/use-vendor-read-only";
 import { StatusBadge } from "@/components/vendor/status-badge";
 import SlotForm from "@/components/vendor/slot-form";
 import SlotPriceDialog from "@/components/vendor/slot-price-dialog";
@@ -310,6 +311,7 @@ export default function VendorBookingsPage() {
   const { t, i18n } = useTranslation("vendor");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { user, isVendorOwner, isOutletManager } = useAuth();
+  const readOnly = useVendorReadOnly();
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
@@ -840,13 +842,13 @@ export default function VendorBookingsPage() {
               ]}
             />
           )}
-          <button
+          {!readOnly && <button
             type="button"
             onClick={() => setShowSlotForm(true)}
             className="vp-btn-primary inline-flex h-9 cursor-pointer items-center justify-center gap-1.5 px-3 text-xs font-semibold outline-none sm:h-10 sm:gap-2 sm:px-4 sm:text-sm"
           >
             <AddCircleIcon size={16} className="vp-ico-plus" aria-hidden="true" /> {t("ui.bookings.addSlotCompact")}
-          </button>
+          </button>}
         </div>}
       />
 
@@ -889,7 +891,7 @@ export default function VendorBookingsPage() {
           message={batchMessage}
         />
       )}
-      {tab === "operating-hours" && (
+      {tab === "operating-hours" && !readOnly && (
         <BatchActionBar
           dock
           selectedCount={selectedIds.length}
@@ -1765,6 +1767,7 @@ function OperatingHoursPanel({
   loadData,
 }: OperatingHoursPanelProps) {
   const { t, i18n } = useTranslation("vendor");
+  const readOnly = useVendorReadOnly();
   const locale = i18n.resolvedLanguage || i18n.language;
   const showOutletSelector = metadataLoading || outlets.length > 1;
   const [isScheduleEditorOpen, setScheduleEditorOpen] = useState(false);
@@ -2317,9 +2320,9 @@ function OperatingHoursPanel({
                 <div data-mobile-slot-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
                   {slots.map((slot) => {
                     const displayStatus = getSlotDisplayStatus(slot);
-                    const canCancel = slot.booked === 0 && (displayStatus === "available" || (slot.capacity_before_stop != null && displayStatus === "full"));
+                    const canCancel = !readOnly && slot.booked === 0 && (displayStatus === "available" || (slot.capacity_before_stop != null && displayStatus === "full"));
                     const isStopped = slot.capacity_before_stop != null && displayStatus === "full";
-                      const canStopSelling = isStopped || (slot.booked > 0 && displayStatus === "available");
+                      const canStopSelling = !readOnly && (isStopped || (slot.booked > 0 && displayStatus === "available"));
                     const isSelected = selectedIds.includes(slot.id);
                     return (
                       <VendorMobileRecordCard
@@ -2386,7 +2389,7 @@ function OperatingHoursPanel({
                             reference: slotReference(slot),
                           })}
                         </div>
-                        <SlotPrice slot={slot} locale={locale} canEdit={displayStatus === "available" || displayStatus === "full"} onEdit={changePrice} compact />
+                        <SlotPrice slot={slot} locale={locale} canEdit={!readOnly && (displayStatus === "available" || displayStatus === "full")} onEdit={changePrice} compact />
                       </VendorMobileRecordCard>
                     );
                   })}
@@ -2411,9 +2414,9 @@ function OperatingHoursPanel({
                   <div className="divide-y divide-border">
                     {slots.map((slot) => {
                       const displayStatus = getSlotDisplayStatus(slot);
-                      const canCancel = slot.booked === 0 && (displayStatus === "available" || (slot.capacity_before_stop != null && displayStatus === "full"));
+                      const canCancel = !readOnly && slot.booked === 0 && (displayStatus === "available" || (slot.capacity_before_stop != null && displayStatus === "full"));
                       const isStopped = slot.capacity_before_stop != null && displayStatus === "full";
-                      const canStopSelling = isStopped || (slot.booked > 0 && displayStatus === "available");
+                      const canStopSelling = !readOnly && (isStopped || (slot.booked > 0 && displayStatus === "available"));
                       return (
                         <article
                           key={slot.id}
@@ -2457,7 +2460,7 @@ function OperatingHoursPanel({
                               {slot.booked}/{slot.capacity_before_stop ?? slot.capacity}
                             </p>
                           </div>
-                          <SlotPrice slot={slot} locale={locale} canEdit={displayStatus === "available" || displayStatus === "full"} onEdit={changePrice} />
+                          <SlotPrice slot={slot} locale={locale} canEdit={!readOnly && (displayStatus === "available" || displayStatus === "full")} onEdit={changePrice} />
                           <div>
                             <StatusBadge status={isStopped ? "sales_stopped" : displayStatus} />
                           </div>

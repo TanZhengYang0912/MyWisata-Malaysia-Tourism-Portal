@@ -192,8 +192,8 @@ describe("vendor outlets management affordances", () => {
 
   it("exposes shop page editing to the owner and outlet managers, and keeps owners in the owner view", () => {
     expect(source).toContain("id: 'edit-shop-page'");
-    expect(source).toContain("...(isOwner || isOutletManager");
-    expect(source).toContain("builderOutlet && vendorId && (isOwner || isOutletManager)");
+    expect(source).toContain("...(canEdit || isOutletManager");
+    expect(source).toContain("builderOutlet && vendorId && (canEdit || isOutletManager)");
     expect(source).toContain("const isOutletManager = !isOwner &&");
     expect(source).toContain('backLabel="outlets"');
     expect(source).toContain("id: 'edit-outlet'");

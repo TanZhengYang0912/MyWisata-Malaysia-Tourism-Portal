@@ -46,6 +46,9 @@ function draftResponse(row: Record<string, unknown>) {
   };
 }
 
+/** A manager sees and changes their own drafts of the outlet they work in, and drafts without an outlet yet. */
+const OWN_OUTLET = (outletIds: string[]) => `document->rows->0->>outletId.is.null,document->rows->0->>outletId.in.(${outletIds.join(',')})`;
+
 export async function GET(request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId, undefined, { allowSuspended: true });
@@ -58,7 +61,7 @@ export async function GET(request: Request, { params }: Props) {
     .select('id,title,document,draft_version,created_at,updated_at')
     .eq('vendor_id', vendorId)
     .order('updated_at', { ascending: false });
-  if (access.access.isOutletManager) baseQuery = baseQuery.eq('created_by', access.access.userId);
+  if (access.access.isOutletManager) baseQuery = baseQuery.eq('created_by', access.access.userId).or(OWN_OUTLET(access.access.outletIds));
   if (draftId) {
     const { data, error } = await baseQuery.eq('id', draftId).maybeSingle();
     if (error) return apiFail('DB_ERROR', 'Failed to load voucher draft', 500);
@@ -94,7 +97,7 @@ export async function POST(request: Request, { params }: Props) {
       .select('draft_version')
       .eq('id', parsed.data.id)
       .eq('vendor_id', vendorId);
-    if (access.access.isOutletManager) existingQuery = existingQuery.eq('created_by', access.access.userId);
+    if (access.access.isOutletManager) existingQuery = existingQuery.eq('created_by', access.access.userId).or(OWN_OUTLET(access.access.outletIds));
     const { data: existing, error: existingError } = await existingQuery.maybeSingle();
     if (existingError) return apiFail('DB_ERROR', 'Failed to load voucher draft', 500);
     if (!existing) return apiFail('NOT_FOUND', 'Voucher CSV draft not found', 404);
@@ -107,7 +110,7 @@ export async function POST(request: Request, { params }: Props) {
       .update({ title: document.title, document, draft_version: currentVersion + 1, updated_at: new Date().toISOString() })
       .eq('id', parsed.data.id)
       .eq('vendor_id', vendorId);
-    if (access.access.isOutletManager) updateQuery = updateQuery.eq('created_by', access.access.userId);
+    if (access.access.isOutletManager) updateQuery = updateQuery.eq('created_by', access.access.userId).or(OWN_OUTLET(access.access.outletIds));
     const { data, error } = await updateQuery.select('id,title,document,draft_version,created_at,updated_at').single();
     if (error) return apiFail('DB_ERROR', 'Failed to save voucher draft', 500);
     return apiOk(draftResponse(data as Record<string, unknown>));
@@ -134,7 +137,7 @@ export async function DELETE(request: Request, { params }: Props) {
     .delete()
     .eq('id', draftId)
     .eq('vendor_id', vendorId);
-  if (access.access.isOutletManager) deleteQuery = deleteQuery.eq('created_by', access.access.userId);
+  if (access.access.isOutletManager) deleteQuery = deleteQuery.eq('created_by', access.access.userId).or(OWN_OUTLET(access.access.outletIds));
   const { error } = await deleteQuery;
   if (error) return apiFail('DB_ERROR', 'Failed to delete voucher draft', 500);
   return apiOk({ id: draftId, deleted: true });

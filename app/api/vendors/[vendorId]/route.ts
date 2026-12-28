@@ -10,9 +10,11 @@ export async function GET(_request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
   if (!access.ok) return access.response;
-  const { data, error } = await access.access.serviceDb.from('vendors').select('*').eq('id', vendorId).single();
+  const { data, error } = await access.access.serviceDb.from('vendors').select('*,vendor_onboarding_profiles(information_due_at)').eq('id', vendorId).single();
   if (error || !data) return apiFail('NOT_FOUND', 'Vendor not found', 404);
-  return apiOk(data);
+  const { vendor_onboarding_profiles: profile, ...vendor } = data;
+  const informationDueAt = (Array.isArray(profile) ? profile[0] : profile)?.information_due_at ?? null;
+  return apiOk({ ...vendor, information_due_at: informationDueAt });
 }
 
 function sameStringArray(left: unknown, right: unknown) {

@@ -11,6 +11,7 @@ import { GalleryAddIcon } from '@solar-icons/react/linear/gallery-add';
 import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
@@ -66,6 +67,7 @@ export default function VendorEventPromotionsPage() {
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { user } = useAuth();
+  const readOnly = useVendorReadOnly();
   const { showFeedback } = useActionFeedback();
   const vendorId = user?.activeVendorId;
 
@@ -370,7 +372,7 @@ export default function VendorEventPromotionsPage() {
       <VendorPageHeader title={t('ui.eventPromotions.title')} />
 
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22.5rem]">
-        <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="vp-stage-tint min-w-0 overflow-hidden rounded-[22px]">
+        {!readOnly && <form id={FORM_ID} onSubmit={handleSubmit} noValidate className="vp-stage-tint min-w-0 overflow-hidden rounded-[22px]">
           {editingId && (
             <div className="flex items-center justify-between gap-3 bg-primary/[0.05] px-5 py-2.5 sm:px-7 dark:bg-primary/15">
               <p className="text-sm font-semibold text-primary">{t('ui.eventPromotions.editHeading')}</p>
@@ -500,10 +502,10 @@ export default function VendorEventPromotionsPage() {
               )}
             </div>
           </section>
-        </form>
+        </form>}
 
         <aside className="min-w-0 space-y-5 xl:sticky xl:top-6 xl:self-start">
-          <section className="vp-stage-tint overflow-hidden rounded-[22px]" aria-labelledby="submission-summary-title">
+          {!readOnly && <section className="vp-stage-tint overflow-hidden rounded-[22px]" aria-labelledby="submission-summary-title">
             <div className="flex items-center justify-between gap-3 px-5 pt-5">
               <h2 id="submission-summary-title" className="text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.summaryHeading')}</h2>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-amber-500/12 px-2.5 py-0.5 text-xs font-semibold text-amber-800 dark:text-amber-200">
@@ -544,7 +546,7 @@ export default function VendorEventPromotionsPage() {
               <Button type="submit" form={FORM_ID} size="lg" className="hidden min-h-11 w-full rounded-full xl:inline-flex" disabled={isSubmitDisabled}>{submitIcon}{submitLabel}</Button>
               <p className="text-center text-xs text-muted-foreground">{t('ui.eventPromotions.finalAmountNote')}</p>
             </div>
-          </section>
+          </section>}
 
           <section className="vp-stage-tint rounded-[22px] p-5" aria-labelledby="my-promotions-title">
             <h2 id="my-promotions-title" className="mb-4 text-[1.0625rem] font-semibold leading-6 tracking-[-0.018em] text-foreground">{t('ui.eventPromotions.myPromotions')}</h2>
@@ -576,9 +578,9 @@ export default function VendorEventPromotionsPage() {
                     {promotion.status === 'changes_requested' && (
                       <div className="mt-2 rounded-lg bg-amber-50 p-3 text-xs text-amber-900 dark:bg-amber-900/20 dark:text-amber-300">
                         {promotion.changesRequestedReason && <p>{t('ui.eventPromotions.changesRequestedNote', { note: promotion.changesRequestedReason })}</p>}
-                        <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => startEdit(promotion)}>
+                        {!readOnly && <Button type="button" size="sm" variant="outline" className="mt-2" onClick={() => startEdit(promotion)}>
                           {t('ui.eventPromotions.actions.editAndResubmit')}
-                        </Button>
+                        </Button>}
                       </div>
                     )}
 
@@ -590,14 +592,14 @@ export default function VendorEventPromotionsPage() {
                             cost: formatMYR((dayCount(promotion.startDate, promotion.endDate) * costPerDaySen) / 100),
                           })}
                         </p>
-                        {!datesPassed(promotion) && (
+                        {!readOnly && !datesPassed(promotion) && (
                           <Button type="button" size="sm" disabled={payingId === promotion.id} onClick={() => void handlePay(promotion.id)}>
                             {payingId === promotion.id ? t('ui.eventPromotions.loading') : t('ui.eventPromotions.actions.pay')}
                           </Button>
                         )}
-                        <Button type="button" size="sm" variant="outline" onClick={() => startEdit(promotion)}>
+                        {!readOnly && <Button type="button" size="sm" variant="outline" onClick={() => startEdit(promotion)}>
                           {t('ui.eventPromotions.actions.modify')}
-                        </Button>
+                        </Button>}
                       </div>
                     )}
 
@@ -622,7 +624,7 @@ export default function VendorEventPromotionsPage() {
       </div>
 
       {/* Below xl the summary sits after the form, so total + Submit stay reachable here. */}
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-8px_20px_-16px_rgba(15,23,42,0.12)] backdrop-blur-sm supports-[backdrop-filter]:bg-card/85 sm:px-6 lg:left-60 xl:hidden">
+      {!readOnly && <div className="fixed inset-x-0 bottom-0 z-30 border-t border-border bg-card/95 px-4 py-3 shadow-[0_-8px_20px_-16px_rgba(15,23,42,0.12)] backdrop-blur-sm supports-[backdrop-filter]:bg-card/85 sm:px-6 lg:left-60 xl:hidden">
         <div className="flex items-center gap-3">
           <div className="min-w-0 leading-tight">
             <p className="text-xs text-muted-foreground">{t('ui.eventPromotions.estimatedTotal')}</p>
@@ -630,7 +632,7 @@ export default function VendorEventPromotionsPage() {
           </div>
           <Button type="submit" form={FORM_ID} className="ml-auto min-h-11 px-4" disabled={isSubmitDisabled}>{submitIcon}{submitLabel}</Button>
         </div>
-      </div>
+      </div>}
 
       <Dialog open={Boolean(previewUrl)} onOpenChange={(open) => { if (!open) setPreviewUrl(null); }}>
         <DialogContent className="sm:max-w-xl">

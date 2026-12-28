@@ -126,6 +126,10 @@ const approvedForwardMigrations = [
   "20261228000500_listing_updates_wait_for_review.sql",
   "20261228000600_similar_listings_for_reviewers.sql",
   "20261228000700_management_reports.sql",
+  "20261228190000_vendor_suspension_rules.sql",
+  "20261228191000_manager_may_accept_more_outlets.sql",
+  "20261228192000_payout_recovery_final_notice.sql",
+  "20261228193000_commission_rules_and_cleanup.sql",
 ];
 
 function migrationFiles() {

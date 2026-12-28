@@ -7,6 +7,7 @@ import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { vendorApproveSchema } from '@/lib/validation/vendor-schemas';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { formatMalaysiaDate } from '@/lib/vendor-notifications/suspension';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
@@ -34,7 +35,9 @@ export async function POST(request: Request, { params }: Props) {
     .single();
 
   if (fetchErr || !vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
-  if (!['pending', 'rejected'].includes(vendor.status)) {
+  // Documents of an approved shop: staff ask for them, and accept what the shop sent.
+  const isDocumentRequest = vendor.status === 'approved' && (action === 'request_information' || action === 'accept_information');
+  if (!['pending', 'rejected'].includes(vendor.status) && !isDocumentRequest) {
     return apiFail('INVALID_STATE', `Vendor is already ${vendor.status}`, 400);
   }
 
@@ -89,6 +92,7 @@ export async function POST(request: Request, { params }: Props) {
         422,
       );
     }
+    if (message.includes('vendor_information_not_supported')) return apiFail('INFORMATION_NOT_SUPPORTED', 'Event vendors cannot send documents in the portal. Contact them directly.', 422);
     if (message.includes('vendor_not_approvable') || message.includes('vendor_invalid_state')) return apiFail('INVALID_STATE', 'Vendor is not in a valid state for this action', 409);
     if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot review a vendor you own, manage or recommended.', 403);
     if (message.includes('recommendation_not_ready_for_conversion') || message.includes('claim_link_not_found')) return apiFail('INVALID_RECOMMENDATION_STATE', 'The claimed recommendation is not ready for conversion', 409);
@@ -102,6 +106,7 @@ export async function POST(request: Request, { params }: Props) {
     vendor_id: string;
     status: string;
     onboarding_status?: string;
+    information_due_at?: string | null;
     converted?: boolean;
     recommendation_id?: string | null;
     conversion_id?: string | null;
@@ -115,6 +120,33 @@ export async function POST(request: Request, { params }: Props) {
   const applicationLink = '/customer/profile/register-vendor';
   // An application can be reviewed again after a resubmission, and each result must reach the owner.
   const reviewKey = `${vendorId}:${Date.now()}`;
+
+  if (action === 'accept_information') return apiOk({ id: vendorId, status: vendor.status, onboardingStatus: 'approved' });
+
+  if (action === 'request_information' && review.information_due_at) {
+    const dueDate = formatMalaysiaDate(Date.parse(review.information_due_at));
+    try {
+      await emitVendorNotification({
+        eventKey: `vendor:information-requested:${vendorId}:${Date.parse(review.information_due_at)}`,
+        vendorId,
+        audience: 'owner',
+        category: 'vendor_account',
+        type: 'vendor_information_requested',
+        title: `More information is needed for "${vendor.name}"`,
+        body: `${reason?.trim() ?? ''} Send it by ${dueDate}. Your shop stays open until then.`.trim(),
+        link: '/vendor/profile',
+        email: true,
+        reference: vendorId,
+        metadata: { vendorName: vendor.name, status: 'documents_needed' },
+        serviceDb: createServiceClient(),
+      });
+    } catch (notificationError) {
+      // The request must not run towards a ban the shop never heard about.
+      console.error('[vendor-notifications] document request event failed', notificationError);
+      return apiFail('NOTICE_NOT_SENT', 'The request is saved, but the shop could not be told. Send it again.', 503);
+    }
+    return apiOk({ id: vendorId, status: vendor.status, onboardingStatus: 'needs_information', dueAt: review.information_due_at });
+  }
 
   if (action === 'request_information') {
     if (vendor.owner_id) {

@@ -1,7 +1,8 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vendor-authorization is real here, so each refusal is proved from the signed-in user down.
-const mocks = vi.hoisted(() => ({ getUser: vi.fn(), authFrom: vi.fn(), serviceFrom: vi.fn(), rpc: vi.fn(), revalidateTag: vi.fn() }));
+const mocks = vi.hoisted(() => ({ getUser: vi.fn(), authFrom: vi.fn(), serviceFrom: vi.fn(), rpc: vi.fn(), revalidateTag: vi.fn(), workspace: null as string | null }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (mocks.workspace ? { value: mocks.workspace } : undefined) }) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.authFrom })) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from: mocks.serviceFrom, rpc: mocks.rpc }) }));
 vi.mock('next/cache', () => ({ revalidateTag: mocks.revalidateTag, revalidatePath: vi.fn() }));
@@ -347,7 +348,7 @@ describe('owner listing content', () => {
     expect(writes).toEqual([]);
   });
 
-  it('changes the price of the outlet a manager of two outlets names, and refuses to guess', async () => {
+  it('changes only the outlet a manager of two outlets has chosen, and nothing before they choose', async () => {
     const [first, second] = ['55555555-5555-4555-8555-555555555555', '66666666-6666-4666-8666-666666666666'];
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'manager-1' } } });
     const readAuth = mocks.authFrom.getMockImplementation()!;
@@ -355,34 +356,18 @@ describe('owner listing content', () => {
       ? query(table, () => [first, second].map((id) => ({ outlet_id: id, outlets: { vendor_id: vendorId } }))) : readAuth(table)));
     product = { ...approvedFood, outlet_id: null, outlet_offers: [{ outlet_id: first, status: 'active', price: 12 }, { outlet_id: second, status: 'active', price: 18 }] };
 
-    const refused = await patch({ basePrice: 20 });
-    expect(refused.status).toBe(409);
-    expect(await code(refused)).toBe('OUTLET_REQUIRED');
-    expect(await code(await patch({ availableStock: 3 }))).toBe('OUTLET_REQUIRED');
-    expect((await patch({ basePrice: 20, outletId: '77777777-7777-4777-8777-777777777777' })).status).toBe(403);
+    for (const other of [null, 'outlet:77777777-7777-4777-8777-777777777777', `owner:${vendorId}`]) {
+      mocks.workspace = other;
+      const refused = await patch({ basePrice: 20, outletId: second });
+      expect(refused.status).toBe(409);
+      expect(await code(refused)).toBe('WORKSPACE_REQUIRED');
+    }
+    mocks.workspace = `outlet:${second}`;
+    expect((await patch({ basePrice: 20, outletId: first })).status).toBe(403);
     expect(writes).toEqual([]);
 
-    expect((await patch({ basePrice: 20, outletId: second })).status).toBe(200);
+    expect((await patch({ basePrice: 20 })).status).toBe(200);
     expect(writes.find(({ table }) => table === 'outlet_offers')).toMatchObject({ values: { price: 20 }, filters: { product_id: productId, outlet_id: second } });
-  });
-
-  it('edits a listing of one outlet from the view of another outlet that also offers it', async () => {
-    const [first, second] = ['55555555-5555-4555-8555-555555555555', '66666666-6666-4666-8666-666666666666'];
-    mocks.getUser.mockResolvedValue({ data: { user: { id: 'manager-1' } } });
-    const readAuth = mocks.authFrom.getMockImplementation()!;
-    mocks.authFrom.mockImplementation((table: string) => (table === 'outlet_managers'
-      ? query(table, () => [first, second].map((id) => ({ outlet_id: id, outlets: { vendor_id: vendorId } }))) : readAuth(table)));
-    // The database only returns a listing of an outlet in the scope that was asked for.
-    let scope = '';
-    const readService = mocks.serviceFrom.getMockImplementation()!;
-    mocks.serviceFrom.mockImplementation((table: string) => (table === 'products'
-      ? Object.assign(query(table, () => (scope.includes(first) ? product : null)), { or(filter: string) { scope = filter; return this; } }) : readService(table)));
-    product = { ...approvedFood, outlet_id: first, outlet_offers: [{ outlet_id: second, status: 'active', price: 12 }] };
-    expect((await patch({ availableStock: 3, outletId: second })).status).toBe(404);
-    expect((await patch({ basePrice: 15, outletId: second })).status).toBe(404);
-    expect(writes).toEqual([]);
-    expect((await patch({ description: 'New text', outletId: second })).status).toBe(200);
-    expect(writes.map(({ table, values }) => [table, values])).toEqual([['products', { description: 'New text' }]]);
   });
 
   it.each([

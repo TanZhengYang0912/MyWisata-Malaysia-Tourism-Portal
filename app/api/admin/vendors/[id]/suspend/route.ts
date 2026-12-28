@@ -1,11 +1,12 @@
 // P2 — Member 2 owns B1: Admin suspend/unsuspend vendor
 
-import { sendNotification } from '@/lib/audit';
 import { parseBody, apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { vendorSuspendSchema } from '@/lib/validation/vendor-schemas';
 import { createServiceClient } from '@/lib/supabase/service';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
+import { notifyVendorSuspended } from '@/lib/vendor-notifications/suspension';
+import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ id: string }> }
@@ -52,38 +53,43 @@ export async function POST(request: Request, { params }: Props) {
     if (message.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot change a vendor you own or manage.', 403);
     if (message.includes('vendor_not_found')) return apiFail('NOT_FOUND', 'Vendor not found', 404);
     if (message.includes('vendor_invalid_state')) return apiFail('INVALID_STATE', 'Vendor is not in a valid state for this action', 409);
+    if (message.includes('vendor_suspension_reason_required')) return apiFail('VALIDATION_FAILED', 'Write a reason of at least 5 characters', 422);
     if (message.includes('vendor_suspension_action_invalid')) return apiFail('VALIDATION_FAILED', 'Vendor suspension action is invalid', 422);
     return apiFail('DB_ERROR', 'Vendor status could not be changed', 500);
   }
   if (!statusData) return apiFail('DB_ERROR', 'Vendor status change returned no result', 500);
 
-  await sendNotification({
-    userId: vendor.owner_id,
-    type: `vendor_${action}ed`,
-    title: action === 'suspend'
-      ? `Your vendor "${vendor.name}" has been suspended`
-      : `Your vendor "${vendor.name}" has been reactivated`,
-    body: reason ?? undefined,
-    link: '/vendor/dashboard',
-    metadata: { vendorName: vendor.name },
-  });
-
-  void emitVendorNotification({
-    // A vendor can be suspended more than once, so every change needs its own key.
-    eventKey: `vendor:${action}:${vendorId}:${Date.now()}`,
-    vendorId,
-    audience: 'owner',
-    category: 'vendor_account',
-    type: action === 'suspend' ? 'vendor_suspended' : 'vendor_unsuspended',
-    title: action === 'suspend' ? `Vendor "${vendor.name}" suspended` : `Vendor "${vendor.name}" reactivated`,
-    body: reason ?? (action === 'suspend' ? 'Your vendor account has been suspended.' : 'Your vendor account is active again.'),
-    link: '/vendor/dashboard',
-    email: true,
-    reference: vendorId,
-    metadata: { vendorName: vendor.name, status: newStatus },
-    serviceDb: createServiceClient(),
-  }).catch((notificationError) => console.error('[vendor-notifications] vendor status event failed', notificationError));
+  const result = statusData as { suspended_at_ms?: number | null; released_stalls?: number };
+  const serviceDb = createServiceClient();
+  try {
+    if (action === 'suspend') {
+      await notifyVendorSuspended({ vendorId, vendorName: vendor.name, suspendedAtMs: result.suspended_at_ms ?? Date.now(), reason: reason ?? '', serviceDb });
+    } else {
+      await emitVendorNotification({
+        // A vendor can be reactivated more than once, so every change needs its own key.
+        eventKey: `vendor:${action}:${vendorId}:${Date.now()}`,
+        vendorId,
+        audience: 'owner',
+        category: 'vendor_account',
+        type: 'vendor_unsuspended',
+        title: `Vendor "${vendor.name}" reactivated`,
+        body: reason ?? 'Your vendor account is active again.',
+        link: '/vendor/dashboard',
+        email: true,
+        reference: vendorId,
+        metadata: { vendorName: vendor.name, status: newStatus },
+        serviceDb,
+      });
+    }
+  } catch (notificationError) {
+    // The five-minute job sends a suspension notice that is missing.
+    console.error('[vendor-notifications] vendor status event failed', notificationError);
+  }
+  // An event less than a day away: its stalls went at once, so its customers are refunded at once.
+  if (result.released_stalls) {
+    await processQueuedEventRefunds(serviceDb).catch((refundError) => console.error('[vendor-suspension] refunds left for the refund job', refundError));
+  }
 
   revalidatePublicCatalogue({ vendors: true, outlets: true, activities: true, promotions: true });
-  return apiOk({ id: vendorId, status: newStatus });
+  return apiOk({ id: vendorId, status: newStatus, releasedStalls: result.released_stalls ?? 0 });
 }

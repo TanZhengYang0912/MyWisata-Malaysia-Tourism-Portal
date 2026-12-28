@@ -13,6 +13,7 @@ import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useAppDialog } from '@/components/providers/app-dialog';
 import { formatDate } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 
 interface StaffLink { token: string; expiresAt: string }
 type MemberStatus = 'pending' | 'active' | 'removed';
@@ -28,6 +29,7 @@ interface Props { vendorId: string; locationId: string }
  */
 export function EventStaffManager({ vendorId, locationId }: Props) {
   const { t, i18n } = useTranslation('vendor');
+  const readOnly = useVendorReadOnly();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { showFeedback } = useActionFeedback();
   const { confirm } = useAppDialog();
@@ -137,7 +139,7 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
           <p className="truncate text-xs text-muted-foreground">{member.email} <span aria-hidden="true">·</span> {t('ui.events.staff.joinedAt', { date: date(member.joinedAt) })}</p>
         </div>
       </div>
-      <div className="flex shrink-0 items-center gap-2">{actions}</div>
+      {!readOnly && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
     </li>
   );
 
@@ -160,7 +162,7 @@ export function EventStaffManager({ vendorId, locationId }: Props) {
         </p>
       ) : (
         <>
-          {link ? (
+          {readOnly ? null : link ? (
             <div className="space-y-2">
               <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-foreground/[0.035] p-2 sm:p-1.5 sm:pl-3 dark:bg-white/[0.05]">
                 <Input

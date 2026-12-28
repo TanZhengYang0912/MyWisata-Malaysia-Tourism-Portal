@@ -11,6 +11,7 @@ import { Pen2Icon } from '@solar-icons/react/linear/pen-2';
 import { Shop2Icon } from '@solar-icons/react/linear/shop-2';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import { StatusBadge } from '@/components/vendor/status-badge';
 import OutletForm from '@/components/vendor/outlet-form';
 import { VendorListFilters } from '@/components/vendor/vendor-list-filters';
@@ -137,6 +138,8 @@ export default function VendorOutletsPage() {
   const [confirmDiscardOpen, setConfirmDiscardOpen] = useState(false);
   const vendorId = user?.activeVendorId;
   const isOwner = user?.roles.includes('vendor_owner') ?? false;
+  const readOnly = useVendorReadOnly();
+  const canEdit = isOwner && !readOnly;
   // An owner who also manages an outlet keeps the owner view.
   const isOutletManager = !isOwner && (user?.roles.includes('outlet_manager') ?? false);
   const managerMode = searchParams.get('mode');
@@ -279,7 +282,7 @@ export default function VendorOutletsPage() {
     );
 
   // Hotels open their profile form and other outlets the page editor; HotelProfileEditor picks.
-  if (builderOutlet && vendorId && (isOwner || isOutletManager))
+  if (builderOutlet && vendorId && (canEdit || isOutletManager))
     return (
       <div data-vp-solid-surface="true">
         <HotelProfileEditor vendorId={vendorId} outletId={builderOutlet.id} outletName={outletShortName(builderOutlet.name)} onClose={() => setBuilderOutlet(null)}>
@@ -415,7 +418,7 @@ export default function VendorOutletsPage() {
         icon: EyeIcon,
         ariaLabel: t('ui.outlets.viewDetailsFor', { name: outletShortName(outlet.name) }),
       },
-      ...(isOwner
+      ...(canEdit
         ? [{
             id: 'edit-outlet',
             label: t('ui.outlets.editOutlet'),
@@ -477,7 +480,7 @@ export default function VendorOutletsPage() {
     <div className="space-y-7">
       <VendorPageHeader
         title={t('ui.outlets.title')}
-        actions={isOwner && (
+        actions={canEdit && (
           <button
             type="button"
             onClick={() => openEdit(null)}
@@ -488,7 +491,7 @@ export default function VendorOutletsPage() {
         )}
       />
 
-      {isOwner && (
+      {canEdit && (
         <BatchActionBar
           dock
           selectedCount={selectedIds.length}
@@ -773,7 +776,7 @@ export default function VendorOutletsPage() {
         )}
       </div>
 
-      {isOwner && (showForm || editingOutlet) && vendorId && (
+      {canEdit && (showForm || editingOutlet) && vendorId && (
         <CenteredDetailModal
           title={t(editingOutlet ? 'outletForm.editTitle' : 'outletForm.addTitle')}
           subtitle={editingOutlet ? outletShortName(editingOutlet.name) : undefined}
@@ -913,7 +916,7 @@ export default function VendorOutletsPage() {
               ariaLabel={t('ui.outlets.outletActions', 'Outlet actions')}
               layout="detail"
               actions={[
-                ...(isOwner
+                ...(canEdit
                   ? [
                       {
                         id: 'edit-outlet',
@@ -928,7 +931,7 @@ export default function VendorOutletsPage() {
                       },
                     ]
                   : []),
-                ...(isOwner || isOutletManager
+                ...(canEdit || isOutletManager
                   ? [
                       {
                         id: 'edit-shop-page',
@@ -975,7 +978,7 @@ export default function VendorOutletsPage() {
           <section aria-labelledby="outlet-status-heading" className="mt-6 border-t border-border pt-4">
             <h3 id="outlet-status-heading" className="text-sm font-semibold text-foreground">{t('ui.outlets.sectionStatus')}</h3>
             <p className="mt-1 text-sm text-muted-foreground">{statusSummary(selectedOutlet)}</p>
-            {isOwner && (selectedOutlet.status === 'active' || (selectedOutlet.status === 'closed' && selectedOutlet.review_status !== 'pending_review')) && (
+            {canEdit && (selectedOutlet.status === 'active' || (selectedOutlet.status === 'closed' && selectedOutlet.review_status !== 'pending_review')) && (
               <div className="mt-3">
                 <OutletActionGroup
                   ariaLabel={t('ui.outlets.sectionStatus')}

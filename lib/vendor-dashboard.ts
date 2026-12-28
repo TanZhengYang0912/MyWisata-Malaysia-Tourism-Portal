@@ -14,6 +14,7 @@ import { effectiveFulfilStatus, summarizeFulfilStatus } from '@/lib/orders/fulfi
 import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, summarizeDashboardPayments, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode } from '@/lib/vendor/dashboard-metrics';
 import type { AppLocale } from '@/lib/i18n/locale';
 import { malaysiaTwelveMonthStart } from '@/lib/datetime/malaysia';
+import { getActiveVendorWorkspace } from '@/lib/vendor/workspace';
 
 export type DashboardFilter = 'today' | '7d' | '30d' | '12m' | 'custom';
 export type DashboardCustomRange = { from?: string; to?: string };
@@ -165,45 +166,11 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return null;
 
-  // The owner may still view a suspended vendor, but only when no approved vendor is theirs to open.
-  const { data: ownedVendors, error: vendorError } = await authDb
-    .from('vendors').select('id,name,status').eq('owner_id', user.id).in('status', ['approved', 'suspended']).order('status').limit(1);
-  if (vendorError) throw vendorError;
-  const ownedVendor = ownedVendors?.[0];
-  let vendor = ownedVendor?.status === 'approved' ? ownedVendor : undefined;
-  let role: 'vendor_owner' | 'outlet_manager' = 'vendor_owner';
-  let scopedOutletIds: string[] | null = null;
-
-  if (!vendor) {
-    const { data: assignments, error: assignmentError } = await authDb
-      .from('outlet_managers')
-      .select('outlet_id,outlets(vendor_id)')
-      .eq('user_id', user.id);
-    if (assignmentError) throw assignmentError;
-    const managerAssignments = assignments || [];
-    const managerVendorIds = [...new Set(managerAssignments.map((assignment: { outlets: { vendor_id: string } | { vendor_id: string }[]; outlet_id?: string }) => {
-      const outlet = Array.isArray(assignment.outlets) ? assignment.outlets[0] : assignment.outlets;
-      return outlet?.vendor_id;
-    }).filter(Boolean))];
-    const managerVendorId = managerVendorIds[0];
-    if (managerVendorId) {
-      const { data: managerVendors, error: managerVendorError } = await authDb
-        .from('vendors').select('id,name,status').eq('id', managerVendorId).eq('status', 'approved').limit(1);
-      if (managerVendorError) throw managerVendorError;
-      vendor = managerVendors?.[0];
-      role = 'outlet_manager';
-      scopedOutletIds = managerAssignments.filter((assignment: { outlets: { vendor_id: string } | { vendor_id: string }[]; outlet_id?: string }) => {
-        const outlet = Array.isArray(assignment.outlets) ? assignment.outlets[0] : assignment.outlets;
-        return outlet?.vendor_id === managerVendorId && assignment.outlet_id;
-      }).map((assignment: { outlet_id: string }) => assignment.outlet_id);
-    }
-  }
-  if (!vendor && ownedVendor) {
-    vendor = ownedVendor;
-    role = 'vendor_owner';
-    scopedOutletIds = null;
-  }
-  if (!vendor) return null;
+  const workspace = await getActiveVendorWorkspace(user.id);
+  if (!workspace) return null;
+  const vendor = { id: workspace.vendorId, name: workspace.vendorName, status: workspace.vendorStatus };
+  const role = workspace.role;
+  const scopedOutletIds = workspace.outletId ? [workspace.outletId] : null;
 
   // The checked-in orders RLS policy joins back to order_items. Querying the
   // two tables through the anon session triggers Postgres policy recursion.
@@ -251,7 +218,7 @@ export async function getVendorDashboardData(filter: DashboardFilter = '7d', cus
     // The caller's own unread chat count (user session, same RPC as the sidebar badge). A failure hides the tile.
     (async () => {
       try {
-        const { data, error } = await authDb.rpc('get_chat_unread_count');
+        const { data, error } = await authDb.rpc('get_chat_unread_count', scopedOutletIds ? { p_outlet_ids: scopedOutletIds } : {});
         return !error && typeof data === 'number' ? data : null;
       } catch {
         return null;

@@ -297,6 +297,10 @@
         "reactivated": {
           "title": "Your vendor account {{vendorName}} is active again",
           "body": "You can resume managing your outlets and products."
+        },
+        "informationReminder": {
+          "title": "{{vendorName}} still needs to send documents",
+          "body": "Send them by {{dueDate}}, or your shop will be suspended."
         }
       },
       "kycSecurity": {
@@ -632,6 +636,24 @@
       "kycSecondReview": {
         "title": "A KYC case needs your second review",
         "body": "Open the case and confirm it within {{minutes}} minutes."
+      },
+      "staffVendor": {
+        "deadline": {
+          "title": "{{vendorName}} loses its event stalls soon",
+          "body": "Customers are refunded on {{deadline}}. Lift the suspension before then to keep the stalls."
+        },
+        "appeal": {
+          "title": "{{vendorName}} appealed its suspension",
+          "body": "Read the appeal in Support."
+        },
+        "documents": {
+          "title": "{{vendorName}} sent documents",
+          "body": "Review them in Vendors."
+        },
+        "withdrawal": {
+          "title": "A held withdrawal can continue",
+          "body": "The shop is no longer suspended. Resume or reject the withdrawal."
+        }
       }
     }
   },

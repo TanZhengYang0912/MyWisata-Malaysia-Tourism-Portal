@@ -27,6 +27,7 @@ const EVENT_VENDOR_ALLOWED = [
   "app/api/vendors/[vendorId]/redemptions/route.ts",
   "app/api/vendors/[vendorId]/scanner/fulfil-event-pickup/route.ts",
   "app/api/vendors/[vendorId]/scanner/resolve/route.ts",
+  "app/api/vendors/[vendorId]/suspension-appeal/route.ts",
 ];
 
 /**
@@ -34,6 +35,7 @@ const EVENT_VENDOR_ALLOWED = [
  * vendor reaching them is safe. New routes here need a reviewed reason.
  */
 const NOT_AUTHORIZE_VENDOR = {
+  "app/api/vendor/workspace/route.ts": "remembers one of the caller's own shops or outlets; the choice never grants access",
   "app/api/vendor/claim/route.ts": "claims an invite; picks the claim RPC from the invite's kind on the server",
   "app/api/vendor/revenue-assistant/route.ts": "read-only, scoped to the caller's own vendor",
   "app/api/vendor/settlements/route.ts": "the event vendor's own wallet settlements",
@@ -126,6 +128,10 @@ const SUSPENDED_OWNER_ALLOWED = [
     "GET vouchers",
     "GET vouchers/analytics",
     "GET vouchers/drafts",
+    // A suspended shop can answer the suspension
+    "GET suspension-appeal",
+    "POST suspension-appeal",
+    "POST onboarding/documents",
     // Mark as read
     "POST announcements/[id]/read",
     "POST announcements/read",

@@ -2,6 +2,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import {
   isPlatformTransferForWithdrawal,
+  queueTakenBackPayout,
   retrieveStripeConnectSnapshot,
   reverseConnectTransferForFailedPayout,
 } from '@/lib/payouts/connect-reversal';
@@ -61,6 +62,17 @@ async function settleConnectWithdrawalByPayout(
     // arrival_date is when the bank should receive it, which can be days ahead.
     ? new Date(Math.min(payout.arrival_date * 1000, Date.now())).toISOString()
     : new Date().toISOString();
+
+  if (payout.status === 'paid' && snapshot.hasReversal) {
+    const queued = await queueTakenBackPayout(db, {
+      withdrawalId: candidate.id,
+      payoutId: payout.id,
+      amountSen: candidate.amountSen,
+      stripeAccountId: candidate.stripeAccountId,
+      transfer: snapshot.transfer,
+    });
+    return queued ? 'pending' : 'error';
+  }
 
   if (payout.status === 'paid') {
     const { error: completeError } = await db.rpc('complete_withdrawal_payout', {

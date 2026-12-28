@@ -121,7 +121,6 @@
     "managedOutlets_one": "{{count}} outlet",
     "managedOutlets_other": "{{count}} outlet",
     "loadingWorkspace": "Memuatkan ruang kerja…",
-    "workspace": "Ruang kerja vendor",
     "roles": {
       "outletManager": "Pengurus outlet",
       "vendorOwner": "Pemilik vendor",
@@ -132,10 +131,20 @@
     "outletClosed": "Pemilik kedai telah menutup cawangan ini. Pelanggan tidak dapat melihatnya atau membuat pesanan.",
     "suspended": {
       "title": "Kedai anda digantung",
-      "owner": "Pelanggan tidak dapat melihat kedai anda atau membuat pesanan. Kami telah menghantar sebabnya melalui e-mel. Hubungi sokongan apabila perkara itu selesai atau jika anda perlukan bantuan.",
+      "owner": "Kedai anda digantung. Anda boleh melihatnya dan menyerahkan pesanan yang telah dibayar.",
       "manager": "MYLawatan telah menggantung kedai ini, jadi pelanggan tidak dapat melihatnya atau membuat pesanan. Sila tanya pemilik kedai.",
-      "support": "Hubungi sokongan"
-    }
+      "appeal": "Rayuan"
+    },
+    "choose": {
+      "title": "Anda mahu ke mana?",
+      "switch": "Tukar kedai",
+      "owner": "Pemilik, semua cawangan",
+      "manager": "Pengurus cawangan",
+      "failed": "Tidak berjaya. Sila cuba lagi.",
+      "changed": "Anda menukar kedai di tab lain",
+      "reload": "Muat semula"
+    },
+    "workspace": "Ruang kerja vendor"
   },
   "navigation": {
     "Dashboard": "Papan pemuka",
@@ -570,7 +579,9 @@
       "partialUploadFailed": "Permohonan vendor anda telah disimpan, tetapi muat naik dokumen bukti gagal: {{reason}}",
       "retryUpload": "Cuba muat naik semula",
       "uploadRetryError": "Sila lampirkan dokumen bukti perniagaan yang sah sebelum mencuba semula.",
-      "view": "Lihat"
+      "view": "Lihat",
+      "sendBy": "Hantar sebelum {{date}}",
+      "sent": "Telah dihantar, menunggu semakan"
     }
   },
   "ui": {
@@ -2177,7 +2188,8 @@
       "retrySameWithdrawal": "Cuba semula permintaan yang sama",
       "loadingPastWithdrawals": "Memuatkan sejarah pengeluaran…",
       "pastWithdrawalsError": "Tidak dapat memuatkan sejarah pengeluaran.",
-      "tryAgainHistory": "Cuba semula"
+      "tryAgainHistory": "Cuba semula",
+      "withdrawalsPaused": "Pengeluaran dihentikan sementara kedai anda digantung."
     },
     "actions": {
       "save": "Simpan"
@@ -2598,6 +2610,16 @@
       "unnamedExperience": "Pengalaman tanpa nama",
       "noPriorPeriodData": "Tiada data tempoh sebelumnya",
       "eventSales": "Jualan acara"
+    },
+    "suspension": {
+      "loading": "Memuatkan…",
+      "loadFailed": "Tidak dapat memuatkan maklumat penggantungan.",
+      "retry": "Cuba lagi",
+      "reason": "Sebab",
+      "noReason": "Tiada sebab direkodkan.",
+      "since": "Digantung sejak",
+      "deadline": "Gerai acara dikeluarkan pada",
+      "notSuspended": "Kedai anda tidak digantung"
     }
   },
   "address": {

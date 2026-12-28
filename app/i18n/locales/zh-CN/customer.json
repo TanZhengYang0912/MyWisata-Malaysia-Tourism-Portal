@@ -2228,7 +2228,8 @@
       "outsideWallet": {
         "paid": "用银行卡或银行付款",
         "returned": "已退回银行卡或银行账户"
-      }
+      },
+      "withdrawalsPaused": "商店停权期间不能提现。"
     },
     "profileSecurity": {
       "title": "账户安全",
@@ -4072,7 +4073,7 @@
       "copied": "已复制",
       "copy": "复制",
       "myLink": "我的推广链接",
-      "linkHint": "分享此链接——当有人点击并完成预订时，您将获得佣金。",
+      "linkHint": "分享这个链接。对方 7 天内购买，您就有佣金，每张订单最多 RM50。",
       "generating": "正在生成…",
       "generateLink": "生成我的链接",
       "totalEarnings": "总收益",

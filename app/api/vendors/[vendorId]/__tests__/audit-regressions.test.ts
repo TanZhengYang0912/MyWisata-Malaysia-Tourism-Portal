@@ -196,6 +196,7 @@ describe('Audit P1/P2 API regressions', () => {
         }
         throw new Error(`Unexpected table ${table}`);
       }),
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
     const authDb = {
       from: vi.fn(() => ({
@@ -226,6 +227,7 @@ describe('Audit P1/P2 API regressions', () => {
       vendorStatus: 'pending',
     });
     expect(vendorUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
+    expect(serviceDb.rpc).toHaveBeenCalledWith('notify_vendor_documents_received', { p_vendor_id: VENDOR_ID });
     // An approved business that adds a document must not fall back to "submitted".
     expect(onboardingStatusGuard).toHaveBeenCalledWith('status', 'approved');
   });

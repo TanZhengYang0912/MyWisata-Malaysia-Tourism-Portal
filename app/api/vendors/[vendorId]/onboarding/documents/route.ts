@@ -50,6 +50,10 @@ async function applyOnboardingResubmissionTransition(
     .maybeSingle();
   if (vendorError) throw new ResubmissionError(vendorError.message);
 
+  // Staff wait for these when they asked for them, or when the shop is suspended; the database knows which.
+  const { error: noticeError } = await serviceDb.rpc('notify_vendor_documents_received', { p_vendor_id: vendorId });
+  if (noticeError) console.error('[onboarding/documents] staff notice failed:', noticeError.message);
+
   if (resubmittedVendor) {
     try {
       await requireAuditAndNotify({
@@ -70,7 +74,8 @@ async function applyOnboardingResubmissionTransition(
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ['vendor_owner']);
+  // A shop can be suspended because of missing documents, so it must be able to send them.
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
   if (!access.ok) return access.response;
 
   let form: FormData;
@@ -194,16 +199,23 @@ export async function GET(_request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
   if (!access.ok) return access.response;
-  const { data, error } = await access.access.authDb.from('vendor_documents')
-    .select('id,document_type,original_name,mime_type,file_size,status,review_note,created_at,storage_path')
-    .eq('vendor_id', vendorId).order('created_at', { ascending: false });
-  if (error) {
-    console.error('[onboarding/documents] list failed:', error.message);
+  const [{ data, error }, { data: profile, error: profileError }] = await Promise.all([
+    access.access.authDb.from('vendor_documents')
+      .select('id,document_type,original_name,mime_type,file_size,status,review_note,created_at,storage_path')
+      .eq('vendor_id', vendorId).order('created_at', { ascending: false }),
+    access.access.authDb.from('vendor_onboarding_profiles')
+      .select('status,review_note,information_due_at').eq('vendor_id', vendorId).maybeSingle(),
+  ]);
+  if (error || profileError) {
+    console.error('[onboarding/documents] list failed:', (error ?? profileError)?.message);
     return apiFail('DB_ERROR', 'Unable to load uploaded documents.', 500);
   }
   const items = await Promise.all((data ?? []).map(async (document) => {
     const signed = await access.access.serviceDb.storage.from('vendor-documents').createSignedUrl(document.storage_path, 300);
     return { ...document, storage_path: undefined, url: signed.data?.signedUrl ?? null };
   }));
-  return apiOk(items);
+  const request = profile?.information_due_at
+    ? { note: profile.review_note, dueAt: profile.information_due_at, sent: profile.status !== 'needs_information' }
+    : null;
+  return apiOk({ items, request });
 }

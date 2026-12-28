@@ -896,6 +896,7 @@ function WalletContent() {
         buckets={buckets}
         onTopUp={() => { if (!gate(CUSTOMER_CAPABILITY.WALLET_TOP_UP, "/customer/wallet")) return; setShowTopUp((value) => !value); setShowWithdraw(false); }}
         onWithdraw={() => void openWithdraw()}
+        withdrawalsPaused={readiness?.withdrawalBlocked === "vendor_suspended"}
       />
 
       {!topUpOperation && topUpError && !showTopUp && (

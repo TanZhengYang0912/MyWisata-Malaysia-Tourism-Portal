@@ -9,6 +9,7 @@ const mocks = vi.hoisted(() => ({
   emitVendorNotification: vi.fn(),
   createServiceClient: vi.fn(),
   revalidate: vi.fn(),
+  refunds: vi.fn(),
 }));
 
 function db() {
@@ -30,6 +31,8 @@ vi.mock("@/lib/supabase/service", () => ({ createServiceClient: mocks.createServ
 vi.mock("@/lib/vendor-notifications/emit", () => ({ emitVendorNotification: mocks.emitVendorNotification }));
 
 vi.mock("@/lib/cache/revalidate-catalogue", () => ({ revalidatePublicCatalogue: mocks.revalidate }));
+
+vi.mock("@/lib/refunds/process-queued-event-refunds", () => ({ processQueuedEventRefunds: mocks.refunds }));
 
 import { POST } from "../route";
 
@@ -62,7 +65,7 @@ describe("POST /api/admin/vendors/:id/suspend", () => {
       };
     });
     mocks.rpc.mockResolvedValue({
-      data: { vendor_id: VENDOR_ID, previous_status: "approved", status: "suspended" },
+      data: { vendor_id: VENDOR_ID, previous_status: "approved", status: "suspended", suspended_at_ms: 1798000000000, released_stalls: 0 },
       error: null,
     });
     mocks.auditAndNotify.mockResolvedValue(undefined);
@@ -99,17 +102,44 @@ describe("POST /api/admin/vendors/:id/suspend", () => {
     // A suspended vendor's stalls leave the public event list too.
     expect(mocks.revalidate).toHaveBeenCalledWith({ vendors: true, outlets: true, activities: true, promotions: true });
     expect(mocks.auditAndNotify).not.toHaveBeenCalled();
-    expect(mocks.sendNotification).toHaveBeenCalledWith(expect.objectContaining({
-      userId: "owner-1",
-      type: "vendor_suspended",
-      link: "/vendor/dashboard",
-    }));
+    // One notice, whose key the five-minute job can build again.
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+    expect(mocks.emitVendorNotification).toHaveBeenCalledOnce();
     expect(mocks.emitVendorNotification).toHaveBeenCalledWith(expect.objectContaining({
+      eventKey: `vendor:suspend:${VENDOR_ID}:1798000000000`,
       vendorId: VENDOR_ID,
       type: "vendor_suspended",
+      body: "Repeated policy violations",
+      link: "/vendor/suspension",
       metadata: { vendorName: "Rasa Malaysia Kitchen", status: "suspended" },
     }));
     expect(await response.json()).toMatchObject({ data: { id: VENDOR_ID, status: "suspended" } });
+  });
+
+  it.each([undefined, "", "bad", "   bad   "])("refuses a suspension with the reason %j", async (reason) => {
+    const response = await POST(request(JSON.stringify({ action: "suspend", reason })), context);
+
+    expect(response.status).toBe(422);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("refunds at once when the suspension removed a stall", async () => {
+    mocks.refunds.mockResolvedValue({ error: null });
+    mocks.rpc.mockResolvedValue({ data: { status: "suspended", suspended_at_ms: 1, released_stalls: 2 }, error: null });
+
+    const response = await POST(request(), context);
+
+    expect(mocks.refunds).toHaveBeenCalledOnce();
+    expect(await response.json()).toMatchObject({ data: { releasedStalls: 2 } });
+  });
+
+  it("keeps the suspension when its notice fails, because the job sends it again", async () => {
+    const consoleError = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    mocks.emitVendorNotification.mockRejectedValue(new Error("mail down"));
+
+    expect((await POST(request(), context)).status).toBe(200);
+    expect(mocks.refunds).not.toHaveBeenCalled();
+    consoleError.mockRestore();
   });
 
   it("answers 403 SELF_DEALING without notifying when the vendor belongs to the actor", async () => {

@@ -20,6 +20,7 @@ const mocks = vi.hoisted(() => ({
   capabilities: vi.fn(),
   resolveTngIdentity: vi.fn(),
   tngMatches: vi.fn(),
+  ownsSuspendedVendor: vi.fn(),
 }));
 
 vi.mock('@/lib/entitlements/server', () => ({ resolveEffectiveCapability: mocks.resolveEffectiveCapability }));
@@ -41,6 +42,7 @@ vi.mock('@/lib/payouts/destinations', async (importOriginal) => {
   const original = await importOriginal<typeof import('@/lib/payouts/destinations')>();
   return { ...original, getPayoutDestinationCapabilities: mocks.capabilities };
 });
+vi.mock('@/lib/wallet/suspension-block', () => ({ ownsSuspendedVendor: mocks.ownsSuspendedVendor }));
 vi.mock('@/lib/payouts/tng-identity', () => ({
   resolveVerifiedTngIdentity: mocks.resolveTngIdentity,
   tngDestinationMatchesIdentity: mocks.tngMatches,
@@ -92,6 +94,33 @@ describe('POST /api/wallet/withdrawals', () => {
       identity: { providerReference: 'tng_dest_current', maskedReference: '+60••••3951', verifiedPhone: '+60177143951', profilePhone: '+60 17-714 3951' },
     });
     mocks.tngMatches.mockReturnValue(false);
+    mocks.ownsSuspendedVendor.mockResolvedValue(false);
+  });
+
+  it('refuses the owner of a suspended shop before Stripe or a payout destination is touched', async () => {
+    mocks.ownsSuspendedVendor.mockResolvedValue(true);
+    mocks.maybeSingle.mockResolvedValue({ data: null, error: null });
+
+    const response = await POST(request({ amountRm: '50.25' }));
+
+    expect(response.status).toBe(403);
+    expect((await response.json()).error).toMatchObject({ code: 'VENDOR_SUSPENDED', message: 'Withdrawals are paused while your shop is suspended.' });
+    expect(mocks.retrieveConnectAccountStatus).not.toHaveBeenCalled();
+    expect(mocks.serviceRpc).not.toHaveBeenCalled();
+  });
+
+  it('still answers a repeated request that was made before the suspension', async () => {
+    mocks.ownsSuspendedVendor.mockResolvedValue(true);
+
+    expect((await POST(request({ amountRm: '50.25' }))).status).toBe(201);
+    expect(mocks.serviceRpc).toHaveBeenCalledWith('submit_wallet_withdrawal_server', expect.anything());
+  });
+
+  it('translates the refusal of the database', async () => {
+    mocks.serviceRpc.mockImplementation(async (name: string) => (name === 'submit_wallet_withdrawal_server'
+      ? { data: null, error: { message: 'vendor_suspended' } } : { data: { id: 'destination-1' }, error: null }));
+
+    expect((await POST(request({ amountRm: '50.25' }))).status).toBe(403);
   });
 
   it('submits only an integer-sen amount to the authenticated withdrawal RPC', async () => {

@@ -26,6 +26,9 @@ export const VENDOR_I18N_FILES = [
   'app/vendor/outlets/page.tsx',
   'app/vendor/outlets/studio/page.tsx',
   'app/vendor/products/page.tsx',
+  'app/vendor/choose/page.tsx',
+  'components/layout/workspace-guard.tsx',
+  'app/vendor/suspension/page.tsx',
   'app/vendor/profile/page.tsx',
   'app/vendor/register/page.tsx',
   'app/vendor/vouchers/page.tsx',
@@ -87,6 +90,8 @@ export const VENDOR_I18N_FILES = [
 ] as const;
 
 const priorTaskFiles = new Set([
+  // Shared with the suspended account page, so its words are in the customer file.
+  'components/shared/suspension-appeal-form.tsx',
   'components/vendor/voucher-metric-card.tsx',
   'components/vendor/vendor-metric-card.tsx',
   'components/vendor/vendor-primitives.tsx',

@@ -121,7 +121,6 @@
     "managedOutlets_one": "{{count}} outlet",
     "managedOutlets_other": "{{count}} outlets",
     "loadingWorkspace": "Loading workspace…",
-    "workspace": "Vendor Workspace",
     "roles": {
       "outletManager": "Outlet Manager",
       "vendorOwner": "Vendor Owner",
@@ -132,10 +131,20 @@
     "outletClosed": "The shop owner has closed this outlet. Customers cannot see it or order from it.",
     "suspended": {
       "title": "Your shop is suspended",
-      "owner": "Customers cannot see your shop or order from it. We sent you the reason by email. Contact support when it is fixed or if you need help.",
+      "owner": "Your shop is suspended. You can view it and hand over orders customers already paid for.",
       "manager": "MYLawatan has suspended this shop, so customers cannot see it or order from it. Please ask the shop owner.",
-      "support": "Contact support"
-    }
+      "appeal": "Appeal"
+    },
+    "choose": {
+      "title": "Where do you want to go?",
+      "switch": "Switch shop",
+      "owner": "Owner, all outlets",
+      "manager": "Outlet manager",
+      "failed": "That did not work. Please try again.",
+      "changed": "You switched shop in another tab",
+      "reload": "Reload"
+    },
+    "workspace": "Vendor Workspace"
   },
   "navigation": {
     "Dashboard": "Dashboard",
@@ -570,7 +579,9 @@
       "partialUploadFailed": "Your vendor application was saved, but uploading the proof document failed: {{reason}}",
       "retryUpload": "Retry document upload",
       "uploadRetryError": "Please attach a valid business proof document before retrying.",
-      "view": "View"
+      "view": "View",
+      "sendBy": "Send by {{date}}",
+      "sent": "Sent, waiting for review"
     }
   },
   "ui": {
@@ -2177,7 +2188,8 @@
       "retrySameWithdrawal": "Retry same request",
       "loadingPastWithdrawals": "Loading withdrawal history…",
       "pastWithdrawalsError": "Could not load withdrawal history.",
-      "tryAgainHistory": "Retry"
+      "tryAgainHistory": "Retry",
+      "withdrawalsPaused": "Withdrawals are paused while your shop is suspended."
     },
     "actions": {
       "save": "Save"
@@ -2598,6 +2610,16 @@
       "unnamedExperience": "Unnamed experience",
       "noPriorPeriodData": "No prior period data",
       "eventSales": "Event sales"
+    },
+    "suspension": {
+      "loading": "Loading…",
+      "loadFailed": "Unable to load the suspension.",
+      "retry": "Try again",
+      "reason": "Reason",
+      "noReason": "No reason was recorded.",
+      "since": "Suspended since",
+      "deadline": "Event stalls are removed on",
+      "notSuspended": "Your shop is not suspended"
     }
   },
   "address": {

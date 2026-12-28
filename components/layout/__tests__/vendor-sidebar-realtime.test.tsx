@@ -39,7 +39,7 @@ let document: TestDocument;
 let container: TestElement;
 
 function unreadCountRequests() {
-  return mocks.fetch.mock.calls.filter(([url]) => url === "/api/chat/unread-count").length;
+  return mocks.fetch.mock.calls.filter(([url]) => url === "/api/chat/unread-count?scope=vendor").length;
 }
 
 describe("VendorSidebar unread realtime", () => {
@@ -54,6 +54,7 @@ describe("VendorSidebar unread realtime", () => {
     mocks.fetch.mockResolvedValue({ ok: true, json: async () => ({ data: { count: 0 } }) });
     vi.stubGlobal("fetch", mocks.fetch);
     mocks.useAuth.mockReturnValue({
+      workspaces: [],
       user: { id: "staff-1", activeVendorId: "vendor-1", vendorName: "Ghee Hiang" },
       isOutletManager: false,
       isVendorOwner: true,

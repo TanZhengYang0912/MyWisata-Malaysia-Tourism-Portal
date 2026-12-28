@@ -2,9 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/backend/supabase', () => ({ supabase: {} }));
-const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createServiceClient: vi.fn() }));
+const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createServiceClient: vi.fn(), cookie: null as string | null }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
+vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (mocks.cookie ? { value: mocks.cookie } : undefined) }) }));
 
 import { getActivities } from '@/backend/domains/catalogue';
 import { resolveVendorForUser } from '@/lib/affiliate/vendor-share-stats';
@@ -54,37 +55,28 @@ function client(tables: Record<string, Row[]>, reads: string[] = []) {
   } as never;
 }
 
-describe('which vendor an owner view opens', () => {
+describe('which shop a portal view opens', () => {
   const views = [
     ['dashboard', async () => (await getVendorDashboardData())?.vendor.id],
     ['analytics', async () => (await getVendorAnalyticsData())?.vendorId],
     ['settlements and share analytics', async () => (await resolveVendorForUser('user-1'))?.vendorId],
-    ['revenue assistant', async () => (await resolveVendorScope(await mocks.createClient(), 'user-1'))?.vendorId],
+    ['revenue assistant', async () => (await resolveVendorScope('user-1'))?.vendorId],
   ] as const;
-  const signIn = (vendors: Row[], assignments: Row[] = []) => mocks.createClient.mockImplementation(async () => client({ vendors, outlet_managers: assignments }));
-  const owned = (id: string, status: string) => ({ id, name: id, owner_id: 'user-1', status });
+  const signIn = (vendors: Row[], assignments: Row[] = []) => {
+    mocks.createClient.mockImplementation(async () => client({}));
+    mocks.createServiceClient.mockImplementation(() => client({ vendors, outlet_managers: assignments }));
+  };
+  const owned = (id: string, status: string) => ({ id, name: id, owner_id: 'user-1', status, kind: 'shop' });
+  const managed = (outletId: string, vendorId: string, status: string) => ({
+    user_id: 'user-1', outlets: { id: outletId, name: outletId, status: 'active', vendors: { id: vendorId, name: vendorId, status, kind: 'shop' } },
+  });
 
-  beforeEach(() => mocks.createServiceClient.mockImplementation(() => client({})));
+  beforeEach(() => { mocks.cookie = null; });
 
   describe.each(views)('%s', (_name, open) => {
-    it('opens the owner\'s suspended vendor when there is no approved one', async () => {
-      signIn([owned('suspended-1', 'suspended')]);
-      expect(await open()).toBe('suspended-1');
-    });
-
-    it('prefers the approved vendor', async () => {
-      signIn([owned('suspended-1', 'suspended'), owned('approved-1', 'approved')]);
-      expect(await open()).toBe('approved-1');
-    });
-
-    it('prefers an approved vendor the owner manages an outlet of', async () => {
-      signIn([owned('suspended-1', 'suspended'), { ...owned('managed-1', 'approved'), owner_id: 'someone-else' }], [{ user_id: 'user-1', outlet_id: 'outlet-1', outlets: { vendor_id: 'managed-1' } }]);
-      expect(await open()).toBe('managed-1');
-    });
-
-    it('falls back to the owner\'s suspended vendor when the managed one is not approved', async () => {
-      signIn([owned('suspended-1', 'suspended'), { ...owned('managed-1', 'suspended'), owner_id: 'someone-else' }], [{ user_id: 'user-1', outlet_id: 'outlet-1', outlets: { vendor_id: 'managed-1' } }]);
-      expect(await open()).toBe('suspended-1');
+    it.each(['approved', 'suspended'])('opens the only shop of its owner while it is %s', async (status) => {
+      signIn([owned('vendor-1', status)]);
+      expect(await open()).toBe('vendor-1');
     });
 
     it.each(['pending', 'rejected'])('stays closed for a %s vendor', async (status) => {
@@ -92,8 +84,21 @@ describe('which vendor an owner view opens', () => {
       expect(await open()).toBeUndefined();
     });
 
-    it('stays closed for the manager of a suspended vendor', async () => {
-      signIn([{ ...owned('suspended-1', 'suspended'), owner_id: 'someone-else' }], [{ user_id: 'user-1', outlet_id: 'outlet-1', outlets: { vendor_id: 'suspended-1' } }]);
+    it('opens the only outlet of a manager, but not when the shop is suspended', async () => {
+      signIn([], [managed('outlet-1', 'managed-1', 'approved')]);
+      expect(await open()).toBe('managed-1');
+      signIn([], [managed('outlet-1', 'managed-1', 'suspended')]);
+      expect(await open()).toBeUndefined();
+    });
+
+    it('never guesses between two: it opens the chosen one', async () => {
+      signIn([owned('suspended-1', 'suspended')], [managed('outlet-1', 'managed-1', 'approved')]);
+      expect(await open()).toBeUndefined();
+      mocks.cookie = 'outlet:outlet-1';
+      expect(await open()).toBe('managed-1');
+      mocks.cookie = 'owner:suspended-1';
+      expect(await open()).toBe('suspended-1');
+      mocks.cookie = 'owner:somebody-elses-shop';
       expect(await open()).toBeUndefined();
     });
   });

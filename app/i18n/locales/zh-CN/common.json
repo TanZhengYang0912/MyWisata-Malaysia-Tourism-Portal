@@ -297,6 +297,10 @@
         "reactivated": {
           "title": "您的商家 {{vendorName}} 账号已恢复",
           "body": "您可以继续管理自己的门店和商品。"
+        },
+        "informationReminder": {
+          "title": "{{vendorName}} 还没补交文件",
+          "body": "请在 {{dueDate}} 前补交，否则商店会被暂停。"
         }
       },
       "kycSecurity": {
@@ -632,6 +636,24 @@
       "kycSecondReview": {
         "title": "有一宗身份验证需要您复核",
         "body": "请打开申请，并在 {{minutes}} 分钟内确认。"
+      },
+      "staffVendor": {
+        "deadline": {
+          "title": "{{vendorName}} 的活动摊位即将移除",
+          "body": "{{deadline}} 会退款给顾客。要保留摊位，请在这之前解除暂停。"
+        },
+        "appeal": {
+          "title": "{{vendorName}} 对暂停提出申诉",
+          "body": "请到客服工单查看申诉。"
+        },
+        "documents": {
+          "title": "{{vendorName}} 已补交文件",
+          "body": "请到商家管理审核。"
+        },
+        "withdrawal": {
+          "title": "一笔暂缓的提现可以继续",
+          "body": "商店已解除暂停，请恢复或拒绝这笔提现。"
+        }
       }
     }
   },

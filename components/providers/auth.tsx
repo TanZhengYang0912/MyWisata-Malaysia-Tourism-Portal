@@ -23,6 +23,7 @@ import { staffIdleReason } from '@/lib/auth/staff-idle-config';
 import type { VerificationFacts } from "@/lib/entitlements/types";
 import type { Role, User } from "@/backend/core/types";
 import type { StaffModule, StaffPermissionKey } from "@/lib/staff-permissions/types";
+import { CLEARED_WORKSPACE_COOKIE, type VendorWorkspace } from "@/lib/vendor/workspace-key";
 
 export type AuthRevalidationSnapshot = {
   user: User | null;
@@ -43,8 +44,13 @@ interface AuthContextValue {
   activeVendorKind?: "shop" | "event";
   activeOutletIds?: string[];
   activeOutletName?: string;
-  /** MYLawatan paused this vendor; its portal shows a notice instead of its pages. */
-  activeVendorSuspended?: boolean;
+  /** Status of the shop this person works in now; null without one. */
+  activeVendorStatus?: string | null;
+  /** Every shop this person owns and every outlet they manage. */
+  workspaces: VendorWorkspace[];
+  activeWorkspaceKey: string | null;
+  /** They have several and still have to pick one at /vendor/choose. */
+  workspaceChoiceNeeded: boolean;
   /** The shop owner closed the outlet this manager runs. */
   activeOutletClosed?: boolean;
   capabilities: CustomerCapabilitySnapshot;
@@ -88,7 +94,10 @@ type AuthMeUser = {
   activeVendorName: string | null;
   activeVendorKind?: "shop" | "event" | null;
   activeVendorLogoUrl?: string | null;
-  activeVendorSuspended?: boolean;
+  activeVendorStatus?: string | null;
+  workspaces?: VendorWorkspace[];
+  activeWorkspaceKey?: string | null;
+  workspaceChoiceNeeded?: boolean;
   activeOutletIds: string[];
   activeOutletName: string | null;
   activeOutletClosed?: boolean;
@@ -107,6 +116,24 @@ type AuthMeUser = {
 
 type AuthRequest = { generation: number; controller: AbortController };
 
+const NO_WORKSPACE = {
+  activeVendorStatus: null as string | null,
+  workspaces: [] as VendorWorkspace[],
+  activeWorkspaceKey: null as string | null,
+  workspaceChoiceNeeded: false,
+};
+
+/**
+ * A person can own one shop and manage an outlet of another. While they work in one of them, the
+ * role of the other must not open its pages, so everything that reads roles sees only the current one.
+ */
+function rolesInWorkspace(roles: Role[], workspace: VendorWorkspace | undefined): Role[] {
+  if (!workspace) return roles;
+  return roles.filter((role) => (workspace.role === "vendor_owner"
+    ? role !== "outlet_manager" && role !== (workspace.vendorKind === "event" ? "vendor_owner" : "event_vendor")
+    : role !== "vendor_owner" && role !== "event_vendor"));
+}
+
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const { t: tAuth } = useTranslation("auth");
   const [identity, setIdentity] = useState<AuthIdentityState>({ user: null, roles: [] });
@@ -117,7 +144,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [entitlementGeneration, setEntitlementGeneration] = useState(0);
   const [activeOutletIds, setActiveOutletIds] = useState<string[]>([]);
   const [activeOutletName, setActiveOutletName] = useState<string | null>(null);
-  const [activeVendorSuspended, setActiveVendorSuspended] = useState(false);
+  const [workspaceState, setWorkspaceState] = useState(NO_WORKSPACE);
   const [activeOutletClosed, setActiveOutletClosed] = useState(false);
   const [staffRoleNames, setStaffRoleNames] = useState<string[]>([]);
   const [staffPermissionKeys, setStaffPermissionKeys] = useState<StaffPermissionKey[]>([]);
@@ -172,6 +199,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setEntitlementGeneration(0);
     setActiveOutletIds([]);
     setActiveOutletName(null);
+    setActiveOutletClosed(false);
+    setWorkspaceState(NO_WORKSPACE);
     setStaffRoleNames([]);
     setStaffPermissionKeys([]);
     setStaffModules([]);
@@ -190,7 +219,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       if (!row || row.id !== authUserId) throw new Error(tAuth("errors.generic"));
 
       const role = pickDemoRole(row.roles.map((name) => ({ roles: { name } })));
-      const normalizedRoles = normalizeRoles(row.roles, role);
+      const workspaces = row.workspaces ?? [];
+      const normalizedRoles = rolesInWorkspace(normalizeRoles(row.roles, role), workspaces.find(({ key }) => key === row.activeWorkspaceKey));
       const name = row.fullName ?? row.email ?? tAuth("userFallback");
       const user: StaffSessionUser = {
         staffVerified: row.staffVerified === true,
@@ -227,7 +257,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setEntitlementGeneration(row.entitlementGeneration);
       setActiveOutletIds(Array.isArray(row.activeOutletIds) ? row.activeOutletIds : []);
       setActiveOutletName(row.activeOutletName);
-      setActiveVendorSuspended(Boolean(row.activeVendorSuspended));
+      setWorkspaceState({
+        activeVendorStatus: row.activeVendorStatus ?? null,
+        workspaces,
+        activeWorkspaceKey: row.activeWorkspaceKey ?? null,
+        workspaceChoiceNeeded: row.workspaceChoiceNeeded === true,
+      });
       setActiveOutletClosed(Boolean(row.activeOutletClosed));
       setStaffRoleNames(row.staffRoleNames);
       setStaffPermissionKeys(row.staffPermissionKeys);
@@ -281,6 +316,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       inFlightRevalidation.current = null;
       const authRequest = beginRequest();
       if (!session?.user) {
+        // Every way of signing out ends here; the next person on this browser chooses for themselves.
+        if (_event === "SIGNED_OUT") document.cookie = CLEARED_WORKSPACE_COOKIE;
         clearIdentityState();
         setLoading(false);
         return;
@@ -414,7 +451,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     activeVendorKind: currentUser?.vendorKind,
     activeOutletIds: activeOutletIds.length > 0 ? activeOutletIds : (currentUser?.outletId ? [currentUser.outletId] : undefined),
     activeOutletName: activeOutletName ?? undefined,
-    activeVendorSuspended,
+    ...workspaceState,
     activeOutletClosed,
     capabilities,
     verificationFacts,

@@ -2228,7 +2228,8 @@
       "outsideWallet": {
         "paid": "Paid by card or bank",
         "returned": "Returned to your card or bank"
-      }
+      },
+      "withdrawalsPaused": "Withdrawals are paused while your shop is suspended."
     },
     "profileSecurity": {
       "title": "Account security",
@@ -4072,7 +4073,7 @@
       "copied": "Copied",
       "copy": "Copy",
       "myLink": "My affiliate link",
-      "linkHint": "Share this link — you earn commission when someone clicks it and books.",
+      "linkHint": "Share this link. You earn commission on what they buy within 7 days, up to RM50 an order.",
       "generating": "Generating…",
       "generateLink": "Generate my link",
       "totalEarnings": "Total Earnings",

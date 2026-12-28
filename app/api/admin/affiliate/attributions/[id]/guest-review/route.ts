@@ -28,7 +28,10 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('SELF_DEALING', 'You cannot review your own commission. Ask another authorised admin to do it.', 403);
   }
   // A missing attribution continues to the review function, which answers stale.
-  if (ownerError || (attribution && !affiliateId)) return apiFail('DB_ERROR', 'Could not resolve this review', 500);
+  if (ownerError || (attribution && !affiliateId)) {
+    console.error('[guest-commission-review] owner lookup failed', id, ownerError?.message ?? 'missing click or link owner');
+    return apiFail('DB_ERROR', 'Could not resolve this review', 500);
+  }
 
   const result = await resolveGuestCommissionReview(
     service, id, parsed.data.version, parsed.data.action, user.id,

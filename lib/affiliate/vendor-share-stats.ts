@@ -1,12 +1,7 @@
 // P4 — Member 4: vendor share analytics. CLAUDE-VENDOR-SHARE-ANALYTICS.md §12.3.3.
 //
 // Read-only against Member 2's tables (vendors, outlets, products) — never
-// writes. Vendor identity resolution mirrors lib/vendor-dashboard.ts's own
-// algorithm exactly (owner_id first, outlet_managers fallback) so "which
-// vendor does this user act for" never disagrees with the real dashboard —
-// but this is its own standalone function, not an import of their file,
-// since that one returns dashboard-shaped data (revenue/orders/inventory)
-// this has no reason to compute.
+// writes. The vendor comes from lib/vendor/workspace.ts, like every other portal page.
 //
 // Same honest-degradation rule as lib/affiliate/funnel.ts: share counts and
 // their per-platform breakdown are always exact (share_events.platform is
@@ -17,7 +12,7 @@
 
 import { readAllRows } from '@/lib/supabase/read-all';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { createClient } from '@/lib/supabase/server';
+import { getActiveVendorWorkspace } from '@/lib/vendor/workspace';
 import { resolveProductNames } from './product-names';
 
 export interface VendorContext {
@@ -25,52 +20,10 @@ export interface VendorContext {
   role: 'vendor_owner' | 'outlet_manager';
 }
 
-/**
- * Resolves the logged-in user's vendor, the same two-step lookup
- * lib/vendor-dashboard.ts uses (owner_id, then outlet_managers). Cookie-aware
- * client only — this is an ownership check, must run as the caller's own
- * session so RLS actually proves they own what they claim.
- */
+/** The shop the signed-in user works in now; the same answer as every other portal page. */
 export async function resolveVendorForUser(userId: string): Promise<VendorContext | null> {
-  const authClient = await createClient();
-
-  // The owner may still view a suspended vendor, but only when no approved vendor is theirs to open.
-  const { data: ownedVendors } = await authClient
-    .from('vendors')
-    .select('id,status')
-    .eq('owner_id', userId)
-    .in('status', ['approved', 'suspended'])
-    .order('status')
-    .limit(1);
-  const owned: VendorContext | null = ownedVendors?.[0] ? { vendorId: ownedVendors[0].id, role: 'vendor_owner' } : null;
-  if (ownedVendors?.[0]?.status === 'approved') return owned;
-
-  const { data: assignments } = await authClient
-    .from('outlet_managers')
-    .select('outlets(vendor_id)')
-    .eq('user_id', userId);
-  const managerVendorIds = [
-    ...new Set(
-      (assignments ?? [])
-        .map((a) => {
-          const outlet = Array.isArray(a.outlets) ? a.outlets[0] : a.outlets;
-          return (outlet as { vendor_id?: string } | null)?.vendor_id;
-        })
-        .filter((id): id is string => Boolean(id)),
-    ),
-  ];
-  const managerVendorId = managerVendorIds[0];
-  if (!managerVendorId) return owned;
-
-  const { data: managerVendors } = await authClient
-    .from('vendors')
-    .select('id')
-    .eq('id', managerVendorId)
-    .eq('status', 'approved')
-    .limit(1);
-  if (!managerVendors?.[0]) return owned;
-
-  return { vendorId: managerVendors[0].id, role: 'outlet_manager' };
+  const workspace = await getActiveVendorWorkspace(userId);
+  return workspace && { vendorId: workspace.vendorId, role: workspace.role };
 }
 
 export type ListingType = 'product' | 'outlet' | 'vendor';

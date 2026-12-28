@@ -48,7 +48,7 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   if (parsed.data.action === 'confirm' && flag.link_id) {
-    await autoDisableLink(service, flag.link_id, `admin confirmed fraud flag ${id}`, user.id);
+    await autoDisableLink(service, flag.link_id, `admin confirmed fraud flag ${id}`, user.id, 'fraud');
   }
 
   return apiOk(data);

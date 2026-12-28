@@ -23,6 +23,7 @@ export function locationFailure(error: { message?: string }) {
   const allocationErrors: Record<string, [string, string]> = {
     event_stall_conflict: ["STALL_CONFLICT", "This booth is already assigned at this location."],
     event_capacity_unconfirmed: ["CAPACITY_UNCONFIRMED", "Confirm the location capacity before approving vendors."],
+    vendor_not_approved: ["VENDOR_NOT_APPROVED", "This shop is suspended."],
     event_capacity_full: ["CAPACITY_FULL", "All confirmed booths at this location are occupied."],
     event_capacity_below_occupied: ["CAPACITY_BELOW_OCCUPIED", "Capacity cannot be lower than the confirmed booth count."],
     event_applications_closed: ["APPLICATIONS_CLOSED", "This location is no longer accepting new applications."],

@@ -2228,7 +2228,8 @@
       "outsideWallet": {
         "paid": "Dibayar dengan kad atau bank",
         "returned": "Dipulangkan ke kad atau bank anda"
-      }
+      },
+      "withdrawalsPaused": "Pengeluaran dihentikan sementara kedai anda digantung."
     },
     "profileSecurity": {
       "title": "Keselamatan akaun",
@@ -4072,7 +4073,7 @@
       "copied": "Disalin",
       "copy": "Salin",
       "myLink": "Pautan afiliasi saya",
-      "linkHint": "Kongsi pautan ini — anda memperoleh komisen apabila seseorang mengklik dan membuat tempahan.",
+      "linkHint": "Kongsi pautan ini. Anda dapat komisen untuk pembelian dalam 7 hari, sehingga RM50 setiap pesanan.",
       "generating": "Sedang menjana…",
       "generateLink": "Jana pautan saya",
       "totalEarnings": "Jumlah Pendapatan",

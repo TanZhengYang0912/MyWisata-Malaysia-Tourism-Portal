@@ -10,7 +10,8 @@ import { resolveServerCustomerCapabilities } from '@/lib/auth/customer-capabilit
 import type { VerificationFacts } from '@/lib/entitlements/types';
 import { computeProfileVerification } from '@/lib/verification/eligibility';
 import { isStaffPermissionKey, parseStaffModules, usableStaffModules, type StaffModule, type StaffPermissionKey } from '@/lib/staff-permissions/types';
-import { vendorImageUrl } from '@/lib/storage/vendor-image';
+import { getWorkspaceCookie, listVendorWorkspaces } from '@/lib/vendor/workspace';
+import { pickWorkspace, type VendorWorkspace } from '@/lib/vendor/workspace-key';
 
 export const dynamic = 'force-dynamic';
 
@@ -19,11 +20,6 @@ type RoleRow = {
   outlet_id: string | null;
   roles?: { name: RoleName } | { name: RoleName }[] | null;
   outlets?: { vendor_id: string | null; name?: string | null } | { vendor_id: string | null; name?: string | null }[] | null;
-};
-
-type ManagerAssignmentRow = {
-  outlet_id: string;
-  outlets?: { vendor_id: string | null; name?: string | null; status?: string | null } | { vendor_id: string | null; name?: string | null; status?: string | null }[] | null;
 };
 
 type ProfileRow = {
@@ -49,14 +45,14 @@ export async function GET() {
   const { data: { user: authUser } } = await supabase.auth.getUser();
   if (!authUser) return NextResponse.json({ error: 'Sign in required' }, { status: 401 });
 
-  const [{ data: profile, error: profileError }, { data: roleRows, error: rolesError }, { data: managerRows, error: managerError }] = await Promise.all([
+  const [{ data: profile, error: profileError }, { data: roleRows, error: rolesError }, workspaceResult] = await Promise.all([
     supabase.from('users').select('id,email,full_name,avatar_url,bio,kyc_status,tier,email_verified_at,phone_verified_at,profile_completed_at,city,country,preferred_locale,phone,status').eq('id', authUser.id).maybeSingle(),
     supabase.from('user_roles').select('vendor_id,outlet_id,roles(name),outlets(vendor_id,name)').eq('user_id', authUser.id),
-    supabase.from('outlet_managers').select('outlet_id,outlets(vendor_id,name,status)').eq('user_id', authUser.id),
+    listVendorWorkspaces(authUser.id).then((list) => ({ list, error: null }), (error: unknown) => ({ list: [] as VendorWorkspace[], error })),
   ]);
-  if (profileError || rolesError || managerError) {
+  if (profileError || rolesError || workspaceResult.error) {
     console.error('[auth/me] account bootstrap query failed', {
-      profile: Boolean(profileError), roles: Boolean(rolesError), managers: Boolean(managerError),
+      profile: Boolean(profileError), roles: Boolean(rolesError), workspaces: Boolean(workspaceResult.error),
     });
     return NextResponse.json({ error: 'Unable to load account details right now. Please retry.' }, { status: 503 });
   }
@@ -103,45 +99,13 @@ export async function GET() {
       staffPermissionExpiresAt = jitExpiresAt;
     }
   }
-  const managerAssignments = (managerRows || []) as ManagerAssignmentRow[];
-  const vendorIds = [...new Set([
-    ...rows.flatMap((row) => {
-      const outlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
-      return [row.vendor_id, outlet?.vendor_id];
-    }),
-    ...managerAssignments.map((row) => {
-      const outlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
-      return outlet?.vendor_id;
-    }),
-  ].filter((id): id is string => Boolean(id)))];
-  const activeVendorId = vendorIds[0] || null;
-  let activeVendorName: string | null = null;
-  let activeVendorKind: 'shop' | 'event' | null = null;
-  let activeVendorSuspended = false;
-  let activeVendorLogoUrl: string | null = null;
-  if (activeVendorId) {
-    const { data: activeVendor, error: activeVendorError } = await supabase
-      .from('vendors')
-      .select('name, kind, logo_url, status')
-      .eq('id', activeVendorId)
-      .maybeSingle();
-    if (activeVendorError) {
-      console.error('[auth/me] active vendor lookup failed', { vendorId: activeVendorId });
-      return NextResponse.json({ error: 'Unable to load account details right now. Please retry.' }, { status: 503 });
-    }
-    if (roles.some((role) => role === 'vendor_owner' || role === 'event_vendor')) {
-      activeVendorName = activeVendor?.name || null;
-    }
-    // Outlet managers can only read an approved vendor, so no row means the same to them.
-    activeVendorSuspended = activeVendor?.status !== 'approved';
-    activeVendorKind = activeVendor?.kind === 'event' ? 'event' : activeVendor?.kind === 'shop' ? 'shop' : null;
-    const rawLogoUrl = activeVendor?.logo_url?.trim() || null;
-    activeVendorLogoUrl = rawLogoUrl ? vendorImageUrl(rawLogoUrl) : null;
-  }
-  // Every vendor route checks one vendor, so an outlet of another vendor would only be refused there.
-  const assignedOutlets = managerAssignments
-    .map((row) => ({ id: row.outlet_id, outlet: Array.isArray(row.outlets) ? row.outlets[0] : row.outlets }))
-    .filter(({ outlet }) => !outlet?.vendor_id || outlet.vendor_id === activeVendorId);
+  const workspaces = workspaceResult.list;
+  const workspace = pickWorkspace(workspaces, workspaces.length > 1 ? await getWorkspaceCookie() : null);
+  // Someone with a shop role but no shop or outlet of their own, such as a manager who was removed.
+  const roleVendorId = rows.flatMap((row) => {
+    const outlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
+    return [row.vendor_id, outlet?.vendor_id];
+  }).find((id): id is string => Boolean(id)) ?? null;
   const profileVerification = computeProfileVerification({
     fullName: profileRow.full_name,
     avatarUrl: profileRow.avatar_url,
@@ -181,15 +145,17 @@ export async function GET() {
       profileComplete: verificationFacts.profileComplete,
       verificationFacts,
       roles,
-      activeVendorId,
-      activeVendorName,
-      activeVendorKind,
-      activeVendorSuspended,
-      activeVendorLogoUrl,
-      activeOutletIds: [...new Set(assignedOutlets.map(({ id }) => id))],
-      // One name would be wrong for a manager of several outlets.
-      activeOutletName: assignedOutlets.length === 1 ? assignedOutlets[0].outlet?.name || null : null,
-      activeOutletClosed: assignedOutlets.length > 0 && assignedOutlets.every(({ outlet }) => outlet?.status === 'closed'),
+      workspaces,
+      activeWorkspaceKey: workspace?.key ?? null,
+      workspaceChoiceNeeded: !workspace && workspaces.length > 1,
+      activeVendorId: workspace?.vendorId ?? (workspaces.length ? null : roleVendorId),
+      activeVendorName: workspace?.role === 'vendor_owner' ? workspace.vendorName || null : null,
+      activeVendorKind: workspace?.vendorKind ?? null,
+      activeVendorStatus: workspace?.vendorStatus ?? null,
+      activeVendorLogoUrl: workspace?.logoUrl ?? null,
+      activeOutletIds: workspace?.outletId ? [workspace.outletId] : [],
+      activeOutletName: workspace?.outletName ?? null,
+      activeOutletClosed: workspace?.outletClosed ?? false,
       city: profileRow?.city || null,
       country: profileRow?.country || null,
       preferredLocale: profileRow?.preferred_locale || null,

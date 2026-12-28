@@ -90,7 +90,7 @@ export async function POST(request: Request, { params }: Props) {
   if (error) return apiFail('DB_ERROR', 'Unable to assign outlet manager', 500);
   if (data === 'INVALID_OUTLET') return apiFail('INVALID_OUTLET', 'Outlet not found in this vendor', 400);
   if (data === 'FORBIDDEN') return apiFail('FORBIDDEN', 'This user is not an active Outlet Manager in your vendor. Send an invitation instead.', 403);
-  if (data === 'CONFLICT') return apiFail('CONFLICT', 'An outlet manager assignment already exists', 409);
+  if (data === 'CONFLICT') return apiFail('CONFLICT', 'This outlet already has a manager, or this person needs an invitation for it.', 409);
   if (data === 'unchanged') return apiOk({ outletId, userId });
   if (data !== 'assigned') return apiFail('DB_ERROR', 'Unable to assign outlet manager', 500);
   void notifyManagerAssigned(db, { vendorId, outletId, userId })

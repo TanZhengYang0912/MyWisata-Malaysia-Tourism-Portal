@@ -2442,7 +2442,8 @@
       "search": "搜索",
       "suspend": "暂停",
       "view": "查看",
-      "viewDetails": "查看详情"
+      "viewDetails": "查看详情",
+      "accept_information": "接受文件"
     },
     "batch": {
       "clearSelection": "清除选择",
@@ -2740,7 +2741,8 @@
         "legalName": "法定名称",
         "onboarding": "入驻",
         "registration": "注册号",
-        "reviewNote": "审核备注"
+        "reviewNote": "审核备注",
+        "documentsDue": "补交期限"
       },
       "detailsAria": "{{name}} 的详情",
       "drawer": {

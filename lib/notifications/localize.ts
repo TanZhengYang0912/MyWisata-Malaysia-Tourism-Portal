@@ -21,6 +21,11 @@ type NotificationTemplate = {
 const TEMPLATES: Record<string, NotificationTemplate> = {
   vendor_approved: { title: 'notifications.events.vendorLifecycle.approved.title', body: 'notifications.events.vendorLifecycle.approved.body' },
   vendor_information_requested: { title: 'notifications.events.vendorLifecycle.informationRequested.title' },
+  vendor_information_reminder: { title: 'notifications.events.vendorLifecycle.informationReminder.title', body: 'notifications.events.vendorLifecycle.informationReminder.body' },
+  vendor_suspension_deadline: { title: 'notifications.events.staffVendor.deadline.title', body: 'notifications.events.staffVendor.deadline.body' },
+  vendor_suspension_appeal: { title: 'notifications.events.staffVendor.appeal.title', body: 'notifications.events.staffVendor.appeal.body' },
+  vendor_documents_received: { title: 'notifications.events.staffVendor.documents.title', body: 'notifications.events.staffVendor.documents.body' },
+  vendor_withdrawal_on_hold: { title: 'notifications.events.staffVendor.withdrawal.title', body: 'notifications.events.staffVendor.withdrawal.body' },
   vendor_rejected: { title: 'notifications.events.vendorLifecycle.rejected.title' },
   vendor_suspended: { title: 'notifications.events.vendorLifecycle.suspended.title' },
   vendor_unsuspended: { title: 'notifications.events.vendorLifecycle.reactivated.title', body: 'notifications.events.vendorLifecycle.reactivated.body' },

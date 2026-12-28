@@ -224,7 +224,7 @@ export async function onOrderPaid(orderId: string): Promise<boolean> {
       // so deactivate right here rather than waiting for the next sweep.
       // The sweep (item 3) still exists to catch links nobody ever tries to
       // use again.
-      await autoDisableLink(service, click.link_id, `auto-disabled: link owner is ${ineligibleRole}, ineligible for affiliate commission`, null);
+      await autoDisableLink(service, click.link_id, `auto-disabled: link owner is ${ineligibleRole}, ineligible for affiliate commission`, null, 'vendor_ineligible');
       return true;
     }
 

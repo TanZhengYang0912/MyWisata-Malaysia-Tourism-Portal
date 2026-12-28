@@ -15,6 +15,7 @@ import { Dialog, DialogContent, DialogTitle } from '@/components/ui/dialog';
 import { formatNumber } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import type { StockAlert } from '@/lib/vendor-dashboard';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 
 const MAX_QUANTITY = 999_999; // matches variantUpdateSchema.quantity
 const QUICK_ADD = 10;
@@ -38,6 +39,7 @@ export default function DashboardQuickRestock({ vendorId, items, className, chil
   const router = useRouter();
   const { showFeedback } = useActionFeedback();
   const { t, i18n } = useTranslation('vendor');
+  const readOnly = useVendorReadOnly();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const [open, setOpen] = useState(false);
   const [drafts, setDrafts] = useState<Record<string, number>>({});
@@ -118,6 +120,8 @@ export default function DashboardQuickRestock({ vendorId, items, className, chil
       showFeedback('error', t('ui.dashboard.home.restock.failed'));
     }
   }
+
+  if (readOnly) return <div className={className}>{children}</div>;
 
   return (
     <>

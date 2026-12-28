@@ -106,7 +106,7 @@ export function VendorReasonModal({ open, action, vendors, confirmLabel, onClose
 
   // A suspension is an account action, not a review decision.
   const isReview = action !== "suspend";
-  const canConfirm = reason.trim().length >= (isReview ? REVIEW_NOTE_MIN_LENGTH : 1) && (!isReview || category !== "");
+  const canConfirm = reason.trim().length >= (isReview ? REVIEW_NOTE_MIN_LENGTH : 5) && (!isReview || category !== "");
 
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4" role="presentation">

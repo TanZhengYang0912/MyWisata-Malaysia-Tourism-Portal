@@ -22,6 +22,7 @@ import VendorSidebar from "../vendor-sidebar";
 describe("VendorSidebar workspace context", () => {
   it("shows the vendor name and forwards the vendor logo for a vendor owner", () => {
     mockUseAuth.mockReturnValue({
+      workspaces: [],
       user: { vendorName: "Ghee Hiang", vendorLogoUrl: "https://cdn.example.test/gh.png" },
       isOutletManager: false,
       isVendorOwner: true,
@@ -38,6 +39,7 @@ describe("VendorSidebar workspace context", () => {
 
   it("keeps the assigned outlet name for an outlet manager", () => {
     mockUseAuth.mockReturnValue({
+      workspaces: [],
       user: { vendorName: "Ghee Hiang", activeOutletName: "Melaka Outlet" },
       isOutletManager: true,
       isVendorOwner: false,
@@ -52,6 +54,7 @@ describe("VendorSidebar workspace context", () => {
 
   it("falls back to the role alone when the session has no business name", () => {
     mockUseAuth.mockReturnValue({
+      workspaces: [],
       user: {},
       isOutletManager: false,
       isVendorOwner: false,
@@ -66,6 +69,7 @@ describe("VendorSidebar workspace context", () => {
 
   it("does not name one outlet for a manager of several", () => {
     mockUseAuth.mockReturnValue({
+      workspaces: [],
       user: { activeOutletName: null, activeOutletIds: ["a", "b"] },
       isOutletManager: true,
       isVendorOwner: false,

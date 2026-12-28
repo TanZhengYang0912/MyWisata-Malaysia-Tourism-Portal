@@ -158,6 +158,39 @@ describe('POST /api/admin/withdrawals/:id/reconcile-payout', () => {
     expect(mocks.serviceRpc).not.toHaveBeenCalledWith('authorize_staff_withdrawal_action', expect.anything());
   });
 
+  it.each([
+    ['partly', { reversed: false, amount_reversed: 3000 }],
+    ['fully', { reversed: true, amount_reversed: 10000 }],
+  ])('refuses paid when the transfer was %s taken back', async (_label, override) => {
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', ...override });
+
+    const res = await POST(req({
+      proofId: PROOF_ID,
+      outcome: 'paid',
+      note: 'Checked this payout in the Stripe Dashboard.',
+      reasonCategory: 'review_completed',
+    }), { params: Promise.resolve({ id: WITHDRAWAL_ID }) });
+
+    expect(res.status).toBe(409);
+    expect((await res.json()).error.code).toBe('PROVIDER_FINALITY_REQUIRED');
+    expect(mocks.serviceRpc).not.toHaveBeenCalled();
+  });
+
+  it('still returns the money of a failed payout whose transfer was fully reversed', async () => {
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', reversed: true, amount_reversed: 10000 });
+    mocks.payoutsRetrieve.mockResolvedValue({ id: 'po_1', status: 'failed', amount: 10000, currency: 'myr' });
+
+    const res = await POST(req({
+      proofId: PROOF_ID,
+      outcome: 'failed',
+      note: 'Stripe shows this payout as failed and reversed.',
+      reasonCategory: 'review_completed',
+    }), { params: Promise.resolve({ id: WITHDRAWAL_ID }) });
+
+    expect(res.status).toBe(200);
+    expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+  });
+
   it('blocks unlocking when an un-reversed Stripe transfer exists', async () => {
     mockWithdrawalTables({
       id: WITHDRAWAL_ID,

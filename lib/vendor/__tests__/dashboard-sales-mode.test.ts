@@ -3,6 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ auth: vi.fn(), service: vi.fn() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.auth }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.service }));
+vi.mock('@/lib/vendor/workspace', () => ({
+  getActiveVendorWorkspace: async () => ({ vendorId: 'vendor-a', vendorName: 'Example', vendorStatus: 'approved', role: manager ? 'outlet_manager' : 'vendor_owner', outletId: manager ? 'outlet-a' : null }),
+}));
 import { getVendorDashboardData } from '@/lib/vendor-dashboard';
 
 type Row = Record<string, unknown>;
@@ -58,7 +61,7 @@ beforeEach(() => {
   ];
   mocks.auth.mockImplementation(async () => ({
     auth: { getUser: async () => ({ data: { user: loggedIn ? { id: 'user-a' } : null } }) },
-    from: (table: string) => query(table === 'vendors' ? [{ id: 'vendor-a', owner_id: manager ? 'another-owner' : 'user-a', status: 'approved', name: 'Example' }] : [{ user_id: 'user-a', outlet_id: 'outlet-a', outlets: { vendor_id: 'vendor-a' } }], []),
+    from: () => query([], []),
   }));
   mocks.service.mockImplementation(() => ({ from: (table: string) => {
     const calls: Array<[string, string, unknown]> = [];

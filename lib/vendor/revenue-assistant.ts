@@ -26,6 +26,7 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { z } from 'zod';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
+import { getActiveVendorWorkspace } from '@/lib/vendor/workspace';
 import { callGemini } from '@/lib/admin-ai/gemini';
 import type { ChatLanguage } from '@/lib/chatbot/language';
 
@@ -38,40 +39,15 @@ export interface VendorScope {
 
 /**
  * Resolves the current user to their vendor + product scope — owner sees
- * every listing, an outlet manager sees only their assigned outlets'
- * listings. Mirrors lib/vendor/analytics.ts::getVendorAnalyticsData()'s
- * resolution exactly. Returns null if the user isn't the owner of an approved
+ * every listing, an outlet manager sees only the listings of the outlet
+ * they chose. Returns null if the user isn't the owner of an approved
  * or suspended vendor, or an outlet manager of an approved one.
  */
-export async function resolveVendorScope(authDb: SupabaseClient, userId: string): Promise<VendorScope | null> {
-  // The owner may still view a suspended vendor, but only when no approved vendor is theirs to open.
-  const { data: ownedVendors, error: vendorError } = await authDb.from('vendors').select('id,name,status').eq('owner_id', userId).in('status', ['approved', 'suspended']).order('status').limit(1);
-  if (vendorError) throw vendorError;
-  const ownedVendor = ownedVendors?.[0];
-  let vendor = ownedVendor?.status === 'approved' ? ownedVendor : undefined;
-  let scopedOutletIds: string[] | null = null;
-
-  if (!vendor) {
-    const { data: assignments, error: assignmentError } = await authDb.from('outlet_managers').select('outlet_id,outlets(vendor_id)').eq('user_id', userId);
-    if (assignmentError) throw assignmentError;
-    const rows = assignments || [];
-    const vendorIds = [...new Set(rows.map((row: { outlets: { vendor_id: string } | { vendor_id: string }[] }) => Array.isArray(row.outlets) ? row.outlets[0]?.vendor_id : row.outlets?.vendor_id).filter(Boolean))];
-    const managerVendorId = vendorIds[0];
-    if (managerVendorId) {
-      const { data: managerVendors, error: managerVendorError } = await authDb.from('vendors').select('id,name,status').eq('id', managerVendorId).eq('status', 'approved').limit(1);
-      if (managerVendorError) throw managerVendorError;
-      vendor = managerVendors?.[0];
-      scopedOutletIds = rows.filter((row: { outlet_id?: string; outlets: { vendor_id: string } | { vendor_id: string }[] }) => {
-        const related = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
-        return related?.vendor_id === managerVendorId && row.outlet_id;
-      }).map((row: { outlet_id: string }) => row.outlet_id);
-    }
-  }
-  if (!vendor && ownedVendor) {
-    vendor = ownedVendor;
-    scopedOutletIds = null;
-  }
-  if (!vendor) return null;
+export async function resolveVendorScope(userId: string): Promise<VendorScope | null> {
+  const workspace = await getActiveVendorWorkspace(userId);
+  if (!workspace) return null;
+  const vendor = { id: workspace.vendorId, name: workspace.vendorName };
+  const scopedOutletIds = workspace.outletId ? [workspace.outletId] : null;
 
   const service = createServiceClient();
   let productQuery = service.from('products').select('id,outlet_id').eq('vendor_id', vendor.id).eq('status', 'active');
@@ -87,7 +63,7 @@ export async function resolveVendorScopeForCurrentUser(): Promise<VendorScope | 
   const authDb = await createClient();
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return null;
-  return resolveVendorScope(authDb, user.id);
+  return resolveVendorScope(user.id);
 }
 
 // ─── Part 1: deterministic listing-quality check ────────────────────────────

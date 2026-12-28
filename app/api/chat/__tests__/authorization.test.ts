@@ -100,7 +100,7 @@ describe('chat API explicit participant boundary', () => {
     const response = await call('unread-count', 'GET');
     expect(response).toMatchObject({ status: 200 });
     expect(await (response as Response).json()).toMatchObject({ data: { count: 0 } });
-    expect(mocks.rpc).toHaveBeenCalledWith('get_chat_unread_count');
+    expect(mocks.rpc).toHaveBeenCalledWith('get_chat_unread_count', {});
     expect(mocks.from.mock.calls.map(([table]) => table)).not.toContain('chat_messages');
   });
 

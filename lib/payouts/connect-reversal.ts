@@ -1,12 +1,15 @@
 import { stripe } from '@/lib/stripe';
 import type Stripe from 'stripe';
 import { log } from '@/lib/log';
+import type { SupabaseClient } from '@supabase/supabase-js';
 
 export type VerifiedConnectSnapshot =
   | {
       ok: true;
       transfer: Stripe.Transfer | null;
       payout: Stripe.Payout | null;
+      /** Any part of the transfer was taken back, so the payout must never count as paid. */
+      hasReversal: boolean;
     }
   | {
       ok: false;
@@ -71,7 +74,36 @@ export async function retrieveStripeConnectSnapshot(input: {
     };
   }
 
-  return { ok: true, transfer, payout };
+  const hasReversal = Boolean(transfer && (transfer.reversed || (transfer.amount_reversed ?? 0) > 0));
+  return { ok: true, transfer, payout, hasReversal };
+}
+
+/**
+ * Hands a payout that Stripe paid after its transfer was taken back to the recovery queue.
+ * One entry per payout, whether the webhook or the job saw it first.
+ */
+export async function queueTakenBackPayout(
+  db: Pick<SupabaseClient, 'rpc'>,
+  input: { withdrawalId: string; payoutId: string; amountSen: number; stripeAccountId: string | null; transfer: Stripe.Transfer | null },
+): Promise<boolean> {
+  const { error } = await db.rpc('enqueue_connect_payout_recovery_event', {
+    p_kind: 'unmatched_payout_event',
+    p_provider_event_id: `partial-reversal:${input.payoutId}`,
+    p_provider_payout_id: input.payoutId,
+    p_stripe_transfer_id: input.transfer?.id ?? null,
+    p_stripe_account_id: input.stripeAccountId,
+    p_withdrawal_id: input.withdrawalId,
+    p_amount_sen: input.amountSen,
+    p_currency: 'MYR',
+    p_payload_sha256: null,
+    p_details: { reason: 'partial_reversal', amountReversed: input.transfer?.amount_reversed ?? null },
+  });
+  log('error', '[connect-reversal] paid payout has a taken-back transfer', {
+    withdrawalId: input.withdrawalId,
+    payoutId: input.payoutId,
+    queueError: error?.message ?? null,
+  });
+  return !error;
 }
 
 /**

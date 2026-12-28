@@ -42,6 +42,9 @@ export function validateOnboardingDocumentFile(file: Pick<File, 'type' | 'size'>
   return { ok: true as const };
 }
 
+type InformationRequest = { note: string | null; dueAt: string; sent: boolean };
+type DocumentsResponse = { items: VendorOnboardingDocument[]; request: InformationRequest | null };
+
 interface Props {
   vendorId: string;
   readOnly?: boolean;
@@ -52,6 +55,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [documents, setDocuments] = useState<VendorOnboardingDocument[]>([]);
+  const [request, setRequest] = useState<InformationRequest | null>(null);
   const [loading, setLoading] = useState(true);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -61,20 +65,21 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
   const fetchDocuments = useCallback(async () => {
     const response = await fetch(`/api/vendors/${vendorId}/onboarding/documents`, { cache: 'no-store' });
     const payload = await response.json().catch(() => ({})) as {
-      data?: VendorOnboardingDocument[];
+      data?: DocumentsResponse;
       error?: { message?: string };
     };
     if (!response.ok) throw new Error(payload.error?.message || t('registration.documents.loadFailed'));
-    return payload.data ?? [];
+    return payload.data ?? { items: [], request: null };
   }, [t, vendorId]);
 
   useEffect(() => {
     if (!vendorId) return;
     let active = true;
     fetchDocuments()
-      .then((items) => {
+      .then((loaded) => {
         if (!active) return;
-        setDocuments(items);
+        setDocuments(loaded.items);
+        setRequest(loaded.request);
         setError(null);
       })
       .catch((reason) => {
@@ -134,7 +139,8 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
       // The upload sends the application back to review, so the status shown around this panel changes too.
       router.refresh();
       const refreshed = await fetchDocuments();
-      setDocuments(refreshed);
+      setDocuments(refreshed.items);
+      setRequest(refreshed.request);
     } catch (reason) {
       setError(requestErrorMessage(reason, t('registration.documents.uploadFailed')));
     } finally {
@@ -177,6 +183,16 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
         )}
       </div>
 
+      {request && (
+        <div role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-3.5 py-2.5 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          {request.note && <p className="whitespace-pre-wrap break-words">{request.note}</p>}
+          <p className="mt-1 text-xs font-semibold">
+            {request.sent ? t('registration.documents.sent') : t('registration.documents.sendBy', {
+              date: new Date(request.dueAt).toLocaleDateString(displayDateLocale(i18n?.language), { dateStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur' }),
+            })}
+          </p>
+        </div>
+      )}
       {error && (
         <div role="alert" className="rounded-xl border border-destructive/30 bg-destructive/10 px-3.5 py-2.5 text-xs font-medium text-destructive">
           {error}

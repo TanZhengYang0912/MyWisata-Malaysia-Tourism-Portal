@@ -30,6 +30,9 @@ export async function POST(_request: Request, { params }: Props) {
   if (affiliateId === user.id) {
     return apiFail('SELF_DEALING', 'You cannot review your own commission. Ask another authorised admin to do it.', 403);
   }
+  if (ownerError || !affiliateId) {
+    console.error('[commission-accept] owner lookup failed', id, ownerError?.message ?? 'missing click or link owner');
+  }
   const result = ownerError || !affiliateId
     ? { outcome: 'error' as const }
     : await acceptAttribution(service, id);
