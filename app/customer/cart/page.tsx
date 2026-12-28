@@ -227,13 +227,14 @@ export default function CartPage() {
     await updateStayDetails(index, details);
   }
 
+  const pageTitle = <CustomerPageTitle eyebrow={tCustomer("accountGroups.paymentsVerification")} title={tCustomer("ui.cart.title")} />;
   if (itemsLoading && items.length === 0) {
     return (
       <>
-        <h1 className="sr-only">{tCustomer("ui.cart.title")}</h1>
-        <div role="status" className="mx-auto max-w-5xl px-4 py-12 text-sm text-muted-foreground">
-          {tCustomer("ui.cart.loadingItems")}
-        </div>
+        {pageTitle}
+        <CustomerPageShell>
+          <p role="status" className="text-sm text-muted-foreground">{tCustomer("ui.cart.loadingItems")}</p>
+        </CustomerPageShell>
       </>
     );
   }
@@ -342,7 +343,7 @@ export default function CartPage() {
 
   return (
     <>
-      <CustomerPageTitle title={tCustomer("ui.cart.title")} />
+      {pageTitle}
       <CustomerPageShell>
       {itemsLoadError && (
         <div role="alert" className="mb-5 flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-destructive/25 bg-destructive/5 px-5 py-3.5 text-sm">
@@ -454,7 +455,7 @@ export default function CartPage() {
                         className={CHECKBOX_CLASS}
                       />
                     </label>
-                    <Store size={18} aria-hidden="true" className="ml-1 shrink-0 text-primary" />
+                    <Store size={18} aria-hidden="true" className="-ml-0.5 shrink-0 text-primary lg:ml-2.5" />
                     <h2 className="min-w-0 break-words font-semibold text-foreground">
                       {group.vendorId && group.vendorName
                         ? <Link href={getVendorHref(group.vendorId)} className="inline-flex min-h-10 items-center underline-offset-4 outline-none hover:underline focus-visible:ring-2 focus-visible:ring-primary/50">{vendorName}</Link>
@@ -497,7 +498,7 @@ export default function CartPage() {
           voucherRow={currentUser
             ? voucherRow(PLATFORM_SLOT, tCustomer("ui.cart.platformVoucher"), selectedKeys.size > 0)
             : <p className="px-4 py-3 text-[13px] text-muted-foreground lg:px-5">{tCustomer("guestCheckout.cartHint")}</p>}
-          selectAll={selectAllBox("-ml-2.5 flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 px-2.5 text-sm text-foreground")}
+          selectAll={selectAllBox("-ml-2.5 flex min-h-10 shrink-0 cursor-pointer items-center gap-2.5 px-2.5 text-sm text-foreground lg:pl-[11.5px]")}
           count={selectedKeys.size}
           totals={vouchers.totals}
           checkoutHref={voucherHref("/customer/checkout", voucherCodes)}

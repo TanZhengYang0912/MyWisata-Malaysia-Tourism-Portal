@@ -27,11 +27,11 @@ describe("customer page header", () => {
   });
 
   it("trims each text and then uses a plain 24px between them", () => {
-    const html = renderToStaticMarkup(<CustomerPageHeader eyebrow="Label" icon={<i />} title="Title" description="Details" actions={<b />} />);
+    const html = renderToStaticMarkup(<CustomerPageHeader eyebrow="Label" title="Title" description="Details" actions={<b />} />);
     const classOf = (pattern: RegExp) => (pattern.exec(html)?.[1] ?? "").split(" ");
     expect(readFileSync("app/globals.css", "utf8")).toMatch(/@utility trim-text \{\s*text-box: trim-both cap alphabetic;\s*\}/);
     expect(CUSTOMER_ROW_CLASS.split(" ")).toEqual(expect.arrayContaining(["pt-6", "*:trim-text"]));
-    expect(html).toContain('<span class="trim-text">Label</span>');
+    expect(html).toMatch(/<p class="trim-text [^"]*">Label<\/p>/);
     expect(classOf(/<h1 class="([^"]*)"/)).toEqual(expect.arrayContaining(["trim-text", "mt-6"]));
     expect(classOf(/<div class="(min-w-0[^"]*)"/)).toEqual(["min-w-0", "pb-6"]);
     expect(classOf(/<p class="([^"]*)">Details/)).toEqual(expect.arrayContaining(["trim-text", "mt-6"]));

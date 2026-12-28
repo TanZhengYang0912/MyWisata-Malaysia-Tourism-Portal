@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  ShieldCheck, Upload, CheckCircle2, Clock,
+  Upload, CheckCircle2, Clock,
   Info, AlertTriangle, Video,
 } from "lucide-react";
 import Link from "next/link";
@@ -663,7 +663,6 @@ function KycPageContent() {
         eyebrow={tCustomer("accountGroups.account")}
         title={tCustomer("ui.profileSections.identityVerification")}
         description={tCustomer("ui.kyc.description")}
-        icon={<ShieldCheck size={14} />}
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">

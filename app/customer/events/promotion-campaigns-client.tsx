@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { CalendarDays, LayoutList, Map as MapIcon, Megaphone, RefreshCw } from "lucide-react";
+import { CalendarDays, LayoutList, Map as MapIcon, RefreshCw } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
 import { CustomerPageHeader, CustomerPageShell, CustomerSectionHeader } from "@/components/customer/customer-page-shell";
@@ -132,7 +132,6 @@ export function PromotionCampaignsClient({ initialCampaigns, initialError, initi
       <CustomerPageHeader
         eyebrow={t("ui.promotionCampaigns.eyebrow")}
         title={t("ui.promotionCampaigns.pageTitle")}
-        icon={<Megaphone size={15} />}
         actions={browsing ? (
           <div className="ml-auto flex items-center gap-2 lg:ml-0">
             {/* Same pill switch as Explore's Destinations / Experiences. */}

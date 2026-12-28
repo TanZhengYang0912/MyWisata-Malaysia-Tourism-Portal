@@ -159,7 +159,7 @@ export function SavedHubClient({ ownerId, activities, destinations, hotelRooms =
 
   return (
     <CustomerPageShell wide>
-      <CustomerPageHeader icon={<Bookmark size={15} fill="currentColor" aria-hidden="true" />}
+      <CustomerPageHeader
         eyebrow={tCustomer("ui.wishlist.shortlist")}
         title={tCustomer("ui.wishlist.title")}
         actions={totalSaved > 0 ? (

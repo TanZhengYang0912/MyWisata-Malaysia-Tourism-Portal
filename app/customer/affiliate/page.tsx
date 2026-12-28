@@ -188,7 +188,6 @@ function AffiliateDashboardOwner() {
       <CustomerPageTitle
         eyebrow={tCustomer("ui.recommendations.community")}
         title={tCustomer("accountItems.earnShare.label")}
-        icon={<Gift size={14} />}
       />
       <CustomerPageShell>
         <EmptyState
@@ -209,7 +208,6 @@ function AffiliateDashboardOwner() {
           eyebrow={tCustomer("ui.recommendations.community")}
           title={tCustomer("accountItems.earnShare.label")}
           description={tCustomer("strictMigration.affiliate.eligibilityDescription")}
-          icon={<Gift size={14} />}
         />
         <CustomerPageShell wide className="pt-0 sm:pt-0">
           <div className="mx-auto w-full max-w-md py-4 text-center sm:py-8">
@@ -248,7 +246,6 @@ function AffiliateDashboardOwner() {
       <CustomerPageTitle
         eyebrow={tCustomer("ui.recommendations.community")}
         title={tCustomer("accountItems.earnShare.label")}
-        icon={<Gift size={14} />}
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">

@@ -11,10 +11,10 @@ const activityCardPath = resolve(process.cwd(), "components/customer/product-car
 const savedDestinationCardPath = resolve(process.cwd(), "components/customer/saved-destination-card.tsx");
 
 describe("saved hub UI contract", () => {
-  it("uses the bookmark icon for the saved hub shortlist marker", () => {
+  it("uses the standard title and never a heart", () => {
     const client = readFileSync(clientPath, "utf8");
 
-    expect(client).toContain('<CustomerPageHeader icon={<Bookmark size={15} fill="currentColor" aria-hidden="true" />}');
+    expect(client).toContain('eyebrow={tCustomer("ui.wishlist.shortlist")}');
     // The standard title has no Explore link (the empty state keeps its own).
     expect(client.match(/ui\.wishlist\.explore/g)).toHaveLength(1);
     expect(client).not.toContain("Heart");

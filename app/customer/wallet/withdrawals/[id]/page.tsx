@@ -112,7 +112,6 @@ export default function WithdrawalReceiptPage() {
     <CustomerPageTitle
       eyebrow={tCustomer("accountGroups.account")}
       title={tCustomer("strictMigration.walletReceipt.title")}
-      icon={<ReceiptText size={14} />}
       actions={receipt && <Button variant="outline" size="sm" className="print:hidden" onClick={() => window.print()}><Printer size={15} className="mr-2" /> {tCustomer("ui.actions.printReceipt")}</Button>}
     />
     <CustomerPageShell className="pt-0 sm:pt-0 print:px-0"><div className="max-w-2xl">

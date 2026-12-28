@@ -2,7 +2,6 @@ import { createClient } from '@/lib/supabase/server';
 import { getServerTranslation } from '@/lib/i18n/server';
 import { redirect } from 'next/navigation';
 import Link from 'next/link';
-import { Store } from 'lucide-react';
 import { ApprovedVendorRoleSync } from '@/components/providers/approved-vendor-role-sync';
 import RegisterVendorForm from '@/components/vendor/register-vendor-form';
 import VendorOnboardingDocumentsPanel from '@/components/vendor/vendor-onboarding-documents-panel';
@@ -51,7 +50,6 @@ export default async function RegisterVendorPage() {
           eyebrow={t('ui.profile.vendorApplication')}
           title={vendor.name}
           description={t(`ui.profile.vendorStatus.${needsInformation ? 'needs_information' : vendor.status}`)}
-          icon={<Store size={14} />}
         />
         <CustomerPageShell wide className="pt-0 sm:pt-0">
           <CustomerStack>
@@ -98,7 +96,6 @@ export default async function RegisterVendorPage() {
       <CustomerPageTitle
         eyebrow={t('ui.profile.vendorApplication')}
         title={t('accountItems.becomeVendor.label')}
-        icon={<Store size={14} />}
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">

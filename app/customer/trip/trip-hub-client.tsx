@@ -371,7 +371,6 @@ export function TripHubClient({ initialPage, hasLegacyTrips=false, initialError 
       <CustomerPageTitle
         eyebrow={t("accountGroups.myTravel")}
         title={t("ui.trip.title")}
-        icon={<Navigation size={14} />}
         actions={
           <button
             onClick={openCreateForm}
