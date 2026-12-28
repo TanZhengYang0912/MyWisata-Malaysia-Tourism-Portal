@@ -20,4 +20,8 @@ describe("outlet manager invitation verification return", () => {
     expect(shouldAutoAcceptOutletManagerInvitation("?resume=other", "ali@example.com", "ali@example.com"))
       .toBe(false);
   });
+
+  it("never accepts by itself for someone who already has a shop or an outlet", () => {
+    expect(shouldAutoAcceptOutletManagerInvitation("?resume=accept", "ali@example.com", "ali@example.com", ["Mei Bakery, Ipoh"])).toBe(false);
+  });
 });

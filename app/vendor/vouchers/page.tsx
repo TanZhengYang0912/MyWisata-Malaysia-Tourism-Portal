@@ -13,6 +13,7 @@ import { ToggleLeftIcon } from '@solar-icons/react/linear/toggle-left';
 import { ToggleRightIcon } from '@solar-icons/react/linear/toggle-right';
 import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import VoucherForm from '@/components/vendor/voucher-form';
 import { StatusBadge } from '@/components/vendor/status-badge';
 import { Pagination as SharedPagination } from '@/components/shared/pagination';
@@ -91,6 +92,7 @@ export default function VendorVouchersPage() {
         ? t('ui.vouchers.bogoDiscount', { buy: voucher.buy_quantity || 1, free: voucher.free_quantity || 1 })
         : t('ui.vouchers.offer');
   const { user, isVendorOwner, isOutletManager } = useAuth();
+  const readOnly = useVendorReadOnly();
   const { showFeedback } = useActionFeedback();
   const vendorId = user?.activeVendorId;
   const managedOutletIds = user?.activeOutletIds ?? [];
@@ -294,11 +296,11 @@ export default function VendorVouchersPage() {
 
   // Only the owner can switch a voucher on or off, and only once it has been approved.
   function canToggle(voucher: VoucherData) {
-    return isVendorOwner && !['draft', 'pending_review', 'rejected', 'change_requested'].includes(voucher.status);
+    return isVendorOwner && !readOnly && !['draft', 'pending_review', 'rejected', 'change_requested'].includes(voucher.status);
   }
 
   function canReview(voucher: VoucherData) {
-    return isVendorOwner && voucher.status === 'pending_review' && voucher.vendor_review_status === 'pending';
+    return isVendorOwner && !readOnly && voucher.status === 'pending_review' && voucher.vendor_review_status === 'pending';
   }
 
   function canSendToOwner(voucher: VoucherData) {
@@ -582,7 +584,7 @@ export default function VendorVouchersPage() {
         title={t('ui.vouchers.title')}
         actions={(
           <>
-            {(isVendorOwner || isOutletManager) && (
+            {!readOnly && (isVendorOwner || isOutletManager) && (
               <Button
                 type="button"
                 variant="outline"
@@ -595,9 +597,9 @@ export default function VendorVouchersPage() {
                 <span className="hidden sm:inline">{t('ui.vouchers.uploadCsv')}</span>
               </Button>
             )}
-            <Button type="button" onClick={() => setShowForm(true)} className="h-9 gap-1.5 px-3 text-xs font-semibold sm:h-10 sm:px-4 sm:text-sm">
+            {!readOnly && <Button type="button" onClick={() => setShowForm(true)} className="h-9 gap-1.5 px-3 text-xs font-semibold sm:h-10 sm:px-4 sm:text-sm">
               <AddCircleIcon size={16} className="vp-ico-plus" aria-hidden="true" /> {t('ui.vouchers.createVoucher')}
-            </Button>
+            </Button>}
           </>
         )}
       />
@@ -607,7 +609,7 @@ export default function VendorVouchersPage() {
         <VendorMetricStrip ariaLabel={t('ui.vouchers.title')} items={summaryStripItems} className="gap-x-6 gap-y-2 sm:gap-x-10" />
       </div>
 
-      {isVendorOwner && <BatchActionBar dock selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(vouchers.map((voucher) => voucher.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={requestBatchAction} actions={[{ value: 'activate', label: t('ui.vouchers.activateSelected') }, { value: 'deactivate', label: t('ui.vouchers.deactivateSelected') }]} busy={batchBusy || actionBusy} message={batchMessage} />}
+      {isVendorOwner && !readOnly && <BatchActionBar dock selectedCount={selectedIds.length} total={pagination.total} allFilteredSelected={allFilteredSelected} onSelectAllFiltered={() => { setAllFilteredSelected(true); setSelectedIds(vouchers.map((voucher) => voucher.id)); }} onClear={() => { setSelectedIds([]); setAllFilteredSelected(false); setBatchMessage(''); }} onApply={requestBatchAction} actions={[{ value: 'activate', label: t('ui.vouchers.activateSelected') }, { value: 'deactivate', label: t('ui.vouchers.deactivateSelected') }]} busy={batchBusy || actionBusy} message={batchMessage} />}
 
       {error && <div className="rounded-xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-700 dark:text-red-200">{error}</div>}
 

@@ -11,6 +11,7 @@ import { LinkIcon } from '@solar-icons/react/linear/link';
 import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
 import { useAiDraftOutcome } from '@/hooks/use-ai-draft-outcome';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import ProductMediaUploader from '@/components/vendor/product-media-uploader';
 import VendorOnboardingDocumentsPanel from '@/components/vendor/vendor-onboarding-documents-panel';
 import AiWritingAssistant from '@/components/vendor/ai-writing-assistant';
@@ -38,6 +39,8 @@ type VendorProfile = {
   cover_url: string | null;
   status: string;
   updated_at?: string | null;
+  /** Staff asked this approved shop for documents. */
+  information_due_at?: string | null;
 };
 
 type ProfileForm = {
@@ -88,6 +91,7 @@ function ProfileImage({ src, alt, fallback, className }: { src: string; alt: str
 export default function VendorProfilePage() {
   const { t } = useTranslation('vendor');
   const { user } = useAuth();
+  const readOnly = useVendorReadOnly();
   const vendorId = user?.activeVendorId;
   const [profile, setProfile] = useState<VendorProfile | null>(null);
   const [form, setForm] = useState<ProfileForm>({ name: '', slug: '', description: '', businessTypes: [], logoUrl: '', coverUrl: '' });
@@ -261,7 +265,7 @@ export default function VendorProfilePage() {
   }
 
   const currentStatus = profile?.status || 'pending';
-  const showOnboardingDocuments = Boolean(vendorId && (currentStatus === 'pending' || currentStatus === 'rejected'));
+  const showOnboardingDocuments = Boolean(vendorId && isShopVendor && (currentStatus !== 'approved' || profile?.information_due_at));
   const statusTone = currentStatus === 'approved'
     ? 'bg-emerald-500/10 text-emerald-800 dark:text-emerald-200'
     : currentStatus === 'suspended'
@@ -308,7 +312,7 @@ export default function VendorProfilePage() {
 
       <form id="business-profile-form" onSubmit={(event) => void save(event)} className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
         <div className="min-w-0">
-          <UnderlineSectionTabsContent value="identity" className="vp-panel-enter min-w-0 space-y-5">
+          <UnderlineSectionTabsContent value="identity" className="vp-panel-enter min-w-0"><fieldset disabled={readOnly} className="min-w-0 space-y-5">
             <section className="vp-stage-tint space-y-6 rounded-[22px] p-5 sm:p-6">
               <div className="flex items-center gap-3">
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary dark:bg-white/[0.08] dark:text-foreground">
@@ -416,9 +420,9 @@ export default function VendorProfilePage() {
                 </div>
               </div>
             </section>
-          </UnderlineSectionTabsContent>
+          </fieldset></UnderlineSectionTabsContent>
 
-          <UnderlineSectionTabsContent value="visuals" className="vp-panel-enter min-w-0 space-y-5">
+          <UnderlineSectionTabsContent value="visuals" className="vp-panel-enter min-w-0"><fieldset disabled={readOnly} className="min-w-0 space-y-5">
               <section className="vp-stage-tint space-y-6 rounded-[22px] p-5 sm:p-6">
                 <div className="flex items-center gap-3">
                   <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary dark:bg-white/[0.08] dark:text-foreground">
@@ -447,9 +451,9 @@ export default function VendorProfilePage() {
                   </div>
                 </div>
               </section>
-          </UnderlineSectionTabsContent>
+          </fieldset></UnderlineSectionTabsContent>
 
-          <UnderlineSectionTabsContent value="storefront" className="vp-panel-enter min-w-0 space-y-5">
+          <UnderlineSectionTabsContent value="storefront" className="vp-panel-enter min-w-0"><fieldset disabled={readOnly} className="min-w-0 space-y-5">
             <section className="vp-stage-tint rounded-[22px] p-5 sm:p-6">
               <div className="flex items-start gap-3">
                 <div className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-secondary/80 text-primary dark:bg-white/[0.08] dark:text-foreground">
@@ -462,7 +466,7 @@ export default function VendorProfilePage() {
                 </div>
               </div>
             </section>
-          </UnderlineSectionTabsContent>
+          </fieldset></UnderlineSectionTabsContent>
 
           {showOnboardingDocuments && vendorId && (
             <UnderlineSectionTabsContent value="verification" className="vp-panel-enter min-w-0 space-y-5">

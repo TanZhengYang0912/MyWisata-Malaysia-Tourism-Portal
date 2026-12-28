@@ -28,7 +28,12 @@ const EVENT_VENDOR_PATHS = [
   '/vendor/scanner',
   '/vendor/announcements',
   '/vendor/wallet',
+  '/vendor/suspension',
 ];
+
+/** Open to everyone in the portal; the picker decides where they go next. */
+const CHOOSE_PATH = '/vendor/choose';
+const STUDIO_PATH = '/vendor/outlets/studio';
 
 const onPath = (pathname: string, paths: string[]) => paths.some((path) => pathname === path || pathname.startsWith(`${path}/`));
 
@@ -38,6 +43,7 @@ function isAllowedOnVendorPath(
   vendorKind?: 'shop' | 'event' | null,
 ): boolean {
   if (hasInternalStaffRole(roles)) return false;
+  if (pathname === CHOOSE_PATH) return true;
   const isEventVendor = roles.includes('event_vendor') || vendorKind === 'event';
   const isVendorOwner = roles.includes('vendor_owner');
   const isOutletManager = roles.includes('outlet_manager');
@@ -66,14 +72,22 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
   const pathname = usePathname();
   const router = useRouter();
   const { t } = useTranslation('vendor');
-  const { loading, user, isVendor, isVendorOwner, isOutletManager, isEventVendor, isInternalStaff, revalidateUser } = useAuth();
+  const { loading, user, isVendor, isVendorOwner, isOutletManager, isEventVendor, isInternalStaff, workspaces, workspaceChoiceNeeded, vendorHomeHref, revalidateUser } = useAuth();
   const mountedRef = useRef(true);
   const revalidatingRef = useRef(false);
   const revalidatedUserIdRef = useRef<string | null>(null);
   const [revalidating, setRevalidating] = useState(false);
 
+  const choosing = pathname === CHOOSE_PATH;
+  const suspendedOwner = (isVendorOwner || isEventVendor) && user?.activeVendorStatus === 'suspended';
+  // Where someone has to go before this page: the picker, or away from a page that is not for them.
+  const detour = loading || !user || isInternalStaff || !isVendor ? null
+    : choosing ? (workspaces.length > 1 ? null : vendorHomeHref)
+      : workspaceChoiceNeeded ? CHOOSE_PATH
+        : suspendedOwner && pathname.startsWith(STUDIO_PATH) ? '/vendor/outlets' : null;
+
   const allowed = !isInternalStaff && (
-    isEventVendor
+    choosing ? isVendor : isEventVendor
       ? onPath(pathname, EVENT_VENDOR_PATHS)
       : isVendorOwner || (isOutletManager && onPath(pathname, OUTLET_MANAGER_PATHS))
   );
@@ -86,13 +100,18 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
   }, []);
 
   useEffect(() => {
+    if (!detour) return;
+    router.replace(detour === CHOOSE_PATH ? `${CHOOSE_PATH}?next=${encodeURIComponent(pathname + window.location.search)}` : detour);
+  }, [detour, pathname, router]);
+
+  useEffect(() => {
     if (!user || allowed) {
       revalidatedUserIdRef.current = null;
     }
   }, [allowed, user]);
 
   useEffect(() => {
-    if (loading || allowed || revalidatingRef.current) return;
+    if (loading || allowed || detour || revalidatingRef.current) return;
 
     if (!user) {
       router.replace('/login');
@@ -131,23 +150,30 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
     }
 
     router.replace(redirectDestinationForDenied(pathname, user.roles as Role[], user.vendorKind));
-  }, [allowed, isInternalStaff, isVendor, loading, pathname, revalidateUser, router, user]);
+  }, [allowed, detour, isInternalStaff, isVendor, loading, pathname, revalidateUser, router, user]);
 
-  if (loading || revalidating || !user || !allowed) return null;
-  if (user.activeVendorSuspended) {
+  if (loading || revalidating || !user || !allowed || detour) return null;
+  if (choosing) return children;
+  if (suspendedOwner) {
+    return (
+      <>
+        <div role="status" className="mb-5 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+          <p>{t('shell.suspended.owner')}</p>
+          {pathname !== '/vendor/suspension' && <Link href="/vendor/suspension" className="inline-flex min-h-11 shrink-0 items-center font-semibold underline underline-offset-4 sm:min-h-0">{t('shell.suspended.appeal')}</Link>}
+        </div>
+        {children}
+      </>
+    );
+  }
+  if (user.activeVendorStatus !== 'approved') {
     return (
       <section role="alert" className="mx-auto mt-10 max-w-xl rounded-[20px] border border-amber-200 bg-amber-50 p-6 text-amber-950 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:p-8">
         <h1 className="text-xl font-semibold tracking-[-0.02em]">{t('shell.suspended.title')}</h1>
-        <p className="mt-2 text-sm leading-6">{t(isVendorOwner || isEventVendor ? 'shell.suspended.owner' : 'shell.suspended.manager')}</p>
-        {(isVendorOwner || isEventVendor) && (
-          <Link href="/customer/support" className="vp-btn-primary mt-5 inline-flex min-h-10 items-center rounded-full px-5 text-sm font-semibold">
-            {t('shell.suspended.support')}
-          </Link>
-        )}
+        <p className="mt-2 text-sm leading-6">{t('shell.suspended.manager')}</p>
       </section>
     );
   }
-  if (!isOutletManager || isVendorOwner || !user.activeOutletClosed || pathname.startsWith('/vendor/outlets/studio')) return children;
+  if (!isOutletManager || isVendorOwner || !user.activeOutletClosed || pathname.startsWith(STUDIO_PATH)) return children;
   return (
     <>
       <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">

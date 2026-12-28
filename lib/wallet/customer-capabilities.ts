@@ -38,6 +38,8 @@ export type CustomerWalletCapabilities = {
   nextAction: CustomerWalletNextAction;
   destinationSummary: CustomerDestinationSummary | null;
   lastProviderCheckAt: string | null;
+  /** The owner of a suspended shop cannot withdraw until it is lifted, whatever else is ready. */
+  withdrawalBlocked?: 'vendor_suspended' | null;
 };
 
 export function deriveCustomerWalletCapabilities(input: {

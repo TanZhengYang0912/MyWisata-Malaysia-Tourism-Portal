@@ -26,7 +26,7 @@ export async function GET(request: Request) {
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
 
-  const scope = await resolveVendorScope(authDb, user.id);
+  const scope = await resolveVendorScope(user.id);
   if (!scope) return apiFail('FORBIDDEN', 'Not a vendor or outlet manager', 403);
 
   const lang = parseLang(new URL(request.url).searchParams.get('lang'));

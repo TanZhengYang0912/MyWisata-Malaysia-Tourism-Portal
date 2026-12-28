@@ -242,12 +242,45 @@ describe('POST /api/stripe/connect-webhook', () => {
     expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
   });
 
-  it('settles a payout matched by its stored payout id without reading the transfer', async () => {
+  it('checks the transfer before settling a payout matched by its stored payout id', async () => {
     const response = await POST(request());
 
     expect(response.status).toBe(200);
-    expect(mocks.transfersRetrieve).not.toHaveBeenCalled();
+    expect(mocks.transfersRetrieve).toHaveBeenCalledWith('tr_1');
     expect(mocks.rpc).toHaveBeenCalledWith('complete_withdrawal_payout', expect.objectContaining({ p_status: 'paid' }));
+  });
+
+  it.each([
+    ['partly', { amount_reversed: 3000, reversed: false }],
+    ['fully', { amount_reversed: 10000, reversed: true }],
+  ])('queues a paid payout whose transfer was %s taken back instead of settling it', async (_label, override) => {
+    mocks.transfersRetrieve.mockResolvedValue({ ...matchingTransfer, ...override });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({ received: true, queuedForRecovery: true });
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['enqueue_connect_payout_recovery_event']);
+    expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_provider_event_id: 'partial-reversal:po_test',
+      p_withdrawal_id: 'w_test',
+      p_details: { reason: 'partial_reversal', amountReversed: override.amount_reversed },
+    }));
+    expect(mocks.enqueueWithdrawalEmail).not.toHaveBeenCalled();
+  });
+
+  it('answers 500 when Stripe cannot return the transfer, so the event is sent again', async () => {
+    mocks.transfersRetrieve.mockRejectedValue(new Error('Stripe unavailable'));
+
+    expect((await POST(request())).status).toBe(500);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('answers 500 when a payout with a taken-back transfer cannot be queued', async () => {
+    mocks.transfersRetrieve.mockResolvedValue({ ...matchingTransfer, amount_reversed: 3000 });
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'down' } });
+
+    expect((await POST(request())).status).toBe(500);
   });
 
   it('queues unmatched payout events for recovery instead of silently acknowledging', async () => {

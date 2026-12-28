@@ -287,11 +287,12 @@ export const vendorUpdateSchema = vendorRegisterBaseSchema.omit({ vendorKind: tr
 });
 
 export const vendorApproveSchema = z.object({
-  action: z.enum(['approve', 'reject', 'request_information']),
+  action: z.enum(['approve', 'reject', 'request_information', 'accept_information']),
   reason: z.string().max(500).optional(),
   reasonCategory: reviewReasonCategorySchema.optional(),
   overrideMissingDocuments: z.boolean().optional(),
 }).strict().superRefine((data, context) => {
+  if (data.action === 'accept_information') return;
   const length = data.reason?.trim().length ?? 0;
   if (data.action === 'approve') {
     if (data.overrideMissingDocuments && length < 5) {
@@ -307,8 +308,10 @@ export const vendorApproveSchema = z.object({
 
 export const vendorSuspendSchema = z.object({
   action: z.enum(['suspend', 'unsuspend']),
-  reason: z.string().max(500).optional(),
-}).strict();
+  reason: z.string().trim().max(500).optional(),
+}).strict().refine((data) => data.action !== 'suspend' || (data.reason?.length ?? 0) >= 5, {
+  message: 'Write a reason of at least 5 characters', path: ['reason'],
+});
 
 // ── Outlet ─────────────────────────────────────────────────
 

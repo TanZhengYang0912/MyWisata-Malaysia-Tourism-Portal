@@ -17,6 +17,7 @@ import { Shop2Icon } from '@solar-icons/react/linear/shop-2';
 import { CloseIcon } from '@solar-icons/react/linear/close';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import { toRM } from '@/lib/money';
 import { StatusBadge } from '@/components/vendor/status-badge';
 import ProductForm from '@/components/vendor/product-form';
@@ -144,8 +145,9 @@ export default function VendorProductsPage() {
   const canManageOutlet = !isOwner && isOutletManager;
   const canViewProductDetails = isOwner || canManageOutlet;
   // The route refuses an owner's edit of a draft or archived listing.
+  const readOnly = useVendorReadOnly();
   const canEditListing = (product: ProductData) => canManageOutlet
-    || (isOwner && product.status !== 'archived' && product.review_status !== 'draft');
+    || (isOwner && !readOnly && product.status !== 'archived' && product.review_status !== 'draft');
   // An open update is edited further, so the form starts from it.
   const formProduct = editingProduct && withOpenUpdate(editingProduct);
   const approvedListing = editingProduct?.review_status === 'approved' ? {
@@ -273,7 +275,7 @@ export default function VendorProductsPage() {
     const isFeatured = featuredIds.includes(product.id);
     return (
       <>
-        {isOwner && (
+        {isOwner && !readOnly && (
           <button
             type="button"
             disabled={togglingFeaturedId === product.id}
@@ -621,7 +623,7 @@ export default function VendorProductsPage() {
         vendorId={vendorId || ''}
         canManageOutlet={canManageOutlet}
         canEditListing={canEditListing(selectedProduct)}
-        canEditType={isOwner}
+        canEditType={isOwner && !readOnly}
         canViewDetails={canViewProductDetails}
         productTypeLabel={typeLabel(selectedProduct.product_type, t)}
         productImageKind={imageKind(selectedProduct.product_type)}

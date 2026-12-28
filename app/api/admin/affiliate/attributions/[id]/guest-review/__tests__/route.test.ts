@@ -73,6 +73,19 @@ describe('POST /api/admin/affiliate/attributions/[id]/guest-review', () => {
   });
 
   it.each([
+    ['timeout', { data: null, error: { message: 'timeout' } }],
+    ['missing click or link owner', { data: { id: ATTRIBUTION_ID, affiliate_clicks: null }, error: null }],
+  ])('logs why the owner lookup failed: %s', async (reason, result) => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    createServiceClient.mockReturnValue(serviceWithAttribution(result));
+
+    await call();
+
+    expect(consoleError).toHaveBeenCalledWith('[guest-commission-review] owner lookup failed', ATTRIBUTION_ID, reason);
+    consoleError.mockRestore();
+  });
+
+  it.each([
     ['the lookup fails', { data: null, error: { message: 'timeout' } }],
     ['the click is missing', { data: { id: ATTRIBUTION_ID, affiliate_clicks: null }, error: null }],
     ['the link is missing', { data: { id: ATTRIBUTION_ID, affiliate_clicks: { affiliate_links: null } }, error: null }],

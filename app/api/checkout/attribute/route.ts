@@ -21,7 +21,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { attributeCheckoutSchema } from '@/lib/validation/affiliate-schemas';
-import { stampReferralFromCookie } from '@/lib/affiliate/referral-cookie';
+import { stampReferral } from '@/lib/affiliate/referral-cookie';
 import { settleOrderVendorEarnings } from '@/lib/vendor/settlement';
 import { runPaidOrderEffects } from '@/lib/orders/paid-order-effects';
 
@@ -43,7 +43,7 @@ export async function POST(request: Request) {
 
   const service = createServiceClient();
   // Normally saved at checkout already; this only fills it in if it is still missing.
-  await stampReferralFromCookie(orderId);
+  await stampReferral(orderId);
   await settleOrderVendorEarnings(service, orderId); // idempotent (order_settlements unique key); never throws
   // Commission, recommendation rewards and fee floor. A failure is retried by the job.
   await runPaidOrderEffects(service, orderId);

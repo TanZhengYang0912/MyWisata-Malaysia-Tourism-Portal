@@ -29,6 +29,10 @@
       "schedule": "0 3 * * *"
     },
     {
+      "path": "/api/cron/vendor-suspension-deadlines",
+      "schedule": "*/5 * * * *"
+    },
+    {
       "path": "/api/cron/return-unanswered-vouchers",
       "schedule": "30 * * * *"
     },

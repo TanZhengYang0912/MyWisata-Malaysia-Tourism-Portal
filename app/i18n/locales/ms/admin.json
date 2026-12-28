@@ -2442,7 +2442,8 @@
       "search": "Cari",
       "suspend": "Gantung",
       "view": "Lihat",
-      "viewDetails": "Lihat butiran"
+      "viewDetails": "Lihat butiran",
+      "accept_information": "Terima dokumen"
     },
     "batch": {
       "clearSelection": "Kosongkan pilihan",
@@ -2740,7 +2741,8 @@
         "legalName": "Nama sah",
         "onboarding": "Pendaftaran",
         "registration": "No. pendaftaran",
-        "reviewNote": "Nota semakan"
+        "reviewNote": "Nota semakan",
+        "documentsDue": "Tarikh akhir dokumen"
       },
       "detailsAria": "Butiran {{name}}",
       "drawer": {

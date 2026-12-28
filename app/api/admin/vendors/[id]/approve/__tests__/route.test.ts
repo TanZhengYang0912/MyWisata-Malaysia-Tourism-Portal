@@ -502,4 +502,58 @@ describe('POST /api/admin/vendors/:id/approve', () => {
       metadata: { vendorName: 'Rasa Malaysia Kitchen', status: 'needs_information' },
     }));
   });
+
+  function shop(status: string) {
+    const readTables = mocks.from.getMockImplementation()!;
+    mocks.from.mockImplementation((table: string) => (table === 'vendors'
+      ? { select: () => ({ eq: () => ({ single: async () => ({ data: { id: VENDOR_ID, owner_id: 'owner-1', name: 'Mei Bakery', status, kind: 'shop' }, error: null }) }) }) }
+      : readTables(table)));
+  }
+
+  it('asks an approved shop for documents, with the date, and opens its portal profile', async () => {
+    shop('approved');
+    mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'approved', onboarding_status: 'needs_information', information_due_at: '2027-01-08T02:00:00Z' }, error: null });
+
+    const response = await POST(request('request_information', { reason: 'Your SSM certificate expired.', reasonCategory: 'incomplete_information' }), context);
+
+    expect(response.status).toBe(200);
+    expect(mocks.sendNotification).not.toHaveBeenCalled();
+    expect(mocks.emitVendorNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
+      eventKey: `vendor:information-requested:${VENDOR_ID}:${Date.parse('2027-01-08T02:00:00Z')}`,
+      body: 'Your SSM certificate expired. Send it by 8 Jan 2027. Your shop stays open until then.',
+      link: '/vendor/profile',
+      metadata: { vendorName: 'Mei Bakery', status: 'documents_needed' },
+    }));
+  });
+
+  it('says so when the shop could not be told, because the seven days are running', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    shop('approved');
+    mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'approved', information_due_at: '2027-01-08T02:00:00Z' }, error: null });
+    mocks.emitVendorNotification.mockRejectedValue(new Error('mail down'));
+
+    expect((await POST(request('request_information', { reason: 'Your SSM certificate expired.', reasonCategory: 'incomplete_information' }), context)).status).toBe(503);
+    consoleError.mockRestore();
+  });
+
+  it('accepts the documents of an approved shop without a reason', async () => {
+    shop('approved');
+    mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'approved', onboarding_status: 'approved' }, error: null });
+
+    expect((await POST(request('accept_information'), context)).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('staff_review_vendor', expect.objectContaining({ p_action: 'accept_information', p_reason: null }));
+  });
+
+  it.each([['approve', 'approved'], ['reject', 'approved'], ['request_information', 'suspended'], ['accept_information', 'suspended']])('refuses to %s a shop that is %s', async (action, status) => {
+    shop(status);
+    const response = await POST(request(action, { reason: 'Your SSM certificate expired.', reasonCategory: 'incomplete_information' }), context);
+    expect(response.status).toBe(400);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it('answers 422 for an event vendor, which has no page to send documents from', async () => {
+    shop('approved');
+    mocks.rpc.mockResolvedValue({ data: null, error: { message: 'vendor_information_not_supported' } });
+    expect((await POST(request('request_information', { reason: 'Your SSM certificate expired.', reasonCategory: 'incomplete_information' }), context)).status).toBe(422);
+  });
 });

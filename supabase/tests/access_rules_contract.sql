@@ -16,13 +16,13 @@ DECLARE
 BEGIN
   FOR f IN SELECT * FROM (VALUES
     -- function, rule its live body must contain, EXECUTE for authenticated, EXECUTE for service_role
-    ('app_private.apply_wallet_adjustment(uuid, text, text, bigint, text, uuid, text, uuid)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, true),
+    ('app_private.apply_wallet_adjustment(uuid, text, text, bigint, text, uuid, text, uuid)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, false),
     ('public.claim_event_refund_review(uuid, uuid, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, true),
     ('app_private.resolve_guest_affiliate_commission_review(uuid, integer, text, uuid)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, true),
-    ('app_private.staff_review_vendor(uuid, text, text, boolean)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, true),
+    ('app_private.staff_review_vendor(uuid, text, text, boolean, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, true),
     ('app_private.staff_set_vendor_suspension(uuid, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, true),
     ('public.set_vendor_fee_tier_pin(uuid, uuid, integer, boolean, integer)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, true),
-    ('app_private.review_catalogue_item(text, uuid, timestamp with time zone, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, false),
+    ('app_private.review_catalogue_item(text, uuid, timestamp with time zone, text, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, false),
     ('app_private.review_vendor_event_promotion(uuid, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, true),
     ('app_private.set_vendor_event_promotion_visibility(uuid, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, true),
     ('app_private.review_campaign_vendor_registration(uuid, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, true),

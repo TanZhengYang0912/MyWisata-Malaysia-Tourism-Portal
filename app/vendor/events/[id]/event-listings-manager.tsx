@@ -8,6 +8,7 @@ import { Switch } from '@/components/ui/switch';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { formatMYR } from '@/lib/i18n/format';
 import { requestErrorMessage } from '@/lib/request-error-message';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 
 export interface RegistrationListing {
   id: string;
@@ -32,6 +33,7 @@ interface Props {
  */
 export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
   const { t } = useTranslation('vendor');
+  const readOnly = useVendorReadOnly();
   const { showFeedback } = useActionFeedback();
   const [quantities, setQuantities] = useState<Record<string, string>>({});
   const [savingId, setSavingId] = useState<string | null>(null);
@@ -127,6 +129,7 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
                       min={0}
                       max={10000}
                       step={1}
+                      disabled={readOnly}
                       value={draft ?? String(listing.dailyQuantity)}
                       onChange={(e) => setQuantities((prev) => ({ ...prev, [listing.id]: e.target.value }))}
                       className="h-9 w-22 rounded-lg border-border/75 bg-background/75 px-2.5 text-right text-sm font-semibold tabular-nums text-foreground shadow-none transition-colors hover:border-border focus-visible:border-primary focus-visible:bg-background focus-visible:ring-2 focus-visible:ring-primary/20 dark:bg-white/[0.04]"
@@ -152,7 +155,7 @@ export function EventListingsManager({ vendorId, listings, onSaved }: Props) {
                   </span>
                   <Switch
                     checked={listing.active}
-                    disabled={busy}
+                    disabled={busy || readOnly}
                     onCheckedChange={(checked) => void save(listing, { active: checked })}
                     aria-label={t('ui.events.listing.toggleAria', { name: listing.name })}
                   />

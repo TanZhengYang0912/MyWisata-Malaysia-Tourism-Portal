@@ -51,6 +51,8 @@ export type PortalSidebarProps = {
   storageKey?: string;
   /** Optional cross-portal shortcut pill rendered above the footer in calm mode (e.g. Customer View). */
   portalSwitchLink?: { href: string; label: ReactNode; icon?: NavIcon };
+  /** Same look, above it: another shop or outlet of the same person. */
+  workspaceSwitchLink?: { href: string; label: ReactNode; icon?: NavIcon };
   /** Small links under the menu (e.g. privacy and terms); open in a new tab so the portal stays put. */
   footerLinks?: { href: string; label: ReactNode }[];
   /** Fixed desktop sidebar; below the lg breakpoint it becomes a menu button that opens the same content as a drawer. */
@@ -121,6 +123,7 @@ function SidebarBody({
   sections,
   storageKey,
   portalSwitchLink,
+  workspaceSwitchLink,
   footerLinks,
   variant = "default",
   inDrawer = false,
@@ -429,11 +432,13 @@ function SidebarBody({
                 {contextDetail && <p className="mt-0.5 truncate text-[11.5px] font-medium text-muted-foreground">{contextDetail}</p>}
               </div>
             </div>
-            {portalSwitchLink && (() => {
-              const SwitchIcon = portalSwitchLink.icon ?? TransferHorizontalIcon;
+            {[workspaceSwitchLink, portalSwitchLink].map((switchLink) => {
+              if (!switchLink) return null;
+              const SwitchIcon = switchLink.icon ?? TransferHorizontalIcon;
               return (
                 <Link
-                  href={portalSwitchLink.href}
+                  key={switchLink.href}
+                  href={switchLink.href}
                   onClick={onNavigate}
                   data-portal-sidebar-switch="true"
                   className="group mt-1 flex min-h-8.5 w-full items-center gap-2 rounded-xl px-2.5 py-1.5 text-[12.5px] font-medium text-muted-foreground transition-[background-color,color,box-shadow,transform] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] hover:bg-black/[0.045] hover:text-foreground active:scale-[0.98] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30 focus-visible:ring-offset-1 focus-visible:ring-offset-sidebar motion-reduce:transform-none dark:text-muted-foreground dark:hover:bg-white/[0.06] dark:hover:text-foreground"
@@ -443,7 +448,7 @@ function SidebarBody({
                     className="shrink-0 text-muted-foreground/80 transition-colors duration-200 group-hover:text-foreground group-focus-visible:text-foreground dark:group-hover:text-foreground dark:group-focus-visible:text-foreground"
                     aria-hidden="true"
                   />
-                  <span className="min-w-0 flex-1 truncate">{portalSwitchLink.label}</span>
+                  <span className="min-w-0 flex-1 truncate">{switchLink.label}</span>
                   <AltArrowRightIcon
                     size={13}
                     className="shrink-0 opacity-50 transition-[translate,opacity] duration-200 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:translate-x-0.5 group-hover:opacity-100 group-focus-visible:translate-x-0.5 group-focus-visible:opacity-100 motion-reduce:transform-none motion-reduce:translate-x-0"
@@ -451,7 +456,7 @@ function SidebarBody({
                   />
                 </Link>
               );
-            })()}
+            })}
           </div>
         </>
       )}

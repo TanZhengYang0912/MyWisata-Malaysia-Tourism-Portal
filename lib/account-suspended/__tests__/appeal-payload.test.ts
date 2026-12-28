@@ -9,7 +9,10 @@ describe("account suspension appeal submission", () => {
       "utf8",
     );
 
-    expect(page).toContain("body: JSON.stringify({ body: body.trim() }),");
+    const form = readFileSync(resolve(process.cwd(), "components/shared/suspension-appeal-form.tsx"), "utf8");
+
+    expect(page).toContain("body: JSON.stringify({ body }),");
+    expect(form).toContain("await onSubmit(body.trim())");
     expect(page).not.toContain('subject: "Account suspension appeal"');
   });
 });

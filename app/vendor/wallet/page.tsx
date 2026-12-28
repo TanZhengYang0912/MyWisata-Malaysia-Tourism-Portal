@@ -398,7 +398,8 @@ export default function VendorWalletPage() {
   const totalEarnings = available + wallet.pendingEarnings + pendingWithdrawalAmount;
   const canUseStripeDefault = verifiedDestinations.length === 0 && connectStatus === "payouts_enabled";
   const hasUsablePayoutDestination = verifiedDestinations.some((item) => !isPayoutDestinationInCooldown(item)) || canUseStripeDefault;
-  const canRequestWithdrawal = (withdrawalOutcomePending || (available >= minWithdrawalRm && pending.length === 0 && (readiness ? readiness.canWithdraw || hasUsablePayoutDestination : true)));
+  const withdrawalBlocked = readiness?.withdrawalBlocked === 'vendor_suspended';
+  const canRequestWithdrawal = !withdrawalBlocked && (withdrawalOutcomePending || (available >= minWithdrawalRm && pending.length === 0 && (readiness ? readiness.canWithdraw || hasUsablePayoutDestination : true)));
   const filteredTransactions = useMemo(() => filterTransactions(transactions, activeFilter), [transactions, activeFilter]);
 
   function openWithdrawModal() {
@@ -733,7 +734,7 @@ export default function VendorWalletPage() {
   const amountNum = parseFloat(form.amount) || 0;
   const amountExceedsBalance = amountNum > available;
   const amountBelowMin = amountNum > 0 && amountNum < minWithdrawalRm;
-  const withdrawalHelp = pending.length > 0
+  const withdrawalHelp = withdrawalBlocked ? t('ui.wallet.withdrawalsPaused') : pending.length > 0
     ? t('ui.wallet.activeUnderReview')
     : t('ui.wallet.minimumError', { amount: formatMYRNumber(minWithdrawalRm) });
   const refresh = () => { setLoadError(""); setRefreshKey((value) => value + 1); };
@@ -746,7 +747,7 @@ export default function VendorWalletPage() {
           <Button onClick={openWithdrawModal} disabled={!canRequestWithdrawal || loading} className="h-9 items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-semibold sm:min-h-10 sm:gap-2 sm:px-4 sm:text-sm">
             <RoundArrowDownIcon size={15} className="vp-ico-down" /> {t('ui.wallet.withdrawFunds')}
           </Button>
-          {!loading && <p className="hidden text-right text-xs text-muted-foreground sm:block">{withdrawalHelp}</p>}
+          {!loading && <p className={`text-right text-xs text-muted-foreground sm:block ${withdrawalBlocked ? '' : 'hidden'}`}>{withdrawalHelp}</p>}
         </div>}
       />
 

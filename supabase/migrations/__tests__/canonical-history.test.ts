@@ -129,6 +129,10 @@ const approvedForwardMigrations = [
   "20261228000800_one_vendor_per_account.sql",
   "20261228000900_vendor_creation_one_lock.sql",
   "20261228100712_revoke_wallet_adjustment_rpc.sql",
+  "20261228190000_vendor_suspension_rules.sql",
+  "20261228191000_manager_may_accept_more_outlets.sql",
+  "20261228192000_payout_recovery_final_notice.sql",
+  "20261228193000_commission_rules_and_cleanup.sql",
 ];
 
 function migrationFiles() {

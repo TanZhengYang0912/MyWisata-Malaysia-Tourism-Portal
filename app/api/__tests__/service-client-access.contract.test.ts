@@ -360,6 +360,10 @@ const EXISTING: string[] = [
 
 /** Files added later, each with the reason it needs the service client. */
 const ADDED: Record<string, string> = {
+  "app/api/cron/vendor-suspension-deadlines/route.ts": "scheduled job behind CRON_SECRET; ends suspensions' deadlines and sends their notices",
+  "app/api/vendors/[vendorId]/suspension-appeal/route.ts": "only the server may write support tickets; authorizeVendor checks the owner and the function checks it again",
+  "lib/vendor/workspace.ts": "row access hides a suspended shop from its manager; both reads are limited to the signed-in user's own rows",
+  "lib/vendor-notifications/suspension.ts": "notifies the owner about a suspension; the route or the job passes its client",
   "app/api/vendors/[vendorId]/ai/generations/[generationId]/route.ts": "only the server may write draft records; the update is limited to the caller's own open draft",
   "app/api/admin/outlet-badges/reviews/route.ts": "catalogue reviewers only; the decision itself runs as the user",
   "app/api/admin/outlet-badges/route.ts": "catalogue reviewers only; the badge list has no user grants",

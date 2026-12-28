@@ -12,6 +12,7 @@ import { formatMYR } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { useAiDraftOutcome } from '@/hooks/use-ai-draft-outcome';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import { StatusBadge } from '@/components/vendor/status-badge';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
 import { UnderlineTabs } from '@/components/vendor/vendor-primitives';
@@ -71,6 +72,7 @@ export default function VendorInboxPage() {
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { t: tCommon } = useTranslation('common');
   const { user } = useAuth();
+  const readOnly = useVendorReadOnly();
   const vendorId = user?.activeVendorId;
   const { showFeedback } = useActionFeedback();
   const supabase = useMemo(() => createClient(), []);
@@ -605,6 +607,7 @@ export default function VendorInboxPage() {
               messages={activeLoadedFor === selected.id ? toChatMessages(selected, activeMessages) : []}
               currentUserId={user?.id ?? ""}
               viewerRole="vendor"
+              readOnly={readOnly}
               counterpart={{
                 name: selected.customer?.full_name || t('ui.inbox.traveller'),
                 subtitle: selected.outlets?.name,

@@ -188,6 +188,8 @@ export const vendorStatusLines = {
   rejected: ['Your vendor application was not approved', '您的商家申请未获批准', 'Permohonan peniaga anda tidak diluluskan'],
   needs_information: ['Your vendor application needs more information', '您的商家申请需要补充资料', 'Permohonan peniaga anda memerlukan maklumat tambahan'],
   suspended: ['Your shop has been suspended', '您的店铺已被暂停', 'Kedai anda telah digantung'],
+  documents_needed: ['We need documents from your shop', '我们需要您补交文件', 'Kami perlukan dokumen kedai anda'],
+  documents_reminder: ['Send your documents within 1 day', '请在 1 天内补交文件', 'Hantar dokumen anda dalam 1 hari'],
   stall_changes_requested: ['Your stall application needs changes', '您的摊位申请需要修改', 'Permohonan gerai anda perlu diubah'],
   stall_rejected: ['Your stall application was not approved', '您的摊位申请未获批准', 'Permohonan gerai anda tidak diluluskan'],
   stall_removed: ['Your stall was removed from an event', '您的摊位已从活动中移除', 'Gerai anda telah dikeluarkan daripada acara'],

@@ -3,6 +3,7 @@
 
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { ShopIcon } from '@solar-icons/react/linear/shop';
 import { TransferHorizontalIcon } from '@solar-icons/react/linear/transfer-horizontal';
 import { createClient } from '@/lib/supabase/client';
 import { useAuth } from '@/hooks/use-auth';
@@ -13,7 +14,7 @@ import { legalNavItems } from '@/components/legal/legal-nav';
 export default function VendorSidebar() {
   const { t: tVendor } = useTranslation('vendor');
   const supabase = useMemo(() => createClient(), []);
-  const { user, isCustomer, isOutletManager, isVendorOwner, isEventVendor } = useAuth();
+  const { user, workspaces, isCustomer, isOutletManager, isVendorOwner, isEventVendor } = useAuth();
   const [unreadChats, setUnreadChats] = useState(0);
   const activeVendorId = user?.activeVendorId ?? null;
 
@@ -22,7 +23,7 @@ export default function VendorSidebar() {
     let cancelled = false;
     async function load() {
       try {
-        const res = await fetch('/api/chat/unread-count');
+        const res = await fetch('/api/chat/unread-count?scope=vendor');
         const body = (await res.json()) as { data: { count: number } | null };
         if (!cancelled && res.ok && body.data) setUnreadChats(body.data.count);
       } catch {
@@ -97,6 +98,7 @@ export default function VendorSidebar() {
       contextAvatarUrl={user?.vendorLogoUrl ?? null}
       sections={navSections}
       storageKey={sidebarStorageKey}
+      workspaceSwitchLink={workspaces.length > 1 ? { href: '/vendor/choose', label: tVendor('shell.choose.switch'), icon: ShopIcon } : undefined}
       portalSwitchLink={isCustomer ? { href: '/customer', label: tVendor('shell.switchToCustomer'), icon: TransferHorizontalIcon } : undefined}
       footerLinks={[
         ...legalNavItems(tVendor).filter((item) => item.href !== '/legal/about'),

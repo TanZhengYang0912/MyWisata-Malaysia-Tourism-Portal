@@ -12,6 +12,7 @@ import { useAppDialog } from '@/components/providers/app-dialog';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
 import { formatEventDate, formatEventHours } from '@/lib/promotion-campaigns/locations';
 import { requestErrorMessage } from '@/lib/request-error-message';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 
 export interface PickupSlot {
   id: string;
@@ -43,6 +44,7 @@ const FIELD_CLASS =
 /** Pickup windows customers choose from: the same every day, plus extras on chosen dates. */
 export function PickupSlotsManager({ vendorId, registrationId, slots, location, onSaved }: Props) {
   const { t, i18n } = useTranslation('vendor');
+  const readOnly = useVendorReadOnly();
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { showFeedback } = useActionFeedback();
   const { confirm } = useAppDialog();
@@ -114,7 +116,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
           </h3>
           <p className="mt-0.5 text-xs text-muted-foreground">{t('ui.events.pickup.hint')}</p>
         </div>
-        {!showAddForm && (
+        {!showAddForm && !readOnly && (
           <Button
             type="button"
             size="sm"
@@ -150,7 +152,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
                   {t('ui.events.pickup.capacity', { count: slot.capacity })}
                 </span>
               </div>
-              <button
+              {!readOnly && <button
                 type="button"
                 disabled={busy}
                 onClick={() => void remove(slot)}
@@ -158,7 +160,7 @@ export function PickupSlotsManager({ vendorId, registrationId, slots, location, 
                 className="inline-flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-muted-foreground outline-none transition-colors duration-150 hover:bg-destructive/10 hover:text-destructive focus:outline-none focus-visible:ring-2 focus-visible:ring-destructive/30 disabled:pointer-events-none disabled:opacity-50"
               >
                 <TrashBinTrashIcon size={15} aria-hidden="true" />
-              </button>
+              </button>}
             </li>
           ))}
         </ul>

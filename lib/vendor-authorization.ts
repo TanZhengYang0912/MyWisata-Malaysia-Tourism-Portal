@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { activeEventStaffLocationIds } from '@/lib/events/event-staff';
 import { vendorNotApproved } from '@/lib/vendor/approval-gate';
+import { getWorkspaceCookie } from '@/lib/vendor/workspace';
 
 export type VendorRole = 'vendor_owner' | 'outlet_manager' | 'event_staff';
 
@@ -59,6 +60,8 @@ export interface VendorAccess {
   serviceDb: SupabaseClient;
 }
 
+const WORKSPACE_REQUIRED = () => apiFail('WORKSPACE_REQUIRED', 'Choose the outlet you are working in first', 409);
+
 type AccessResult = { ok: true; access: VendorAccess } | { ok: false; response: Response };
 type ManagerAssignment = { outlet_id: string; outlets: { vendor_id: string } | { vendor_id: string }[] | null };
 
@@ -66,7 +69,11 @@ function relation<T>(value: T | T[] | null | undefined): T | null {
   return Array.isArray(value) ? value[0] ?? null : value ?? null;
 }
 
-async function getManagerOutletIds(authDb: SupabaseClient, userId: string, vendorId: string): Promise<{ outletIds: string[]; error: Error | null }> {
+/**
+ * A manager works in one outlet at a time. With several in this vendor, the one they chose; until
+ * they choose, `choose` is true and nothing is in scope, so a change can never reach the wrong outlet.
+ */
+async function getManagerOutletIds(authDb: SupabaseClient, userId: string, vendorId: string): Promise<{ outletIds: string[]; choose?: boolean; error: Error | null }> {
   const { data: assignments, error } = await authDb
     .from('outlet_managers')
     .select('outlet_id,outlets(vendor_id)')
@@ -77,7 +84,11 @@ async function getManagerOutletIds(authDb: SupabaseClient, userId: string, vendo
     .filter((assignment) => relation(assignment.outlets)?.vendor_id === vendorId && Boolean(assignment.outlet_id))
     .map((assignment) => String(assignment.outlet_id));
 
-  return { outletIds: [...new Set(outletIds)], error: null };
+  const assigned = [...new Set(outletIds)];
+  if (assigned.length < 2) return { outletIds: assigned, error: null };
+  const chosen = await getWorkspaceCookie();
+  const current = assigned.filter((id) => `outlet:${id}` === chosen);
+  return { outletIds: current, choose: current.length === 0, error: null };
 }
 
 /**
@@ -144,6 +155,7 @@ export async function authorizeVendor(
 
     const managerScope = await getManagerOutletIds(authDb, user.id, vendorId);
     if (managerScope.error) return { ok: false, response: authDbFail('manager scope lookup failed', managerScope.error) };
+    if (managerScope.choose) return { ok: false, response: WORKSPACE_REQUIRED() };
     if (!managerScope.outletIds.length) {
       const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
       return staffAccess ?? { ok: false, response: apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };
@@ -213,6 +225,7 @@ export async function authorizeVendor(
 
   const managerScope = await getManagerOutletIds(authDb, user.id, vendorId);
   if (managerScope.error) return { ok: false, response: authDbFail('manager scope lookup failed', managerScope.error) };
+  if (managerScope.choose) return { ok: false, response: WORKSPACE_REQUIRED() };
   if (!managerScope.outletIds.length) {
     const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
     return staffAccess ?? { ok: false, response: apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };

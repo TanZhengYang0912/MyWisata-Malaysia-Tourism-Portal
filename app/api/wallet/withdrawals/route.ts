@@ -8,6 +8,7 @@ import { notifyWithdrawalApprovers } from '@/lib/wallet/approver-notifications';
 import { getPayoutDestinationCapabilities } from '@/lib/payouts/destinations';
 import { resolveVerifiedTngIdentity, tngDestinationMatchesIdentity } from '@/lib/payouts/tng-identity';
 import { createServiceClient } from '@/lib/supabase/service';
+import { ownsSuspendedVendor } from '@/lib/wallet/suspension-block';
 import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
 
@@ -17,7 +18,10 @@ const submitSchema = z.object({
   destinationId: databaseUuidSchema.optional(),
 }).strict();
 
+const vendorSuspended = () => apiFail('VENDOR_SUSPENDED', 'Withdrawals are paused while your shop is suspended.', 403);
+
 function withdrawalError(message: string) {
+  if (message.includes('vendor_suspended')) return vendorSuspended();
   if (message.includes('verification_requirements_required') || message.includes('phone_verification_required')) {
     return apiFail(
       'VERIFICATION_REQUIRED',
@@ -85,6 +89,19 @@ export async function POST(request: Request) {
     return apiFail('INVALID_AMOUNT', 'Enter a positive MYR amount with no more than two decimal places', 422);
   }
   const service = createServiceClient();
+
+  // Before Stripe is asked or a payout destination is saved. A request made before the suspension
+  // may still be repeated, and gets its stored answer.
+  try {
+    if (await ownsSuspendedVendor(service, user.id)) {
+      const { data: earlier, error: earlierError } = await service.from('withdrawal_requests').select('id').eq('id', parsed.data.requestId).eq('user_id', user.id).maybeSingle();
+      if (earlierError) throw new Error(earlierError.message);
+      if (!earlier) return vendorSuspended();
+    }
+  } catch (error) {
+    console.error('[wallet-withdrawal] suspension check failed:', error instanceof Error ? error.message : error);
+    return apiFail('WITHDRAWAL_UNAVAILABLE', 'We could not check your shop. Please try again.', 503);
+  }
 
   const { data: userRow, error: userLookupError } = await db
     .from('users')

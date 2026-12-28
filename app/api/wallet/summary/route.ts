@@ -4,6 +4,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { deriveCustomerWalletCapabilities } from '@/lib/wallet/customer-capabilities';
 import { payoutDestinationDisplayLabel } from '@/lib/payouts/destinations';
+import { ownsSuspendedVendor } from '@/lib/wallet/suspension-block';
 import { computeProfileCompletion } from '@/lib/verification/eligibility';
 
 export const dynamic = 'force-dynamic';
@@ -31,7 +32,7 @@ export async function GET(request: Request) {
       .eq('id', destinationId)
       .maybeSingle();
 
-  const [walletResult, profileResult, destinationResult, settingsResult] = await Promise.all([
+  const [walletResult, profileResult, destinationResult, settingsResult, isSuspendedOwner] = await Promise.all([
     db
       .from('wallets')
       .select('topup_sen,earnings_sen,pending_earnings_sen,reserved_earnings_sen,withdrawn_earnings_sen')
@@ -47,6 +48,11 @@ export async function GET(request: Request) {
       .from('platform_settings')
       .select('key,value')
       .in('key', ['withdrawal.min_amount_sen', 'withdrawal.dual_approval_threshold_sen']),
+    ownsSuspendedVendor(service, user.id).catch((error: unknown) => {
+      // The balance still loads; the server refuses the withdrawal itself.
+      console.error('[wallet-summary]', error);
+      return false;
+    }),
   ]);
   if (walletResult.error) return NextResponse.json({ error: 'Unable to load wallet balance' }, { status: 500 });
   if (settingsResult.error) return NextResponse.json({ error: 'Unable to load withdrawal settings' }, { status: 503 });
@@ -111,6 +117,7 @@ export async function GET(request: Request) {
       minimumWithdrawalSen: configuredMinimum,
       dualApprovalThresholdSen: configuredDualThreshold,
       ...capabilities,
+      withdrawalBlocked: isSuspendedOwner ? 'vendor_suspended' : null,
     },
     error: null,
   });

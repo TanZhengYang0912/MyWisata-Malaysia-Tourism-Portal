@@ -10,6 +10,7 @@ vi.mock('next/navigation', () => ({ usePathname: () => currentPath }));
 vi.mock('../vendor-header', () => ({ default: () => <header /> }));
 vi.mock('../vendor-sidebar', () => ({ default: () => <aside /> }));
 vi.mock('../vendor-access-gate', () => ({ default: ({ children }: { children: ReactNode }) => children }));
+vi.mock('../workspace-guard', () => ({ WorkspaceGuard: ({ children }: { children: ReactNode }) => children }));
 vi.mock('@/components/vendor/vendor-primitives', () => ({ VendorRouteStage: ({ children }: { children: ReactNode }) => children }));
 
 function shell(route: string) {

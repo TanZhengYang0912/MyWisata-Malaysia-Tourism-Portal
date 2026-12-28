@@ -5,6 +5,7 @@ import { EVENT_SALES_ID, EVENT_SALES_LABEL } from '@/lib/vendor/event-sales';
 import { isRatingEligibleProduct, isVisibleActiveProduct } from '@/lib/vendor/product-scope';
 import { allocateDashboardRevenue, classifyDashboardSale, matchesDashboardSalesMode, type DashboardPayment, type DashboardSaleClass, type DashboardSalesMode, type OrderSettlementAmount } from '@/lib/vendor/dashboard-metrics';
 import { malaysiaTwelveMonthStart } from '@/lib/datetime/malaysia';
+import { getActiveVendorWorkspace } from '@/lib/vendor/workspace';
 
 export type AnalyticsFilter = '7d' | '30d' | '12m';
 
@@ -371,33 +372,10 @@ export async function getVendorAnalyticsData(filterValue: AnalyticsFilter = '30d
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return null;
 
-  // The owner may still view a suspended vendor, but only when no approved vendor is theirs to open.
-  const { data: ownedVendors, error: vendorError } = await authDb.from('vendors').select('id,name,status').eq('owner_id', user.id).in('status', ['approved', 'suspended']).order('status').limit(1);
-  if (vendorError) throw vendorError;
-  const ownedVendor = ownedVendors?.[0];
-  let vendor = ownedVendor?.status === 'approved' ? ownedVendor : undefined;
-  let scopedOutletIds: string[] | null = null;
-  if (!vendor) {
-    const { data: assignments, error: assignmentError } = await authDb.from('outlet_managers').select('outlet_id,outlets(vendor_id)').eq('user_id', user.id);
-    if (assignmentError) throw assignmentError;
-    const rows = assignments || [];
-    const vendorIds = [...new Set(rows.map((row: { outlets: { vendor_id: string } | { vendor_id: string }[] }) => Array.isArray(row.outlets) ? row.outlets[0]?.vendor_id : row.outlets?.vendor_id).filter(Boolean))];
-    const managerVendorId = vendorIds[0];
-    if (managerVendorId) {
-      const { data: managerVendors, error: managerVendorError } = await authDb.from('vendors').select('id,name,status').eq('id', managerVendorId).eq('status', 'approved').limit(1);
-      if (managerVendorError) throw managerVendorError;
-      vendor = managerVendors?.[0];
-      scopedOutletIds = rows.filter((row: { outlet_id?: string; outlets: { vendor_id: string } | { vendor_id: string }[] }) => {
-        const related = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
-        return related?.vendor_id === managerVendorId && row.outlet_id;
-      }).map((row: { outlet_id: string }) => row.outlet_id);
-    }
-  }
-  if (!vendor && ownedVendor) {
-    vendor = ownedVendor;
-    scopedOutletIds = null;
-  }
-  if (!vendor) return null;
+  const workspace = await getActiveVendorWorkspace(user.id);
+  if (!workspace) return null;
+  const vendor = { id: workspace.vendorId, name: workspace.vendorName, status: workspace.vendorStatus };
+  const scopedOutletIds = workspace.outletId ? [workspace.outletId] : null;
 
   const db = createServiceClient();
   const { data: allOutlets, error: outletError } = await db.from('outlets').select('id,name,city,state,status').eq('vendor_id', vendor.id).order('name');

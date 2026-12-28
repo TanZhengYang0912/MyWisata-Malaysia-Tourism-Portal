@@ -137,6 +137,9 @@ export async function hasRecentOpenFlag(service: SupabaseClient, linkId: string,
   return (data?.length ?? 0) > 0;
 }
 
+/** Stored on the link. Only `vendor_ineligible` may be undone by the sweep. */
+export type LinkDisabledReason = 'vendor_ineligible' | 'fraud' | 'admin';
+
 /**
  * Sets affiliate_links.is_active = false and writes an audit_logs entry.
  * `actorId` is null for automatic (fraud-triggered) disables, or the admin's
@@ -149,12 +152,14 @@ export async function autoDisableLink(
   linkId: string,
   note: string,
   actorId: string | null,
+  reason: LinkDisabledReason,
 ): Promise<void> {
   const { error } = await service.rpc('set_affiliate_link_active_state', {
     p_link_id: linkId,
     p_active: false,
     p_actor_id: actorId,
     p_note: note,
+    p_reason: reason,
   });
   if (error) {
     throw new Error(`Failed to disable affiliate link ${linkId}: ${error.message}`);
@@ -163,7 +168,7 @@ export async function autoDisableLink(
 
 /**
  * Reverses autoDisableLink — sets is_active = true and writes an audit_logs
- * entry in one transaction. Always a manual admin action.
+ * entry in one transaction. A manual admin action, whatever switched the link off.
  */
 export async function reactivateLink(service: SupabaseClient, linkId: string, actorId: string): Promise<void> {
   const { error } = await service.rpc('set_affiliate_link_active_state', {
@@ -175,6 +180,18 @@ export async function reactivateLink(service: SupabaseClient, linkId: string, ac
   if (error) {
     throw new Error(`Failed to reactivate affiliate link ${linkId}: ${error.message}`);
   }
+}
+
+/** Undoes only the switch-off for being a shop owner or manager; the database checks the reason again. */
+async function restoreEligibleLink(service: SupabaseClient, linkId: string): Promise<void> {
+  const { error } = await service.rpc('set_affiliate_link_active_state', {
+    p_link_id: linkId,
+    p_active: true,
+    p_actor_id: null,
+    p_note: 'auto-enabled: link owner is no longer a shop owner or outlet manager',
+    p_reason: 'vendor_ineligible',
+  });
+  if (error) throw new Error(`Failed to restore affiliate link ${linkId}: ${error.message}`);
 }
 
 export interface DisabledLink {
@@ -262,6 +279,7 @@ export async function runFraudSweep(service: SupabaseClient): Promise<FraudSweep
       id: string;
       user_id: string;
       is_active: boolean;
+      disabled_reason: LinkDisabledReason | null;
       created_at: string;
       total_clicks: number;
       recent_clicks: number;
@@ -289,9 +307,11 @@ export async function runFraudSweep(service: SupabaseClient): Promise<FraudSweep
         })) {
           result.flagsCreated.push({ linkId: link.id, flagType: 'vendor_ineligible', severity: 'low' });
         }
-        await autoDisableLink(service, link.id, `auto-disabled: link owner is ${ineligibleRole}, ineligible for affiliate commission`, null);
+        await autoDisableLink(service, link.id, `auto-disabled: link owner is ${ineligibleRole}, ineligible for affiliate commission`, null, 'vendor_ineligible');
         continue; // nothing else to check on a link just deactivated for this reason
       }
+    } else if (link.disabled_reason === 'vendor_ineligible' && !link.ineligible_role) {
+      await restoreEligibleLink(service, link.id);
     }
 
     // ── click_velocity ──────────────────────────────────────────

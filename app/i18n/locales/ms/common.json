@@ -297,6 +297,10 @@
         "reactivated": {
           "title": "Akaun vendor {{vendorName}} anda aktif semula",
           "body": "Anda boleh meneruskan pengurusan cawangan dan produk anda."
+        },
+        "informationReminder": {
+          "title": "{{vendorName}} masih belum menghantar dokumen",
+          "body": "Hantar sebelum {{dueDate}}, jika tidak kedai anda akan digantung."
         }
       },
       "kycSecurity": {
@@ -632,6 +636,24 @@
       "kycSecondReview": {
         "title": "Satu kes KYC memerlukan semakan kedua anda",
         "body": "Buka kes ini dan sahkan dalam masa {{minutes}} minit."
+      },
+      "staffVendor": {
+        "deadline": {
+          "title": "Gerai acara {{vendorName}} akan dikeluarkan",
+          "body": "Pelanggan dibayar balik pada {{deadline}}. Batalkan penggantungan sebelum itu untuk mengekalkan gerai."
+        },
+        "appeal": {
+          "title": "{{vendorName}} merayu penggantungannya",
+          "body": "Baca rayuan di Sokongan."
+        },
+        "documents": {
+          "title": "{{vendorName}} telah menghantar dokumen",
+          "body": "Semak di Vendor."
+        },
+        "withdrawal": {
+          "title": "Pengeluaran yang ditangguhkan boleh diteruskan",
+          "body": "Kedai tidak lagi digantung. Sambung atau tolak pengeluaran ini."
+        }
       }
     }
   },

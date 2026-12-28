@@ -197,6 +197,7 @@ describe('Audit P1/P2 API regressions', () => {
         }
         throw new Error(`Unexpected table ${table}`);
       }),
+      rpc: vi.fn().mockResolvedValue({ data: null, error: null }),
     };
     const authDb = {
       from: vi.fn(() => ({
@@ -227,9 +228,10 @@ describe('Audit P1/P2 API regressions', () => {
       vendorStatus: 'pending',
     });
     expect(vendorUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
+    expect(serviceDb.rpc).toHaveBeenCalledWith('notify_vendor_documents_received', { p_vendor_id: VENDOR_ID });
     // A rejected event vendor cannot apply again, so its new documents reopen the review too.
     expect(vendorKindGuard).not.toHaveBeenCalled();
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ['vendor_owner'], { allowEventVendor: true });
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ['vendor_owner'], { allowEventVendor: true, allowSuspended: true });
     // An approved business that adds a document must not fall back to "submitted".
     expect(onboardingStatusGuard).toHaveBeenCalledWith('status', 'approved');
   });

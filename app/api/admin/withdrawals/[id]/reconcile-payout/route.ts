@@ -127,7 +127,7 @@ async function ensureProviderFinalityBeforeStepUp(input: {
     return { ok: false, response: apiFail(snapshot.code, snapshot.message, snapshot.status) };
   }
 
-  const { transfer, payout } = snapshot;
+  const { transfer, payout, hasReversal } = snapshot;
 
   if (outcome === 'unlock') {
     if (row.status !== 'approved' || row.stripe_payout_id) {
@@ -168,7 +168,7 @@ async function ensureProviderFinalityBeforeStepUp(input: {
   }
 
   if (outcome === 'paid') {
-    if (!row.stripe_transfer_id || !row.stripe_payout_id || !transfer || transfer.reversed || payout?.status !== 'paid') {
+    if (!row.stripe_transfer_id || !row.stripe_payout_id || !transfer || hasReversal || payout?.status !== 'paid') {
       return {
         ok: false,
         response: apiFail('PROVIDER_FINALITY_REQUIRED', 'Stripe has not confirmed this payout as paid yet.', 409),

@@ -8,6 +8,7 @@ import { UserCrossRoundedIcon } from '@solar-icons/react/linear/user-cross-round
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useTranslation } from 'react-i18next';
 import ActionConfirmationDialog from '@/components/vendor/action-confirmation-dialog';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 
 export interface PendingOutletManagerInvitation {
   id: string;
@@ -29,6 +30,7 @@ interface Props {
 
 export default function OutletManagerPanel({ vendorId, outletId, outletName, manager, pendingInvitation, onInvitationChanged, onChanged }: Props) {
   const { t } = useTranslation('vendor');
+  const readOnly = useVendorReadOnly();
   const { showFeedback } = useActionFeedback();
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState('');
@@ -143,7 +145,7 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
               <p className="truncate text-xs text-muted-foreground">{manager.email}</p>
             </div>
           </div>
-          <button
+          {!readOnly && <button
             type="button"
             disabled={busy}
             onClick={() => setRemoveConfirmationOpen(true)}
@@ -151,12 +153,12 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
             className="vp-btn-danger inline-flex min-h-10 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3.5 text-sm font-semibold outline-none disabled:opacity-50"
           >
             <UserCrossRoundedIcon size={15} aria-hidden="true" /> {t('outletManager.removeAccess')}
-          </button>
+          </button>}
         </div>
       ) : (
         <p className="rounded-xl border border-dashed border-border px-3 py-3 text-sm text-muted-foreground">{t('outletManager.noneAssigned')}</p>
       )}
-      {!manager && (
+      {!manager && !readOnly && (
         <div className="rounded-xl border border-border bg-card p-3">
           <p className="flex items-center gap-1.5 text-sm font-medium text-foreground"><LetterIcon size={15} aria-hidden="true" className="text-muted-foreground" /> {t('outletManager.inviteTitle')}</p>
           <p className="mt-1 text-xs text-muted-foreground">{t('outletManager.inviteHint')}</p>

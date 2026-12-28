@@ -5,7 +5,11 @@ import { installTestDom, type TestDocument, type TestNode } from "@/components/s
 const routerReplace = vi.fn();
 const authState = vi.hoisted(() => ({
   loading: false,
-  user: null as { id: string; roles: string[]; vendorKind?: "shop" | "event" } | null,
+  user: null as { id: string; roles: string[]; vendorKind?: "shop" | "event"; activeVendorStatus?: string | null; activeOutletClosed?: boolean } | null,
+  pathname: "/vendor/dashboard",
+  workspaces: [] as unknown[],
+  workspaceChoiceNeeded: false,
+  vendorHomeHref: "/vendor/dashboard" as string | null,
   isVendor: false,
   isVendorOwner: false,
   isOutletManager: false,
@@ -17,12 +21,16 @@ const authState = vi.hoisted(() => ({
 
 vi.mock("next/navigation", () => ({
   useRouter: () => ({ replace: routerReplace }),
-  usePathname: () => "/vendor/dashboard",
+  usePathname: () => authState.pathname,
 }));
+
+vi.mock("next/link", () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
 
 vi.mock("@/hooks/use-auth", () => ({
   useAuth: () => authState,
 }));
+
+vi.mock("react-i18next", () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
 import VendorAccessGate from "@/components/layout/vendor-access-gate";
 
@@ -46,6 +54,10 @@ describe("VendorAccessGate", () => {
   beforeEach(() => {
     routerReplace.mockReset();
     authState.loading = false;
+    authState.pathname = "/vendor/dashboard";
+    authState.workspaces = [];
+    authState.workspaceChoiceNeeded = false;
+    authState.vendorHomeHref = "/vendor/dashboard";
     authState.user = { id: "user-1", roles: ["customer"] };
     authState.isVendor = false;
     authState.isVendorOwner = false;
@@ -80,7 +92,7 @@ describe("VendorAccessGate", () => {
     expect(authState.revalidateUser).toHaveBeenCalledTimes(1);
     expect(routerReplace).not.toHaveBeenCalled();
 
-    authState.user = { id: "user-1", roles: ["customer", "vendor_owner"] };
+    authState.user = { id: "user-1", roles: ["customer", "vendor_owner"], activeVendorStatus: "approved" };
     authState.isVendor = true;
     authState.isVendorOwner = true;
     await act(async () => {
@@ -123,5 +135,60 @@ describe("VendorAccessGate", () => {
 
     expect(routerReplace).toHaveBeenCalledWith("/admin/dashboard");
     expect(authState.revalidateUser).not.toHaveBeenCalled();
+  });
+
+  async function open(pathname: string, who: "owner" | "event" | "manager", state: { status?: string | null; choose?: boolean; workspaces?: number } = {}) {
+    authState.pathname = pathname;
+    authState.user = { id: "user-1", roles: [who === "owner" ? "vendor_owner" : who === "event" ? "event_vendor" : "outlet_manager"], vendorKind: who === "event" ? "event" : "shop", activeVendorStatus: state.status === undefined ? "approved" : state.status };
+    authState.isVendor = true;
+    authState.isVendorOwner = who === "owner";
+    authState.isEventVendor = who === "event";
+    authState.isOutletManager = who === "manager";
+    authState.vendorHomeHref = who === "event" ? "/vendor/events" : "/vendor/dashboard";
+    authState.workspaceChoiceNeeded = state.choose ?? false;
+    authState.workspaces = Array.from({ length: state.workspaces ?? 1 });
+    await act(async () => {
+      root?.render(<VendorAccessGate><div>Vendor Workspace Content</div></VendorAccessGate>);
+      await settle();
+    });
+    return container?.textContent ?? "";
+  }
+
+  it.each([["/vendor/orders", "owner"], ["/vendor/scanner", "owner"], ["/vendor/suspension", "owner"], ["/vendor/events", "event"], ["/vendor/suspension", "event"]] as const)(
+    "lets the owner of a suspended shop see %s with a notice (%s)", async (pathname, who) => {
+      const text = await open(pathname, who, { status: "suspended" });
+      expect(text).toContain("Vendor Workspace Content");
+      expect(text).toContain("shell.suspended.owner");
+      expect(text.includes("shell.suspended.appeal")).toBe(pathname !== "/vendor/suspension");
+      expect(routerReplace).not.toHaveBeenCalled();
+    });
+
+  it("keeps the owner of a suspended shop out of the page editor", async () => {
+    expect(await open("/vendor/outlets/studio", "owner", { status: "suspended" })).not.toContain("Vendor Workspace Content");
+    expect(routerReplace).toHaveBeenCalledWith("/vendor/outlets");
+  });
+
+  it.each(["suspended", null])("locks a manager out while the shop's status is %s", async (status) => {
+    const text = await open("/vendor/orders", "manager", { status });
+    expect(text).not.toContain("Vendor Workspace Content");
+    expect(text).toContain("shell.suspended.manager");
+  });
+
+  it("sends someone with several shops to the picker, and remembers the page", async () => {
+    vi.stubGlobal("location", { search: "?tab=new" });
+    (window as unknown as { location: unknown }).location = { search: "?tab=new" };
+    expect(await open("/vendor/orders", "owner", { status: null, choose: true, workspaces: 2 })).toBe("");
+    expect(routerReplace).toHaveBeenCalledExactlyOnceWith("/vendor/choose?next=%2Fvendor%2Forders%3Ftab%3Dnew");
+    vi.unstubAllGlobals();
+  });
+
+  it.each(["owner", "manager", "event"] as const)("opens the picker for %s without bouncing", async (who) => {
+    expect(await open("/vendor/choose", who, { status: null, choose: true, workspaces: 2 })).toContain("Vendor Workspace Content");
+    expect(routerReplace).not.toHaveBeenCalled();
+  });
+
+  it("has nothing to pick with one shop", async () => {
+    expect(await open("/vendor/choose", "event")).toBe("");
+    expect(routerReplace).toHaveBeenCalledWith("/vendor/events");
   });
 });

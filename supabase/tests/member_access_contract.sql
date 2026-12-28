@@ -209,7 +209,7 @@ DECLARE
     'gen_affiliate_code', 'normalize_vendor_name', 'prepare_checkout',
     'prepare_checkout_with_food_service_modes', 'prepare_event_checkout', 'recalculate_wallet_balance',
     'reconcile_booking_capacity', 'review_campaign_vendor_registration', 'review_kyc_case',
-    'review_vendor_recommendation', 'save_promotion_campaign_location', 'set_vendor_gallery', 'submit_recommendation',
+    'review_vendor_recommendation', 'save_promotion_campaign_location', 'submit_recommendation',
     'update_connect_status', 'update_staff_role_with_modules'
   ]
   -- member-closed:end

@@ -16,6 +16,7 @@ import { MapPointIcon } from '@solar-icons/react/linear/map-point';
 import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { TrashBinTrashIcon } from '@solar-icons/react/linear/trash-bin-trash';
 import { useAuth } from '@/hooks/use-auth';
+import { useVendorReadOnly } from '@/hooks/use-vendor-read-only';
 import { useDebounce } from '@/hooks/use-debounce';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -65,6 +66,8 @@ interface Registration {
   closedReason?: string | null;
   rejectionReason: string | null;
   changesRequestedReason: string | null;
+  /** Removed because the shop was suspended: it may apply here again. */
+  releasedBySuspension?: boolean;
   products: RegistrationListing[];
   pickupSlots: PickupSlot[];
 }
@@ -163,6 +166,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
   }, []);
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { user, isEventVendor } = useAuth();
+  const readOnly = useVendorReadOnly();
   const { showFeedback } = useActionFeedback();
   const { prompt } = useAppDialog();
   const vendorId = user?.activeVendorId;
@@ -171,6 +175,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
   const [campaign, setCampaign] = useState<PromotionCampaignPublic | null>(null);
   const [registrations, setRegistrations] = useState<Registration[]>([]);
+  const [releasedLocationIds, setReleasedLocationIds] = useState<string[]>([]);
   const [chosenLocationId, setChosenLocationId] = useState<string | null>(null);
   const [activeTab, setActiveTab] = useState<WorkbenchTab>('menu');
   const workbenchRef = useRef<HTMLDivElement>(null);
@@ -183,7 +188,7 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
   const selectedLocationId = selectedLocation?.id ?? null;
   const registration = registrations.find((entry) => entry.locationId === selectedLocationId) ?? null;
 
-  const canResubmit = registration?.status === 'changes_requested'
+  const canResubmit = !readOnly && registration?.status === 'changes_requested'
     && Boolean(selectedLocation?.intake?.approvalsCloseAt && Date.parse(selectedLocation.intake.approvalsCloseAt) > clock);
   const selectedLocationCanAcceptApplications = Boolean(selectedLocation && acceptsApplications(selectedLocation, clock));
   const canSubmitRegistration = selectedLocationCanAcceptApplications || canResubmit;
@@ -225,10 +230,13 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
       const found = [...(campaignsBody.data.campaigns ?? []), ...pausedCampaigns].find((c) => c.id === id) ?? null;
       setCampaign(found);
 
-      const scopedRegistrations = registrationsResponse.ok
+      const own = registrationsResponse.ok
         ? (registrationsBody.data?.registrations ?? []).filter((r) => r.campaignId === id)
         : [];
+      // A stall removed by a suspension is history: the shop can apply to that location again.
+      const scopedRegistrations = own.filter((r) => !r.releasedBySuspension);
       setRegistrations(scopedRegistrations);
+      setReleasedLocationIds(own.filter((r) => r.releasedBySuspension).map((r) => r.locationId));
 
       if (found) {
         const now = Date.now();
@@ -533,8 +541,8 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
     { key: 'setupStarts', value: selectedIntake?.setupStartsAt },
   ].filter(({ value }) => value);
   const showSelectedSchedule = selectedSchedule.length > 0 && registration?.status !== 'approved' && !stallEnded;
-  const showDraft = Boolean(draftBanner && !editing && !registration);
-  const showApply = Boolean(!registration && selectedLocationCanAcceptApplications && !editing && !showDraft);
+  const showDraft = Boolean(!readOnly && draftBanner && !editing && !registration);
+  const showApply = Boolean(!readOnly && !registration && selectedLocationCanAcceptApplications && !editing && !showDraft);
   const noConfirmedSpaces = selectedIntake?.remainingStalls === 0 && !registration && !stallEnded;
   const isJoinedActive = Boolean(
     registration && !stallEnded && (registration.status === 'pending' || registration.status === 'approved'),
@@ -1186,6 +1194,10 @@ export default function VendorEventDetailPage({ params }: { params: Promise<{ id
 
                         {noConfirmedSpaces && (
                           <p className="text-sm text-muted-foreground">{t('ui.events.noConfirmedSpaces')}</p>
+                        )}
+
+                        {!registration && releasedLocationIds.includes(selectedLocation.id) && (
+                          <p className="rounded-xl bg-destructive/6 px-4 py-3 text-sm text-destructive">{t('ui.events.withdraw.closed.removed')}</p>
                         )}
 
                         {registration && (registration.status === 'withdrawn' || registration.status === 'removed') && (

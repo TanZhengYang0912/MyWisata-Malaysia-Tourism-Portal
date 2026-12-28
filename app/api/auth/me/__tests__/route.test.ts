@@ -8,6 +8,8 @@ const mocks = vi.hoisted(() => ({
   from: vi.fn(),
   rpc: vi.fn(),
   resolveServerCustomerCapabilities: vi.fn(),
+  listWorkspaces: vi.fn(),
+  cookie: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -21,6 +23,8 @@ vi.mock("@/lib/supabase/server", () => ({
 vi.mock("@/lib/auth/customer-capabilities.server", () => ({
   resolveServerCustomerCapabilities: mocks.resolveServerCustomerCapabilities,
 }));
+
+vi.mock("@/lib/vendor/workspace", () => ({ listVendorWorkspaces: mocks.listWorkspaces, getWorkspaceCookie: mocks.cookie }));
 
 import { GET } from "../route";
 
@@ -38,6 +42,8 @@ function queryResult(data: unknown) {
 describe("GET /api/auth/me", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    mocks.listWorkspaces.mockResolvedValue([]);
+    mocks.cookie.mockResolvedValue(null);
     vi.mocked(staffAssurance).mockReset().mockResolvedValue({ required: true, verified: true, passwordAuthenticated: true });
     mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user-1', aal: 'aal2' } }, error: null });
     mocks.getUser.mockResolvedValue({
@@ -160,79 +166,37 @@ describe("GET /api/auth/me", () => {
     expect(mocks.resolveServerCustomerCapabilities).toHaveBeenCalledWith("user-1");
   });
 
-  it.each([
-    ["one closed outlet", [["a", "vendor-1", "closed"]], ["a"], "Outlet a", true],
-    ["several outlets, one still open", [["a", "vendor-1", "closed"], ["b", "vendor-1", "active"]], ["a", "b"], null, false],
-    ["several outlets, all closed", [["a", "vendor-1", "closed"], ["b", "vendor-1", "closed"]], ["a", "b"], null, true],
-    ["an old assignment at another vendor", [["a", "vendor-1", "active"], ["z", "vendor-2", "closed"]], ["a"], "Outlet a", false],
-  ])("describes a manager of %s", async (_label, assignments, ids, name, closed) => {
-    const originalFrom = mocks.from.getMockImplementation()!;
-    mocks.from.mockImplementation((table: string) => {
-      if (table === "user_roles") return queryResult([{ vendor_id: "vendor-1", outlet_id: "a", roles: { name: "outlet_manager" }, outlets: null }]);
-      if (table === "outlet_managers") return queryResult((assignments as string[][]).map(([id, vendor_id, status]) => ({ outlet_id: id, outlets: { vendor_id, name: `Outlet ${id}`, status } })));
-      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "shop", logo_url: null, status: "approved" });
-      return originalFrom(table);
+  const ownShop = { key: "owner:vendor-1", role: "vendor_owner", vendorId: "vendor-1", vendorName: "Ghee Hiang", vendorKind: "shop", vendorStatus: "approved", logoUrl: "https://cdn.example.test/ghee-hiang.png", outletId: null, outletName: null, outletClosed: false, canEnter: true };
+  const ipoh = { ...ownShop, key: "outlet:a", role: "outlet_manager", vendorId: "vendor-2", vendorName: "Mei Bakery", logoUrl: null, outletId: "a", outletName: "Ipoh" };
+  const account = async () => (await (await GET()).json()).user;
+
+  it("describes the only shop of an owner, however many outlets it has", async () => {
+    mocks.listWorkspaces.mockResolvedValue([ownShop]);
+    expect(await account()).toMatchObject({
+      activeWorkspaceKey: "owner:vendor-1", workspaceChoiceNeeded: false, activeVendorId: "vendor-1", activeVendorName: "Ghee Hiang", activeVendorKind: "shop",
+      activeVendorStatus: "approved", activeVendorLogoUrl: "https://cdn.example.test/ghee-hiang.png", activeOutletIds: [], activeOutletName: null, activeOutletClosed: false,
     });
-    expect((await (await GET()).json()).user).toMatchObject({ activeOutletIds: ids, activeOutletName: name, activeOutletClosed: closed });
+    expect(mocks.listWorkspaces).toHaveBeenCalledWith("user-1");
+    expect(mocks.cookie).not.toHaveBeenCalled();
   });
 
-  it("returns the active vendor name, kind, and resolved logo URL with vendor workspace details", async () => {
-    const originalFrom = mocks.from.getMockImplementation()!;
-    mocks.from.mockImplementation((table: string) => {
-      if (table === "user_roles") {
-        return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
-      }
-      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "event", logo_url: "https://cdn.example.test/ghee-hiang.png" });
-      return originalFrom(table);
-    });
-
-    const body = await (await GET()).json();
-
-    expect(body.user).toMatchObject({
-      activeVendorId: "vendor-1",
-      activeVendorName: "Ghee Hiang",
-      activeVendorKind: "event",
-      activeVendorLogoUrl: "https://cdn.example.test/ghee-hiang.png",
-    });
-    expect(mocks.from).toHaveBeenCalledWith("vendors");
+  it("describes the only outlet of a manager, and tells when it is closed or its shop suspended", async () => {
+    mocks.listWorkspaces.mockResolvedValue([{ ...ipoh, outletClosed: true, vendorStatus: "suspended", canEnter: false }]);
+    expect(await account()).toMatchObject({ activeVendorId: "vendor-2", activeVendorName: null, activeVendorStatus: "suspended", activeOutletIds: ["a"], activeOutletName: "Ipoh", activeOutletClosed: true });
   });
 
-  it("returns null activeVendorLogoUrl when vendor logo_url is blank or absent", async () => {
-    const originalFrom = mocks.from.getMockImplementation()!;
-    mocks.from.mockImplementation((table: string) => {
-      if (table === "user_roles") {
-        return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
-      }
-      if (table === "vendors") return queryResult({ name: "Ghee Hiang", kind: "shop", logo_url: "   " });
-      return originalFrom(table);
-    });
-
-    const body = await (await GET()).json();
-
-    expect(body.user.activeVendorLogoUrl).toBeNull();
+  it("asks a person with several to choose, and then shows only the chosen one", async () => {
+    mocks.listWorkspaces.mockResolvedValue([ownShop, ipoh]);
+    expect(await account()).toMatchObject({ workspaceChoiceNeeded: true, activeWorkspaceKey: null, activeVendorId: null, activeVendorStatus: null, activeOutletIds: [], workspaces: [{ key: "owner:vendor-1" }, { key: "outlet:a" }] });
+    mocks.cookie.mockResolvedValue("outlet:a");
+    expect(await account()).toMatchObject({ workspaceChoiceNeeded: false, activeWorkspaceKey: "outlet:a", activeVendorId: "vendor-2", activeOutletIds: ["a"] });
+    mocks.cookie.mockResolvedValue("outlet:somebody-elses");
+    expect(await account()).toMatchObject({ workspaceChoiceNeeded: true, activeVendorId: null });
   });
 
-  it("fails closed with 503 when the active vendor lookup fails", async () => {
-    const originalFrom = mocks.from.getMockImplementation()!;
-    mocks.from.mockImplementation((table: string) => {
-      if (table === "user_roles") {
-        return queryResult([{ vendor_id: "vendor-1", outlet_id: null, roles: { name: "vendor_owner" }, outlets: null }]);
-      }
-      if (table === "vendors") {
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => ({ data: null, error: { message: "connection lost" } }),
-            }),
-          }),
-        };
-      }
-      return originalFrom(table);
-    });
-
-    const response = await GET();
-
-    expect(response.status).toBe(503);
+  it("fails closed with 503 when the shops cannot be read", async () => {
+    mocks.listWorkspaces.mockRejectedValue(new Error("connection lost"));
+    expect((await GET()).status).toBe(503);
   });
 
   it("returns self-only Staff role names and effective permissions", async () => {

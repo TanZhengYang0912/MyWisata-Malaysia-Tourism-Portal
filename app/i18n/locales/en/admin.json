@@ -2442,7 +2442,8 @@
       "search": "Search",
       "suspend": "Suspend",
       "view": "View",
-      "viewDetails": "View details"
+      "viewDetails": "View details",
+      "accept_information": "Accept documents"
     },
     "batch": {
       "clearSelection": "Clear selection",
@@ -2740,7 +2741,8 @@
         "legalName": "Legal name",
         "onboarding": "Onboarding",
         "registration": "Registration no.",
-        "reviewNote": "Review note"
+        "reviewNote": "Review note",
+        "documentsDue": "Documents due"
       },
       "detailsAria": "{{name}} details",
       "drawer": {

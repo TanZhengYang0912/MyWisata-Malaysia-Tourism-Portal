@@ -12,10 +12,12 @@ export type WalletBuckets = {
   withdrawnEarnings: number;
 };
 
-export function WalletBalanceSummary({ buckets, onTopUp, onWithdraw }: {
+export function WalletBalanceSummary({ buckets, onTopUp, onWithdraw, withdrawalsPaused = false }: {
   buckets: WalletBuckets | null;
   onTopUp: () => void;
   onWithdraw: () => void;
+  /** Their shop is suspended. */
+  withdrawalsPaused?: boolean;
 }) {
   const { t } = useTranslation("customer");
   const totalBalance = (buckets?.topup ?? 0) + (buckets?.earnings ?? 0);
@@ -35,7 +37,8 @@ export function WalletBalanceSummary({ buckets, onTopUp, onWithdraw }: {
     </div>
     <div className="mt-6 flex gap-4">
       <button type="button" onClick={onTopUp} className="flex items-center gap-2 rounded-xl bg-white/20 dark:bg-card/20 px-4 py-2 text-sm font-semibold transition hover:bg-white/30 dark:hover:bg-card/30"><ArrowUpCircle size={16} />{t("ui.wallet.topUp")}</button>
-      <button type="button" onClick={onWithdraw} className="flex items-center gap-2 rounded-xl bg-white/20 dark:bg-card/20 px-4 py-2 text-sm font-semibold transition hover:bg-white/30 dark:hover:bg-card/30"><ArrowDownCircle size={16} />{t("ui.wallet.withdraw")}</button>
+      <button type="button" onClick={onWithdraw} disabled={withdrawalsPaused} className="flex items-center gap-2 rounded-xl bg-white/20 dark:bg-card/20 px-4 py-2 text-sm font-semibold transition hover:bg-white/30 dark:hover:bg-card/30 disabled:cursor-not-allowed disabled:opacity-50 disabled:hover:bg-white/20"><ArrowDownCircle size={16} />{t("ui.wallet.withdraw")}</button>
     </div>
+    {withdrawalsPaused && <p role="status" className="mt-3 text-sm">{t("ui.wallet.withdrawalsPaused")}</p>}
   </section>;
 }

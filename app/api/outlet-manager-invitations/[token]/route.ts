@@ -4,6 +4,7 @@ import { notifyManagerAssigned } from "@/lib/vendor-notifications/manager-assign
 import { createServiceClient } from "@/lib/supabase/service";
 import { createClient } from "@/lib/supabase/server";
 import { apiFail as fail, apiOk as ok } from "@/lib/validation/schemas";
+import { listVendorWorkspaces } from "@/lib/vendor/workspace";
 import { hashInvitationToken, isOutletManagerInvitationToken, privateInvitationResponse } from "@/lib/vendor/outlet-manager-invitation";
 
 const apiFail = (...args: Parameters<typeof fail>) => privateInvitationResponse(fail(...args));
@@ -30,7 +31,21 @@ export async function GET(_request: Request, { params }: Props) {
   const expired = data.status === "pending" && new Date(data.expires_at).getTime() <= Date.now();
   const vendor = Array.isArray(data.vendors) ? data.vendors[0] : data.vendors;
   const outlet = Array.isArray(data.outlets) ? data.outlets[0] : data.outlets;
+  // Only the invited person is told what they already manage; anyone else with the link learns nothing.
+  let currentWorkspaces: string[] = [];
+  if (data.status === "pending" && !expired) {
+    const { data: { user } } = await (await createClient()).auth.getUser();
+    if (user?.email && user.email.trim().toLowerCase() === data.invited_email.trim().toLowerCase()) {
+      try {
+        currentWorkspaces = (await listVendorWorkspaces(user.id)).map(({ vendorName, outletName }) => [vendorName, outletName].filter(Boolean).join(", "));
+      } catch (workspaceError) {
+        console.error("[outlet-manager-invitations] workspaces failed:", workspaceError);
+        return apiFail("DB_ERROR", "Unable to load invitation.", 500);
+      }
+    }
+  }
   return apiOk({
+    currentWorkspaces,
     id: data.id,
     email: data.invited_email,
     status: expired ? "expired" : data.status,
@@ -58,7 +73,6 @@ export async function POST(_request: Request, { params }: Props) {
       invitation_not_pending: { code: "INVITATION_USED", message: "This invitation has already been used or revoked", status: 409 },
       invitation_expired: { code: "INVITATION_EXPIRED", message: "This invitation has expired", status: 410 },
       email_mismatch: { code: "EMAIL_MISMATCH", message: "Sign in with the email address that received this invitation", status: 403 },
-      manager_already_assigned: { code: "MANAGER_ALREADY_ASSIGNED", message: "This account already manages an outlet of another shop", status: 409 },
       outlet_already_assigned: { code: "OUTLET_ALREADY_ASSIGNED", message: "This outlet already has an Outlet Manager", status: 409 },
       vendor_or_outlet_unavailable: { code: "OUTLET_UNAVAILABLE", message: "This vendor or outlet is no longer available", status: 409 },
     };

@@ -164,6 +164,38 @@ describe('POST /api/cron/reconcile-connect-payouts', () => {
     }));
   });
 
+  it.each([
+    ['partly', { amount_reversed: 3000, reversed: false }],
+    ['fully', { amount_reversed: 15000, reversed: true }],
+  ])('leaves a paid payout unsettled and queues it when its transfer was %s taken back', async (_label, override) => {
+    mocks.rpc.mockImplementation(async (name: string) => (name === 'claim_connect_payout_reconciliation'
+      ? {
+          data: {
+            withdrawals: [{
+              id: 'w-paid-1', userId: 'u-1', amountSen: 15000,
+              stripeTransferId: 'tr_1', stripePayoutId: 'po_1', stripeAccountId: 'acct_1',
+            }],
+            recoveryEvents: [],
+          },
+          error: null,
+        }
+      : { data: null, error: null }));
+    mocks.payoutsRetrieve.mockResolvedValue({ id: 'po_1', status: 'paid', amount: 15000, currency: 'myr' });
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', ...override });
+
+    const res = await POST(cronRequest());
+
+    expect((await res.json()).data).toMatchObject({ settledPaid: 0, pending: 1 });
+    expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['claim_connect_payout_reconciliation', 'enqueue_connect_payout_recovery_event']);
+    expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_provider_event_id: 'partial-reversal:po_1',
+      p_provider_payout_id: 'po_1',
+      p_withdrawal_id: 'w-paid-1',
+      p_details: { reason: 'partial_reversal', amountReversed: override.amount_reversed },
+    }));
+    expect(mocks.enqueueWithdrawalEmail).not.toHaveBeenCalled();
+  });
+
   it('attaches and resolves unmatched recovery events that match metadata.withdrawalId', async () => {
     mockRecovery();
     mocks.transfersRetrieve.mockResolvedValue(matchingTransfer);

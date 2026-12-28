@@ -7,7 +7,12 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { enqueueUserTransactionEmail, enqueueWithdrawalEmail } from '@/lib/email/events';
 import { emitVendorNotification } from '@/lib/vendor-notifications/emit';
 import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
-import { isPlatformTransferForWithdrawal, reverseConnectTransferForFailedPayout } from '@/lib/payouts/connect-reversal';
+import {
+  isPlatformTransferForWithdrawal,
+  queueTakenBackPayout,
+  retrieveStripeConnectSnapshot,
+  reverseConnectTransferForFailedPayout,
+} from '@/lib/payouts/connect-reversal';
 import { normalizeProviderFailure } from '@/lib/payouts/failures';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
@@ -174,6 +179,29 @@ export async function POST(req: Request) {
     if (!validateConnectPayoutMatch(event, payout, row)) {
       log('error', '[connect-webhook] payout.paid mismatch', { requestId, withdrawalId: row.id, payoutId: payout.id });
       return NextResponse.json({ error: 'Payout details mismatch', requestId }, { status: 409 });
+    }
+    // The signed event proves the payout; only the transfer can have changed since. A withdrawal
+    // that is already paid is covered by `transfer.reversed` below.
+    if (row.status !== 'paid') {
+      const amountSen = Math.round(Number(row.amount) * 100);
+      const stripeAccountId = row.destination_provider_reference ?? event.account ?? null;
+      const snapshot = await retrieveStripeConnectSnapshot({
+        amountSen,
+        stripeAccountId,
+        stripeTransferId: row.stripe_transfer_id ?? null,
+        stripePayoutId: null,
+      });
+      if (!snapshot.ok) {
+        return NextResponse.json({ error: 'Unable to verify the transfer', requestId }, { status: 500 });
+      }
+      if (snapshot.hasReversal) {
+        const queued = await queueTakenBackPayout(db, {
+          withdrawalId: row.id, payoutId: payout.id, amountSen, stripeAccountId, transfer: snapshot.transfer,
+        });
+        return queued
+          ? NextResponse.json({ received: true, queuedForRecovery: true })
+          : NextResponse.json({ error: 'Failed to queue the payout for review', requestId }, { status: 500 });
+      }
     }
     const { error } = await db.rpc('complete_withdrawal_payout', {
       p_withdrawal_id: row.id,
