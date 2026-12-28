@@ -126,7 +126,6 @@ export default function CustomerBookingDetailsPage() {
         eyebrow={tCustomer("strictMigration.bookingReceipt.eyebrow")}
         title={booking.activityName}
         description={tCustomer("strictMigration.bookingReceipt.description")}
-        icon={<CalendarDays size={14} />}
         actions={<StatusBadge status={booking.status} />}
       />
 

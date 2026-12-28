@@ -10,7 +10,7 @@ import { HomeDestinationWormIndicator } from "@/components/customer/home-destina
 
 type FeaturedRecommendationsFrameProps = {
   headingId: string;
-  eyebrow: ReactNode;
+  eyebrow: string | null;
   title: ReactNode;
   description: ReactNode;
   carouselLabel: string;

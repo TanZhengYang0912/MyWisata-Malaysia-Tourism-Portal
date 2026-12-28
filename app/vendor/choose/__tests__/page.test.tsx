@@ -9,7 +9,8 @@ vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/components/vendor/status-badge', () => ({ StatusBadge: ({ status }: { status: string }) => <span>{status}</span> }));
 vi.mock('react-i18next', () => ({ useTranslation: () => ({ t: (key: string) => key }) }));
 
-import ChooseWorkspacePage, { safeNextPath } from '../page';
+import { safeNextPath } from '@/lib/vendor/workspace-key';
+import ChooseWorkspacePage from '../page';
 
 const shop = { key: 'owner:v1', role: 'vendor_owner', vendorName: 'Zen Tea', vendorKind: 'shop', vendorStatus: 'approved', logoUrl: null, outletName: null, canEnter: true };
 

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
-import { CheckCircle2, Clock, Star } from "lucide-react";
+import { CheckCircle2, Clock } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { displayDateLocale } from "@/lib/i18n/format";
 import { CustomerPageShell, CustomerPageTitle, CustomerPanel, CustomerStack } from "@/components/customer/customer-page-shell";
@@ -58,7 +58,7 @@ export default function CustomerRecommendationDetailPage() {
   useEffect(() => { void loadDetail(); }, [loadDetail]);
 
   return <>
-    <CustomerPageTitle eyebrow={t("ui.recommendations.community")} title={detail?.name ?? t("ui.recommendations.title")} icon={<Star size={14} className="text-accent" />} actions={detail && <StatusBadge status={detail.status} />} />
+    <CustomerPageTitle eyebrow={t("ui.recommendations.community")} title={detail?.name ?? t("ui.recommendations.title")} actions={detail && <StatusBadge status={detail.status} />} />
     <CustomerPageShell wide className="pt-0 sm:pt-0">
       {loading ? <CustomerPanel><p className="text-sm text-muted-foreground">{t("ui.states.loading")}</p></CustomerPanel> : error || !detail ? <CustomerPanel><p role="alert" className="text-sm text-destructive">{error}</p><Button className="mt-3" variant="outline" onClick={() => void loadDetail()}>{t("ui.actions.retry")}</Button></CustomerPanel> : <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
         <CustomerStack>

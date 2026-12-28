@@ -1,6 +1,6 @@
 import type { Metadata } from 'next';
 import { notFound } from 'next/navigation';
-import { Calendar, Sparkles, Store } from 'lucide-react';
+import { Calendar, Store } from 'lucide-react';
 import { createServiceClient } from '@/lib/supabase/service';
 import { getRequestLocale, getServerTranslation } from '@/lib/i18n/server';
 import { readCachedPublicTranslationsFromSources } from '@/lib/content-translations/server';
@@ -61,7 +61,6 @@ export default async function EventPromotionDetailPage({ params }: Props) {
   return (
     <>
       <CustomerPageTitle
-        icon={<Sparkles size={14} className="text-highlight-yellow" aria-hidden="true" />}
         eyebrow={t('ui.eventPromotions.rail.badge')}
         title={<LocalizedContent entityType="vendor_event_promotion" entityId={promotion.id} field="title" sourceText={promotion.title} initialLocale={locale} initialResult={titleTranslation} pollPending />}
         description={(

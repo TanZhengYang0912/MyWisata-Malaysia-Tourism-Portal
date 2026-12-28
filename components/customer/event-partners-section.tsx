@@ -1,6 +1,6 @@
 "use client";
 
-import { Megaphone, Sparkles } from "lucide-react";
+import { Sparkles } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_LOCALE, isAppLocale, type AppLocale } from "@/lib/i18n/locale";
 import { formatEventDateRange } from "@/lib/promotion-campaigns/locations";
@@ -30,7 +30,7 @@ export function EventPartnersSection({ partners, featured = false }: { partners:
     <section aria-labelledby="event-partners-heading" className="mx-auto max-w-7xl px-4 pt-12 sm:px-6 lg:px-8">
       <CustomerSectionHeader
         id="event-partners-heading"
-        eyebrow={<><Megaphone size={14} aria-hidden="true" className="mr-1.5 inline align-[-2px]" />{t("ui.eventPartners.eyebrow")}</>}
+        eyebrow={t("ui.eventPartners.eyebrow")}
         title={t("ui.eventPartners.title")}
       >
         <p className="text-sm text-muted-foreground">{t("ui.eventPartners.description")}</p>

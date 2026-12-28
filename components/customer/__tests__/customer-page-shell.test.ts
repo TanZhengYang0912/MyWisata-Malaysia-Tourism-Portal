@@ -30,9 +30,10 @@ describe("customer page dimensions", () => {
     expect(shellSource).toContain("p-4 shadow-[0_8px_24px_rgba(1,0,102,0.06)] sm:p-6");
   });
 
-  it("keeps the title label optional and gives Wallet one", () => {
-    expect(shellSource).toContain("eyebrow?: ReactNode");
-    expect(shellSource).toContain("{hasEyebrow && (");
+  it("keeps the title label optional, plain text without an icon, and gives Wallet one", () => {
+    expect(shellSource.match(/eyebrow\?: string/g)).toHaveLength(2);
+    expect(shellSource).not.toContain("eyebrow?: ReactNode");
+    expect(shellSource).toContain("{eyebrow && ");
     const walletSource = readFileSync(resolve(workspace, "app/customer/wallet/page.tsx"), "utf8");
     expect(walletSource).toContain('<CustomerPageTitle\n        eyebrow={tCustomer("accountGroups.paymentsVerification")}\n        title={tCustomer("ui.wallet.title")}\n      />');
     expect(walletSource).not.toContain('description={tCustomer("ui.wallet.description")}');

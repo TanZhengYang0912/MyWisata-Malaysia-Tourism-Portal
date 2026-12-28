@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { CheckCircle2, Phone } from "lucide-react";
+import { CheckCircle2 } from "lucide-react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
@@ -36,7 +36,6 @@ export default function PhoneVerificationPage() {
         eyebrow={tCustomer("accountGroups.account")}
         title={tCustomer("ui.phoneVerification.title")}
         description={tCustomer("ui.phoneVerification.description")}
-        icon={<Phone size={14} />}
       />
       <CustomerPageShell wide className="pt-0 sm:pt-0">
         {verificationFacts?.phoneVerified ? (

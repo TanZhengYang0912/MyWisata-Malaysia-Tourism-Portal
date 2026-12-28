@@ -209,7 +209,6 @@ export default function CustomerCalendarPage() {
         eyebrow={localizedViewCopy.eyebrow}
         title={localizedViewCopy.title}
         description={localizedViewCopy.description}
-        icon={<CalendarDays size={14} />}
       />
       <CustomerPageShell wide className="pt-0 sm:pt-0">
         <section aria-label={tCustomer("ui.booking.calendar")} className="overflow-hidden rounded-2xl border border-slate-200/80 bg-white shadow-[0_1px_2px_rgba(15,23,42,0.03)] dark:border-border dark:bg-card">

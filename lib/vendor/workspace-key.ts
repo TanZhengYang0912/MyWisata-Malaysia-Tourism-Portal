@@ -35,3 +35,9 @@ export function readWorkspaceCookie(cookie: string): string | null {
   const entry = cookie.split('; ').find((part) => part.startsWith(`${WORKSPACE_COOKIE}=`));
   return entry ? decodeURIComponent(entry.slice(WORKSPACE_COOKIE.length + 1)) : null;
 }
+
+/** Only a page of this portal, never the picker itself. */
+export function safeNextPath(next: string | null): string | null {
+  if (!next?.startsWith('/vendor/') || next.includes('\\') || next.startsWith('/vendor/choose')) return null;
+  return next;
+}

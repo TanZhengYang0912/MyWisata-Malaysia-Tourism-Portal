@@ -321,7 +321,6 @@ function RecommendationsContent() {
       <CustomerPageTitle
         eyebrow={tCustomer("ui.recommendations.community")}
         title={tCustomer("ui.recommendations.title")}
-        icon={<Star size={14} className="text-accent" />}
         actions={
           <Button
             onClick={() => {

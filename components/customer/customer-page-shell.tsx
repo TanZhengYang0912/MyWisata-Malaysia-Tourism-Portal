@@ -46,10 +46,10 @@ export function CustomerField({ className, ...props }: ComponentProps<"div">) {
 }
 
 type CustomerPageHeaderProps = {
-  eyebrow?: ReactNode;
+  /** The small blue label above the title. Text only, so it looks the same on every page. */
+  eyebrow?: string;
   title: ReactNode;
   description?: ReactNode;
-  icon?: ReactNode;
   actions?: ReactNode;
   className?: string;
 };
@@ -66,23 +66,15 @@ export function CustomerPageHeader({
   eyebrow,
   title,
   description,
-  icon,
   actions,
   className,
 }: CustomerPageHeaderProps) {
-  const hasEyebrow = eyebrow !== null && eyebrow !== undefined && eyebrow !== false;
-
   // The line stays right under the title on every page: details go below it, and buttons do too until lg.
   return (
     <header className={cn("grid gap-x-6 lg:grid-cols-[minmax(0,1fr)_auto]", className)}>
       <div className="min-w-0 pb-6">
-        {hasEyebrow && (
-          <p className="flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-primary [&>svg]:-my-1">
-            {icon}
-            <span className="trim-text">{eyebrow}</span>
-          </p>
-        )}
-        <h1 className={cn("trim-text", hasEyebrow && "mt-6", "font-[family-name:var(--font-display)] text-[26px] font-bold leading-tight tracking-tight text-foreground sm:text-4xl")}>
+        {eyebrow && <p className="trim-text text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{eyebrow}</p>}
+        <h1 className={cn("trim-text", eyebrow && "mt-6", "font-[family-name:var(--font-display)] text-[26px] font-bold leading-tight tracking-tight text-foreground sm:text-4xl")}>
           {title}
         </h1>
       </div>
@@ -99,7 +91,7 @@ type CustomerSectionHeaderProps = {
   /** Heading level; Home makes its first section the page h1 when there is no event hero. */
   as?: "h1" | "h2";
   title: ReactNode;
-  eyebrow?: ReactNode;
+  eyebrow?: string | null;
   icon?: ReactNode;
   action?: ReactNode;
   /** Optional meta line under the title, such as a status or a short summary. */

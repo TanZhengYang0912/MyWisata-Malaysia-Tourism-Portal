@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import Link from "next/link";
-import { ArrowUpRight, CalendarDays, Clock3, MapPin, Users, X } from "lucide-react";
+import { ArrowUpRight, Clock3, MapPin, Users, X } from "lucide-react";
 import type { Outlet } from "@/backend/core/types";
 import { formatBookingTime } from "@/lib/customer/itinerary-calendar";
 import type { BookingItineraryGroup } from "@/lib/customer/itinerary-calendar";
@@ -72,7 +72,7 @@ export function BookingDayDrawer({
       <aside ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="booking-day-drawer-title" className="relative z-[80] flex max-h-[min(780px,calc(100vh-2rem))] w-full max-w-3xl flex-col overflow-hidden rounded-3xl bg-card shadow-2xl sm:max-h-[calc(100vh-3rem)]">
         <header className="flex items-start justify-between gap-4 border-b border-border px-5 py-5 sm:px-6">
           <div>
-            <p className="inline-flex items-center gap-2 text-[11px] font-bold uppercase tracking-[0.18em] text-primary"><CalendarDays size={14} /> {t("ui.booking.dayItinerary")}</p>
+            <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t("ui.booking.dayItinerary")}</p>
             <h2 id="booking-day-drawer-title" className="mt-2 font-[family-name:var(--font-display)] text-2xl font-bold tracking-tight text-foreground">{formatDate(date, locale, { weekday: "long", day: "numeric", month: "long", year: "numeric" })}</h2>
             <p className="mt-1 text-sm text-muted-foreground">{t("strictMigration.bookingDay.itineraryCount", { count: groups.length })}</p>
           </div>

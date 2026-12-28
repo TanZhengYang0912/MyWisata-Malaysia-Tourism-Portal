@@ -87,7 +87,6 @@ export default function CustomerSupportPage() {
         eyebrow={tCustomer("ui.support.title")}
         title={tCustomer("ui.support.myTickets")}
         description={tCustomer("ui.support.description")}
-        icon={<MessageSquare size={14} aria-hidden="true" />}
       />
 
       <CustomerPageShell wide className="pt-0 sm:pt-0">

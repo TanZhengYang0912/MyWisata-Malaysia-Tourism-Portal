@@ -7,13 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { StatusBadge } from '@/components/vendor/status-badge';
 import { useAuth } from '@/hooks/use-auth';
 import { createClient } from '@/lib/supabase/client';
-import { WORKSPACE_CHANNEL, type VendorWorkspace } from '@/lib/vendor/workspace-key';
-
-/** Only a page of this portal, never the picker itself. */
-export function safeNextPath(next: string | null): string | null {
-  if (!next?.startsWith('/vendor/') || next.includes('\\') || next.startsWith('/vendor/choose')) return null;
-  return next;
-}
+import { safeNextPath, WORKSPACE_CHANNEL, type VendorWorkspace } from '@/lib/vendor/workspace-key';
 
 function ChooseWorkspace() {
   const { t } = useTranslation('vendor');

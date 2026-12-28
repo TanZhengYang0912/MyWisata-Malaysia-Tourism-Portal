@@ -95,6 +95,17 @@ describe("cart page", () => {
     expect(mocks.cart.current.removeItems).toHaveBeenCalledWith([closedKey]);
   });
 
+  it("shows the same label and title while the cart loads and after", async () => {
+    const heading = () => findOne(container, (element) => element.getAttribute("data-customer-title") !== null).textContent;
+    mocks.cart.current = { ...mocks.cart.current, items: [], itemsLoading: true };
+    await render();
+    expect(heading()).toBe("accountGroups.paymentsVerificationui.cart.title");
+    expect(container.textContent).toContain("ui.cart.loadingItems");
+    setCart([line("a", "o1")]);
+    await render();
+    expect(heading()).toBe("accountGroups.paymentsVerificationui.cart.title");
+  });
+
   it("reads today's prices when the cart opens", async () => {
     await render();
     expect(mocks.cart.current.reloadActivities).toHaveBeenCalled();
