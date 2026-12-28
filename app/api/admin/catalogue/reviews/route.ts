@@ -13,7 +13,7 @@ import { z } from 'zod';
 const queueQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(100000).default(1),
   pageSize: z.coerce.number().int().refine((value) => value === 10 || value === 25 || value === 50).default(10),
-  entityType: z.enum(['outlet', 'product', 'voucher', 'hotel_profile']).optional(),
+  entityType: z.enum(['outlet', 'product', 'product_version', 'voucher', 'hotel_profile']).optional(),
   voucherCode: z.string().trim().min(3).max(50).toUpperCase().optional(),
 });
 
@@ -75,15 +75,20 @@ export async function POST(request: Request) {
     if (message.includes('catalogue_item_changed') || message.includes('catalogue_item_not_pending') || message.includes('voucher_vendor_owner_approval_required')) {
       return apiFail('REVIEW_CONFLICT', 'Another reviewer or the vendor changed this item. Reload it and review the current version.', 409);
     }
+    if (message.includes('proposed_category_missing')) return apiFail('CATEGORY_MISSING', 'The proposed category no longer exists. Request changes instead.', 422);
     if (message.includes('expected_version_required')) return apiFail('VERSION_REQUIRED', 'Reload the review queue before deciding on this item', 422);
     console.error('[catalogue-review] transaction failed', { entityType, entityId, error: message });
     return apiFail('DB_ERROR', 'Unable to complete the review. No review decision was committed.', 500);
   }
 
-  const receipt = data as { reviewId: string; entityId: string; entityType: string; status: string; reviewedBy: string; reviewedAt: string; vendorId: string | null };
+  const receipt = data as { reviewId: string; entityId: string; entityType: string; status: string; reviewedBy: string; reviewedAt: string; vendorId: string | null; productId?: string };
   if (!receipt?.reviewId) return apiFail('DB_ERROR', 'Review transaction returned no receipt', 500);
-  if (entityType === 'hotel_profile' || entityType === 'product' || entityType === 'outlet') {
-    try { revalidateTag('activities', { expire: 0 }); }
+  if (['hotel_profile', 'product', 'product_version', 'outlet'].includes(entityType)) {
+    try {
+      revalidateTag('activities', { expire: 0 });
+      // The public event list shows product names and images.
+      if (entityType === 'product_version') revalidateTag('promotions', { expire: 0 });
+    }
     catch { console.warn('[catalogue-review] committed decision requires cache refresh'); }
   }
   if (entityType === 'outlet' || entityType === 'hotel_profile') {
@@ -96,8 +101,9 @@ export async function POST(request: Request) {
     catch (notificationError) { console.error('[catalogue-review] outlet manager notification failed', { reviewId: receipt.reviewId, notificationError }); }
     scheduleEmailDelivery();
   }
-  if (entityType === 'product' && receipt.status === 'approved') {
-    scheduleProductTranslation(entityId);
+  const approvedProductId = receipt.status !== 'approved' ? null : entityType === 'product' ? entityId : receipt.productId;
+  if (approvedProductId) {
+    scheduleProductTranslation(approvedProductId);
     // A room can only be booked on nights that exist. Without this a newly approved room waits for the nightly job.
     const { error: nightsError } = await auth.serviceDb.rpc('ensure_stay_nights', { p_days: STAY_HORIZON_DAYS });
     if (nightsError) console.error('[catalogue-review] room nights not opened yet; the nightly job retries', { entityId, error: nightsError.message });

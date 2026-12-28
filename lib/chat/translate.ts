@@ -1,14 +1,15 @@
 // P4 — CLAUDE-CAMPAIGN-CLEARING-TRANSLATE.md Feature 3: on-demand per-message
 // chat translation. Same Gemini provider/key/model/timeout shape as
 // lib/chatbot/generate.ts (see that file's header for why
-// gemini-flash-lite-latest specifically) — a short single-message task, not
+// the fixed model in lib/ai/models.ts) — a short single-message task, not
 // a reasoning-heavy one, and reusing the same call shape means any future
 // model-swap only has to happen in one place's worth of muscle memory.
 
 import { prepareExternalText } from '@/lib/chatbot/pii';
 import type { ChatLanguage } from '@/lib/chatbot/language';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
-const TRANSLATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const TRANSLATE_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const TRANSLATE_TIMEOUT_MS = 15_000;
 
 const LANGUAGE_NAMES: Record<ChatLanguage, string> = {

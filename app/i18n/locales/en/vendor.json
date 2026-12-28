@@ -31,11 +31,9 @@
     },
     "outletBadges": {
       "title": "Outlet Badges",
-      "options": {
-        "hiddenGem": "Hidden Gem",
-        "familyFriendly": "Family Friendly",
-        "coupleFriendly": "Couple Friendly"
-      }
+      "count": "{{chosen}} of {{max}} chosen",
+      "inReview": "In review",
+      "rejected": "Not approved: {{names}}"
     },
     "accommodationTypes": {
       "title": "Property Types",
@@ -119,6 +117,9 @@
     "brand": "MYLawatan",
     "navigation": "Portal navigation",
     "outletOperations": "Outlet Operations",
+    "managedOutlets": "{{count}} outlets",
+    "managedOutlets_one": "{{count}} outlet",
+    "managedOutlets_other": "{{count}} outlets",
     "loadingWorkspace": "Loading workspace…",
     "workspace": "Vendor Workspace",
     "roles": {
@@ -1559,6 +1560,7 @@
       "loadFailed": "Could not load outlets",
       "shopUnavailable": "Shop Page Unavailable",
       "noAssignedOutlet": "No assigned outlet is available for this account yet.",
+      "outletToShow": "Outlet to show",
       "malaysiaNetwork": "Malaysia Outlet Network",
       "title": "Outlets",
       "add": "Add Outlet",
@@ -1861,6 +1863,14 @@
       "approved": "Voucher approved and sent for final admin review.",
       "rejected": "Voucher rejected.",
       "awaitingVendorApproval": "Waiting for Vendor Owner approval.",
+      "decisionBy": "Decision by {{date}}",
+      "returnsToDraft": "Without a decision by {{date}}, this voucher goes back to draft.",
+      "returnedToDraft": "There was no decision within 7 days, so this voucher is a draft again.",
+      "sendToOwner": "Send to owner",
+      "sendVoucherToOwner": "Send {{code}} to the owner",
+      "sentToOwner": "Sent to the owner for approval.",
+      "sendFailed": "Could not send this voucher. Please try again.",
+      "endedCannotSend": "This voucher has already ended. Create a new one instead.",
       "review": "Review",
       "reviewVoucher": "Review {{code}}",
       "rejectReason": "Reject voucher {{code}}? Say why. The outlet manager will see this.",
@@ -1972,6 +1982,7 @@
       "statuses": {
         "all": "All",
         "pending_review": "Pending Owner Review",
+        "draft": "Draft",
         "active": "Active",
         "scheduled": "Scheduled",
         "inactive": "Inactive",
@@ -2905,7 +2916,8 @@
     "yes": "Yes",
     "noChanges": "No changes to save.",
     "reviewNotice": "Changes to business details are reviewed by an admin before they go live.",
-    "savedPendingReview": "Saved. The outlet is offline until an admin approves the changes."
+    "savedPendingReview": "Saved. The outlet is offline until an admin approves the changes.",
+    "badgesPending": "Outlet saved. New badges show to customers after approval."
   },
   "outletManager": {
     "copyLink": "Copy link",
@@ -3042,7 +3054,6 @@
     "capacityHint": "Create exact time slots from the Bookings page after saving.",
     "roomCount": "Rooms of this type *",
     "roomCountHint": "The most rooms that can be booked for one night.",
-    "offlineUntilApproved": "This listing is live. Saving these changes takes it off sale until an admin approves them. Continue?",
     "capacityPlaceholder": "e.g. 12",
     "category": "Category",
     "categoryInvalid": "Please choose a valid category.",
@@ -3114,7 +3125,9 @@
     "galleryImageAlt_other": "Gallery image {{count}}",
     "removeGalleryImage_one": "Remove gallery image {{count}}",
     "removeGalleryImage_other": "Remove gallery image {{count}}",
-    "ownerReviewNotice": "Saving sends this listing back for review. Customers cannot see it until an admin approves it."
+    "updateReviewNotice": "Changes that need review go live after an admin approves them. Until then, customers see the current version.",
+    "updateSubmitted": "Update sent for review. Customers see the current version until it is approved.",
+    "priceOutlet": "Price at outlet"
   },
   "shopPreview": {
     "customerPreview": "Customer Preview",
@@ -3515,6 +3528,8 @@
   "voucher": {
     "form": {
       "allOutlets": "All outlets",
+      "chooseOutlet": "Choose an outlet",
+      "outletRequired": "Choose one of your outlets.",
       "allProducts": "All products",
       "amountOff": "{{value}} off",
       "assignedOutlet": "Assigned Outlet",
@@ -3664,7 +3679,8 @@
         "codeTaken": "This code is already used. Choose another one.",
         "dateFormat": "Use a real date written like 2027-01-31.",
         "datePast": "This date has already passed.",
-        "outletScope": "You can only create vouchers for your own outlet.",
+        "outletMissing": "Choose one of your outlets.",
+        "outletScope": "You can only create vouchers for outlets you manage.",
         "outletUnknown": "This outlet does not belong to your shop.",
         "productUnknown": "This product does not belong to your shop.",
         "productNotSold": "This product is not sold at the chosen outlet."
@@ -3986,5 +4002,31 @@
     },
     "columnCount_one": "{{count}} col",
     "columnCount_other": "{{count}} cols"
+  },
+  "catalogueErrors": {
+    "vendorNotApproved": "Your vendor account must be approved before you can add outlets or listings.",
+    "vendorSuspended": "Your shop is suspended, so outlets and listings cannot be changed.",
+    "badgesUnavailable": "A badge you chose is no longer available. Close this form and open it again.",
+    "listingChanged": "Someone changed the update of this listing while this form was open. Close the form and open it again.",
+    "outletRequired": "This listing is sold at more than one of your outlets. Choose the outlet first."
+  },
+  "listingUpdate": {
+    "title": "Listing update",
+    "edit": "Edit update",
+    "withdraw": "Withdraw update",
+    "withdrawing": "Withdrawing…",
+    "withdrawn": "Update withdrawn.",
+    "withdrawFailed": "Could not withdraw the update. Please try again.",
+    "withdrawConfirm": "Withdraw this update? The current listing stays as it is.",
+    "status": {
+      "pending_review": "Update in review",
+      "change_requested": "Update needs changes",
+      "rejected": "Update rejected"
+    },
+    "description": {
+      "pending_review": "Customers see the current version until an admin approves these changes.",
+      "change_requested": "Edit the update to send it again. Customers still see the current version.",
+      "rejected": "Customers still see the current version. You can edit the listing to send a new update."
+    }
   }
 }

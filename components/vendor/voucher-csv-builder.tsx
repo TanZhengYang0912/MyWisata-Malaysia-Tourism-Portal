@@ -53,7 +53,7 @@ interface Props {
   outlets: Option[];
   products: Option[];
   isOutletManager?: boolean;
-  assignedOutletId?: string;
+  assignedOutletIds?: string[];
   drafts: VoucherCsvDraftRecord[];
   initialDraft?: VoucherCsvDraftRecord | null;
   onLoadDraft: (id: string) => Promise<VoucherCsvDraftRecord | null>;
@@ -84,9 +84,11 @@ function defaultVoucherCsvDraft(): VoucherCsvDraft {
   return { ...emptyVoucherCsvDraft(), validFrom: defaults.from, validUntil: defaults.to };
 }
 
-function scopeDocument(document: VoucherCsvDraftDocument, isOutletManager: boolean, assignedOutletId?: string) {
-  if (!isOutletManager || !assignedOutletId) return document;
-  return { ...document, rows: document.rows.map((row) => ({ ...row, outletId: assignedOutletId })) };
+/** A manager's only outlet is filled in; with several, an outlet that is not assigned any more has to be chosen again. */
+function scopeDocument(document: VoucherCsvDraftDocument, isOutletManager: boolean, assignedOutletIds?: string[]) {
+  if (!isOutletManager || !assignedOutletIds?.length) return document;
+  const onlyOutletId = assignedOutletIds.length === 1 ? assignedOutletIds[0] : null;
+  return { ...document, rows: document.rows.map((row) => ({ ...row, outletId: onlyOutletId ?? (assignedOutletIds.includes(row.outletId) ? row.outletId : '') })) };
 }
 
 function formatSavedAt(value: string | undefined, locale: AppLocale, translate: TFunction) {
@@ -100,7 +102,7 @@ export default function VoucherCsvBuilder({
   outlets,
   products,
   isOutletManager = false,
-  assignedOutletId,
+  assignedOutletIds,
   drafts,
   initialDraft,
   onLoadDraft,
@@ -111,9 +113,10 @@ export default function VoucherCsvBuilder({
 }: Props) {
   const { t, i18n } = useTranslation('vendor');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
-  const assignedOutlet = outlets.find((outlet) => outlet.id === assignedOutletId);
+  const choosesOutlet = isOutletManager && (assignedOutletIds?.length ?? 0) > 1;
+  const assignedOutlet = outlets.find((outlet) => outlet.id === assignedOutletIds?.[0]);
   const [document, setDocument] = useState<VoucherCsvDraftDocument>(() =>
-    scopeDocument(initialDraft?.document || blankDocument(t('voucher.csv.untitledBatch')), isOutletManager, assignedOutletId),
+    scopeDocument(initialDraft?.document || blankDocument(t('voucher.csv.untitledBatch')), isOutletManager, assignedOutletIds),
   );
   const [draftId, setDraftId] = useState(initialDraft?.id);
   const [draftVersion, setDraftVersion] = useState(initialDraft?.draftVersion);
@@ -128,8 +131,8 @@ export default function VoucherCsvBuilder({
   const [rowErrors, setRowErrors] = useState<Record<number, VoucherRowIssue[]>>({});
   const [previewOpen, setPreviewOpen] = useState(false);
 
-  const summary = useMemo(() => summarizeVoucherCsvDraft(document), [document]);
-  const liveErrors = useMemo(() => validateVoucherCsvDrafts(document.rows), [document.rows]);
+  const summary = useMemo(() => summarizeVoucherCsvDraft(document, choosesOutlet), [choosesOutlet, document]);
+  const liveErrors = useMemo(() => validateVoucherCsvDrafts(document.rows, choosesOutlet), [choosesOutlet, document.rows]);
   const codePreview = useMemo(() => {
     if (!document.autoGenerate || !document.codePrefix || summary.blankCodes === 0) return null;
     try {
@@ -141,11 +144,11 @@ export default function VoucherCsvBuilder({
 
   const updateDocument = useCallback(
     (update: (current: VoucherCsvDraftDocument) => VoucherCsvDraftDocument) => {
-      setDocument((current) => scopeDocument(update(current), isOutletManager, assignedOutletId));
+      setDocument((current) => scopeDocument(update(current), isOutletManager, assignedOutletIds));
       setDirty(true);
       setMessage('');
     },
-    [assignedOutletId, isOutletManager],
+    [assignedOutletIds, isOutletManager],
   );
 
   function updateRow(index: number, field: keyof VoucherCsvDraft, value: string) {
@@ -184,7 +187,7 @@ export default function VoucherCsvBuilder({
     try {
       const loaded = await onLoadDraft(id);
       if (!loaded) return;
-      setDocument(scopeDocument(loaded.document, isOutletManager, assignedOutletId));
+      setDocument(scopeDocument(loaded.document, isOutletManager, assignedOutletIds));
       setDraftId(loaded.id);
       setDraftVersion(loaded.draftVersion);
       setSavedAt(loaded.updatedAt);
@@ -206,11 +209,11 @@ export default function VoucherCsvBuilder({
       try {
         const saved = await onSaveDraft({
           id: draftId,
-          document: normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletId)),
+          document: normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletIds)),
           expectedDraftVersion: draftVersion,
         });
         if (!saved) return false;
-        setDocument(scopeDocument(saved.document, isOutletManager, assignedOutletId));
+        setDocument(scopeDocument(saved.document, isOutletManager, assignedOutletIds));
         setDraftId(saved.id);
         setDraftVersion(saved.draftVersion);
         setSavedAt(saved.updatedAt);
@@ -225,7 +228,7 @@ export default function VoucherCsvBuilder({
         setSaving(false);
       }
     },
-    [assignedOutletId, document, draftId, draftVersion, isOutletManager, onBack, onSaveDraft, t],
+    [assignedOutletIds, document, draftId, draftVersion, isOutletManager, onBack, onSaveDraft, t],
   );
 
   const closeBuilder = useCallback(async () => {
@@ -262,7 +265,7 @@ export default function VoucherCsvBuilder({
   }, [closeBuilder, open, previewOpen]);
 
   function requestPreview() {
-    const nextErrors = validateVoucherCsvDrafts(document.rows);
+    const nextErrors = validateVoucherCsvDrafts(document.rows, choosesOutlet);
     if (Object.keys(nextErrors).length) {
       setRowErrors(nextErrors);
       setError(t('voucher.csv.fixRows'));
@@ -281,7 +284,7 @@ export default function VoucherCsvBuilder({
   async function discardDraft() {
     if (!draftId || !(await confirm(t('voucher.csv.discardConfirm')))) return;
     if (await onDeleteDraft(draftId)) {
-      setDocument(scopeDocument(blankDocument(t('voucher.csv.untitledBatch')), isOutletManager, assignedOutletId));
+      setDocument(scopeDocument(blankDocument(t('voucher.csv.untitledBatch')), isOutletManager, assignedOutletIds));
       setDraftId(undefined);
       setDraftVersion(undefined);
       setSavedAt(undefined);
@@ -460,7 +463,7 @@ export default function VoucherCsvBuilder({
           </label>
           <label className="text-xs font-semibold text-foreground">
             {t('voucher.csv.outlet')}
-            {isOutletManager ? (
+            {isOutletManager && !choosesOutlet ? (
               <span className={`${mobileInputClass} flex items-center bg-muted/45 text-muted-foreground`}>
                 {assignedOutlet?.name || t('voucher.form.assignedOutlet')}
               </span>
@@ -470,7 +473,7 @@ export default function VoucherCsvBuilder({
                 onChange={(event) => updateRow(index, 'outletId', event.target.value)}
                 className={mobileSelectClass}
               >
-                {renderSelectOptions(outlets, t('voucher.csv.allOutlets'))}
+                {renderSelectOptions(outlets, t(choosesOutlet ? 'voucher.form.chooseOutlet' : 'voucher.csv.allOutlets'))}
               </select>
             )}
           </label>
@@ -860,7 +863,7 @@ export default function VoucherCsvBuilder({
                         className={`${cellInputClass} tabular-nums`}
                       />
 
-                      {isOutletManager ? (
+                      {isOutletManager && !choosesOutlet ? (
                         <div className="flex h-11 items-center truncate bg-muted/35 px-2.5 text-xs text-muted-foreground">
                           {assignedOutlet?.name || t('voucher.form.assignedOutlet')}
                         </div>
@@ -870,7 +873,7 @@ export default function VoucherCsvBuilder({
                           onChange={(event) => updateRow(index, 'outletId', event.target.value)}
                           className={cellSelectClass}
                         >
-                          {renderSelectOptions(outlets, t('voucher.csv.allOutlets'))}
+                          {renderSelectOptions(outlets, t(choosesOutlet ? 'voucher.form.chooseOutlet' : 'voucher.csv.allOutlets'))}
                         </select>
                       )}
 
@@ -1056,7 +1059,7 @@ export default function VoucherCsvBuilder({
                   type="button"
                   onClick={() => {
                     setPreviewOpen(false);
-                    onUseCsv(normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletId)), draftId);
+                    onUseCsv(normalizeVoucherCsvDraft(scopeDocument(document, isOutletManager, assignedOutletIds)), draftId);
                   }}
                 >
                   {t('voucher.csv.continueUpload')}

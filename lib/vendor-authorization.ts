@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { activeEventStaffLocationIds } from '@/lib/events/event-staff';
+import { vendorNotApproved } from '@/lib/vendor/approval-gate';
 
 export type VendorRole = 'vendor_owner' | 'outlet_manager' | 'event_staff';
 
@@ -180,7 +181,7 @@ export async function authorizeVendor(
     if (vendor.status === 'suspended') {
       if (!options.allowSuspended) return { ok: false, response: VENDOR_SUSPENDED() };
     } else if (options.requireApproved && vendor.status !== 'approved') {
-      return { ok: false, response: apiFail('FORBIDDEN', 'Vendor operations require an approved merchant', 403) };
+      return { ok: false, response: vendorNotApproved() };
     }
     let outletIds: string[] = [];
     if (options.includeOutlets !== false) {
@@ -253,19 +254,9 @@ export async function authorizeOutlet(
  */
 export async function authorizeVendorProductWrite(
   vendorId: string,
-  options: { allowOwnerSetup?: boolean; allowOwnerContent?: boolean } = {},
+  options: { allowOwnerContent?: boolean } = {},
 ): Promise<AccessResult> {
-  const result = await authorizeVendor(vendorId);
-  if (!result.ok || !result.access.isOwner) return result;
-  const ownerStatuses = [
-    ...(options.allowOwnerSetup ? ['pending', 'rejected'] : []),
-    ...(options.allowOwnerContent ? ['approved'] : []),
-  ];
-  if (ownerStatuses.length) {
-    const { data, error } = await result.access.authDb.from('vendors')
-      .select('status').eq('id', vendorId).maybeSingle();
-    if (error) return { ok: false, response: authDbFail('vendor status lookup failed', error) };
-    if (data && ownerStatuses.includes(data.status)) return result;
-  }
+  const result = await authorizeVendor(vendorId, undefined, { requireApproved: true });
+  if (!result.ok || !result.access.isOwner || options.allowOwnerContent) return result;
   return { ok: false, response: apiFail('FORBIDDEN', 'Product changes require an assigned outlet manager', 403) };
 }

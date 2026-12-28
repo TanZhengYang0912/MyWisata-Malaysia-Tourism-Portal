@@ -44,6 +44,7 @@ const INTENTIONAL_IDENTICAL_VALUES = {
     "affiliate.mobileStatusLine",
     "catalogue.entity.outlet",
     "catalogue.fields.vendor",
+    "catalogue.submission.typeSlugs.nyonya",
     "chatbot.categories.vendor",
     "chatReports.fallback.outlet",
     "chatReports.fields.status",
@@ -53,6 +54,7 @@ const INTENTIONAL_IDENTICAL_VALUES = {
     "eventRegistrations.filters.status",
     "kyc.documents.national_id",
     "kyc.resolution.status",
+    "managementReports.columns.median",
     "navigation.KYC Review",
     "ui.support.sort.status",
     "ui.support.statusLabel",
@@ -224,7 +226,7 @@ function callsBoundTranslator(source: string): boolean {
 
 describe("admin component sitewide i18n contract", () => {
   it("covers every Admin route with its own or delegated translation binding", () => {
-    expect(ADMIN_ROUTE_I18N_FILES).toHaveLength(46);
+    expect(ADMIN_ROUTE_I18N_FILES).toHaveLength(48);
     for (const file of ADMIN_ROUTE_I18N_FILES) {
       const source = read(file);
       if (file === "app/admin/page.tsx") {

@@ -484,6 +484,10 @@
           "title": "Baucar ditolak",
           "body": "{{entityName}} telah ditolak."
         },
+        "voucherReturned": {
+          "title": "Baucar kembali menjadi draf",
+          "body": "Pemilik tidak membuat keputusan tentang {{entityName}} dalam 7 hari. Anda boleh menghantarnya semula."
+        },
         "refundApproved": {
           "title": "Bayaran balik diluluskan",
           "body": "Bayaran balik untuk {{orderReference}} telah diluluskan. Jangan serahkan pesanan ini."
@@ -499,6 +503,26 @@
         "promotionResumed": {
           "title": "Promosi acara anda dipaparkan semula",
           "body": "{{promotionTitle}}. Pelanggan boleh melihatnya semula."
+        },
+        "badgesApproved": {
+          "title": "Lencana diluluskan",
+          "body": "Pelanggan kini melihat lencana yang anda pilih untuk {{entityName}}."
+        },
+        "badgesRejected": {
+          "title": "Lencana tidak diluluskan",
+          "body": "Lencana yang anda pilih untuk {{entityName}} tidak diluluskan."
+        },
+        "listingUpdateApproved": {
+          "title": "Kemas kini penyenaraian diluluskan",
+          "body": "Perubahan anda pada {{entityName}} kini disiarkan."
+        },
+        "listingUpdateRejected": {
+          "title": "Kemas kini penyenaraian ditolak",
+          "body": "Perubahan anda pada {{entityName}} ditolak. Versi semasa kekal disiarkan."
+        },
+        "listingUpdateChangeRequested": {
+          "title": "Kemas kini penyenaraian perlu diubah",
+          "body": "Kemas kini anda untuk {{entityName}} perlu diubah. Versi semasa kekal disiarkan."
         }
       },
       "orderRefund": {
@@ -823,5 +847,34 @@
     "duplicate_listing": "Penyenaraian pendua",
     "image_problem": "Masalah imej",
     "other": "Lain-lain"
+  },
+  "listingChanges": {
+    "live": "Semasa",
+    "proposed": "Dicadangkan",
+    "empty": "Kosong",
+    "yes": "Ya",
+    "no": "Tidak",
+    "photo": "Foto baharu {{number}}",
+    "fields": {
+      "name": "Nama",
+      "cover_url": "Foto muka depan",
+      "gallery": "Foto untuk ditambah",
+      "description": "Penerangan",
+      "category_id": "Kategori",
+      "type_slugs": "Jenis produk",
+      "tags": "Tag",
+      "product_type": "Jenis",
+      "requires_booking": "Perlu tempahan",
+      "default_capacity": "Kapasiti tempahan lalai",
+      "ticket_entry_policy": "Dasar kemasukan",
+      "ticket_entry_limit": "Kemasukan setiap tiket",
+      "ticket_validity_days": "Sah selama (hari)",
+      "digital_asset_url": "Fail muat turun"
+    },
+    "entryPolicies": {
+      "single_entry": "Tiket sekali guna",
+      "group_entry": "Tiket kumpulan",
+      "multi_entry": "Pas pelbagai kemasukan"
+    }
   }
 }

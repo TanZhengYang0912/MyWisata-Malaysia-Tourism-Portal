@@ -105,7 +105,8 @@
     "Wallet Hub": "Hab Dompet",
     "Finance Reports": "Laporan Dana",
     "Chat Moderation": "Kawal Sembang",
-    "Affiliate & Bot": "Afiliasi & Bot"
+    "Affiliate & Bot": "Afiliasi & Bot",
+    "Management Reports": "Laporan"
   },
   "navigationSections": {
     "workspace": "Ruang kerja",
@@ -799,6 +800,7 @@
         "vendorResubmitted": "Peniaga menghantar semula permohonan",
         "voucherVendorApprove": "Pemilik meluluskan baucar",
         "voucherVendorReject": "Pemilik menolak baucar",
+        "voucherVendorExpired": "Baucar kembali menjadi draf selepas 7 hari tanpa keputusan pemilik",
         "walletAdjusted": "Melaraskan baki dompet",
         "walletRefunded": "Memulangkan bayaran ke dompet",
         "withdrawalRejected": "Menolak pengeluaran",
@@ -806,7 +808,13 @@
         "withdrawalEscalated": "Mengeskalasi pengeluaran",
         "withdrawalPayoutReconciled": "Menyemak bayaran dengan perkhidmatan bank",
         "withdrawalPaidTransferReversed": "Pengeluaran yang dibayar telah dipulangkan",
-        "withdrawalRiskOverridden": "Melepaskan pengeluaran selepas semakan risiko"
+        "withdrawalRiskOverridden": "Melepaskan pengeluaran selepas semakan risiko",
+        "badgeActivated": "Menghidupkan lencana cawangan",
+        "badgeCreated": "Menambah lencana cawangan",
+        "badgeDeactivated": "Mematikan lencana cawangan",
+        "badgeRenamed": "Menukar nama lencana cawangan",
+        "outletBadgesApprove": "Meluluskan lencana cawangan",
+        "outletBadgesReject": "Menolak lencana cawangan"
       },
       "fieldLabels": {
         "status": "Status",
@@ -825,7 +833,12 @@
         "roleName": "Nama peranan",
         "moduleKeys": "Modul",
         "permissionKeys": "Kebenaran",
-        "isActive": "Peranan aktif"
+        "isActive": "Peranan aktif",
+        "badges": "Lencana",
+        "requestedBadges": "Lencana yang diminta",
+        "labelEn": "Nama Bahasa Inggeris",
+        "labelMs": "Nama Bahasa Melayu",
+        "labelZh": "Nama Bahasa Cina"
       },
       "valueLabels": {
         "missing": "Tidak direkodkan",
@@ -1284,7 +1297,8 @@
       "listing": "Senarai",
       "outlet": "Outlet",
       "voucher": "Baucar",
-      "hotelProfile": "Profil hotel"
+      "hotelProfile": "Profil hotel",
+      "listingUpdate": "Kemas kini penyenaraian"
     },
     "errors": {
       "actionFailed": "Tindakan semakan gagal",
@@ -1335,14 +1349,16 @@
         "batchTitle": "Tolak {{count}} item dipilih?",
         "batchTitle_one": "Tolak {{count}} item dipilih?",
         "batchTitle_other": "Tolak {{count}} item dipilih?",
-        "impact": "Penyerahan ini tidak akan disiarkan. Vendor akan dimaklumkan sebabnya."
+        "impact": "Penyerahan ini tidak akan disiarkan. Vendor akan dimaklumkan sebabnya.",
+        "updateImpact": "Perubahan ini tidak akan disiarkan. Penyenaraian semasa tidak berubah. Peniaga akan diberitahu sebabnya."
       },
       "change_requested": {
         "title": "Minta perubahan untuk “{{name}}”?",
         "batchTitle": "Minta perubahan untuk {{count}} item dipilih?",
         "batchTitle_one": "Minta perubahan untuk {{count}} item dipilih?",
         "batchTitle_other": "Minta perubahan untuk {{count}} item dipilih?",
-        "impact": "Vendor boleh menyuntingnya dan menghantarnya semula."
+        "impact": "Vendor boleh menyuntingnya dan menghantarnya semula.",
+        "updateImpact": "Penyenaraian semasa tidak berubah. Peniaga boleh mengedit kemas kini dan menghantarnya semula."
       }
     },
     "hotelDiff": {
@@ -1403,7 +1419,43 @@
         "usageLimit": "Jumlah penggunaan",
         "perCustomer": "Penggunaan setiap pelanggan",
         "listing": "Senarai"
+      },
+      "typeSlugs": {
+        "chinese": "Cina",
+        "malay": "Melayu",
+        "nyonya": "Nyonya / Peranakan",
+        "indian": "India",
+        "mamak": "Mamak / Jalanan",
+        "western": "Barat",
+        "seafood": "Makanan laut",
+        "cafe-dessert": "Kafe / Pencuci mulut",
+        "fusion": "Fusi",
+        "nature": "Alam semula jadi",
+        "adventure": "Pengembaraan",
+        "cultural": "Budaya / Warisan",
+        "nightlife": "Hiburan malam",
+        "wellness": "Kesihatan / Spa",
+        "water": "Air",
+        "sightseeing": "Lawatan / Bersiar-siar",
+        "handicrafts": "Kraftangan",
+        "souvenirs": "Cenderamata",
+        "batik-textiles": "Batik / Tekstil",
+        "fashion": "Fesyen",
+        "jewellery": "Barang kemas",
+        "local-produce": "Hasil tempatan / Makanan",
+        "art-prints": "Seni & Cetakan",
+        "duty-free": "Bebas cukai"
       }
+    },
+    "update": {
+      "title": "Perubahan pada penyenaraian yang sedang disiarkan"
+    },
+    "similar": {
+      "title": "Penyenaraian serupa",
+      "hint": "Kedai dan cawangan yang sama, nama yang serupa. Pastikan ini bukan pendua.",
+      "none": "Tiada penyenaraian serupa ditemui.",
+      "failed": "Penyenaraian serupa tidak dapat disemak. Anda masih boleh membuat keputusan.",
+      "score": "{{percent}}% serupa"
     }
   },
   "chatbot": {
@@ -4825,5 +4877,116 @@
     "explanation": "Sebab",
     "hint": "Sekurang-kurangnya 10 aksara. Vendor akan melihat sebab ini.",
     "waiting": "Menunggu"
+  },
+  "managementReports": {
+    "tabs": {
+      "funnel": "Corong pendaftaran",
+      "turnaround": "Tempoh semakan",
+      "ai": "Penggunaan AI",
+      "reasons": "Sebab penolakan"
+    },
+    "show": "Papar laporan",
+    "empty": "Tiada rekod dalam tempoh ini.",
+    "loadError": "Laporan tidak dapat dimuatkan.",
+    "exported": "Laporan dieksport.",
+    "invalidPeriod": "Pilih tarikh tamat yang sama dengan atau selepas tarikh mula, bukan tarikh akan datang, dan paling banyak {{days}} hari.",
+    "untimedNote": "Keputusan tanpa masa penghantaran yang direkodkan tidak dimasukkan dalam tempoh masa atau angka 2 hari.",
+    "notRecorded": "Tidak direkodkan",
+    "inHours": "{{label}} (jam)",
+    "catalogueItem": "Katalog: {{item}}",
+    "stages": {
+      "submitted": "Dihantar",
+      "information_requested": "Maklumat diminta",
+      "approved": "Diluluskan",
+      "rejected": "Ditolak",
+      "waiting": "Menunggu keputusan"
+    },
+    "queues": {
+      "vendor": "Permohonan vendor",
+      "catalogue": "Katalog (semua jenis)"
+    },
+    "items": {
+      "outlet": "Cawangan",
+      "product": "Penyenaraian",
+      "product_version": "Kemas kini penyenaraian",
+      "voucher": "Baucar",
+      "hotel_profile": "Profil hotel"
+    },
+    "surfaces": {
+      "listing": "Penyenaraian",
+      "business_profile": "Profil perniagaan",
+      "outlet_page": "Halaman cawangan",
+      "inbox_reply": "Balasan peti masuk"
+    },
+    "columns": {
+      "stage": "Peringkat",
+      "inPeriod": "Dalam tempoh ini",
+      "ofSubmitted": "Daripada permohonan yang dihantar dalam tempoh ini",
+      "conversion": "Kadar penukaran",
+      "queue": "Barisan",
+      "decisions": "Keputusan",
+      "median": "Median",
+      "p90": "Persentil ke-90",
+      "average": "Purata",
+      "withinTarget": "Dalam 2 hari",
+      "overTarget": "Lebih 2 hari",
+      "untimed": "Tiada masa penghantaran",
+      "surface": "Bahagian penulisan",
+      "generated": "Draf dijana",
+      "applied": "Digunakan",
+      "discarded": "Dibuang",
+      "undecided": "Tiada pilihan direkodkan",
+      "applyRate": "Kadar penggunaan draf",
+      "withoutDraft": "Permintaan tanpa draf (minimum)",
+      "reason": "Sebab",
+      "vendorInformationRequested": "Permohonan: maklumat diminta",
+      "vendorRejected": "Permohonan: ditolak",
+      "catalogueChangeRequested": "Katalog: perubahan diminta",
+      "catalogueRejected": "Katalog: ditolak",
+      "total": "Jumlah",
+      "share": "Bahagian"
+    }
+  },
+  "outletBadges": {
+    "title": "Lencana cawangan",
+    "requests": "Menunggu kelulusan ({{total}})",
+    "noRequests": "Tiada pilihan lencana yang menunggu.",
+    "current": "Dipaparkan sekarang",
+    "proposed": "Selepas diluluskan",
+    "none": "Tiada",
+    "approveFor": "Luluskan lencana untuk {{name}}",
+    "rejectFor": "Tolak lencana untuk {{name}}",
+    "list": "Senarai lencana",
+    "empty": "Belum ada lencana",
+    "form": {
+      "labelEn": "Nama Bahasa Inggeris",
+      "labelMs": "Nama Bahasa Melayu",
+      "labelZh": "Nama Bahasa Cina",
+      "add": "Tambah lencana",
+      "save": "Simpan nama"
+    },
+    "rename": "Tukar nama",
+    "renameFor": "Tukar nama {{name}}",
+    "turnOn": "Hidupkan",
+    "turnOnFor": "Hidupkan {{name}}",
+    "turnOff": "Matikan",
+    "turnOffFor": "Matikan {{name}}",
+    "turnOffTitle": "Matikan “{{name}}”?",
+    "turnOffImpact": "Pelanggan tidak lagi melihatnya di semua cawangan, dan pemilik tidak boleh memilihnya. Ia kembali apabila dihidupkan semula.",
+    "success": {
+      "approve": "Lencana untuk {{name}} diluluskan",
+      "reject": "Lencana untuk {{name}} ditolak",
+      "added": "Lencana ditambah",
+      "renamed": "Nama lencana ditukar",
+      "on": "Lencana dihidupkan",
+      "off": "Lencana dimatikan"
+    },
+    "errors": {
+      "load": "Senarai ini tidak dapat dimuatkan",
+      "save": "Tidak dapat disimpan. Sila cuba lagi.",
+      "duplicate": "Lencana dengan nama Bahasa Inggeris ini sudah wujud.",
+      "conflict": "Pilihan ini telah berubah atau sudah diputuskan. Semak senarai semula.",
+      "ownVendor": "Anda tidak boleh menyemak vendor yang anda miliki atau urus."
+    }
   }
 }

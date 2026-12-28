@@ -2,7 +2,7 @@ import type { AppLocale } from '@/lib/i18n/locale';
 import { emailLocale } from '@/lib/email/copy';
 // P4 — Member 4: AI-drafted vendor approval (welcome) emails. Same
 // provider/key/model/timeout convention as lib/recommendations/invite-draft.ts
-// (Gemini, process.env.LLM_API_KEY, gemini-flash-lite-latest) — a different
+// (Gemini, process.env.LLM_API_KEY, the fixed model in lib/ai/models.ts) — a different
 // system prompt/framing, so it's its own module.
 //
 // Advisory only, by construction: this returns a draft. Nothing in this
@@ -18,8 +18,9 @@ import { emailLocale } from '@/lib/email/copy';
 // link right.
 
 import { prepareExternalText } from '@/lib/chatbot/pii';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
-const DRAFT_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const DRAFT_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const DRAFT_TIMEOUT_MS = 15_000;
 
 // Same address already used on order receipts (lib/pdf/receipt.ts,

@@ -105,7 +105,8 @@
     "Wallet Hub": "Wallet Hub",
     "Finance Reports": "Finance Reports",
     "Chat Moderation": "Chat Moderation",
-    "Affiliate & Bot": "Affiliate & Bot"
+    "Affiliate & Bot": "Affiliate & Bot",
+    "Management Reports": "Reports"
   },
   "navigationSections": {
     "workspace": "Workspace",
@@ -799,6 +800,7 @@
         "vendorResubmitted": "A vendor sent the application again",
         "voucherVendorApprove": "The owner approved a voucher",
         "voucherVendorReject": "The owner rejected a voucher",
+        "voucherVendorExpired": "A voucher returned to draft after 7 days without an owner decision",
         "walletAdjusted": "Adjusted a wallet balance",
         "walletRefunded": "Refunded to a wallet",
         "withdrawalRejected": "Rejected a withdrawal",
@@ -806,7 +808,13 @@
         "withdrawalEscalated": "Escalated a withdrawal",
         "withdrawalPayoutReconciled": "Checked the payout with the bank service",
         "withdrawalPaidTransferReversed": "A paid withdrawal was returned",
-        "withdrawalRiskOverridden": "Released a withdrawal after a risk check"
+        "withdrawalRiskOverridden": "Released a withdrawal after a risk check",
+        "badgeActivated": "Turned on an outlet badge",
+        "badgeCreated": "Added an outlet badge",
+        "badgeDeactivated": "Turned off an outlet badge",
+        "badgeRenamed": "Renamed an outlet badge",
+        "outletBadgesApprove": "Approved outlet badges",
+        "outletBadgesReject": "Rejected outlet badges"
       },
       "fieldLabels": {
         "status": "Status",
@@ -825,7 +833,12 @@
         "roleName": "Role name",
         "moduleKeys": "Modules",
         "permissionKeys": "Permissions",
-        "isActive": "Role active"
+        "isActive": "Role active",
+        "badges": "Badges",
+        "requestedBadges": "Requested badges",
+        "labelEn": "English name",
+        "labelMs": "Malay name",
+        "labelZh": "Chinese name"
       },
       "valueLabels": {
         "missing": "Not recorded",
@@ -1284,7 +1297,8 @@
       "listing": "Listing",
       "outlet": "Outlet",
       "voucher": "Voucher",
-      "hotelProfile": "Hotel profile"
+      "hotelProfile": "Hotel profile",
+      "listingUpdate": "Listing update"
     },
     "errors": {
       "actionFailed": "Review action failed",
@@ -1335,14 +1349,16 @@
         "batchTitle": "Reject {{count}} selected items?",
         "batchTitle_one": "Reject {{count}} selected item?",
         "batchTitle_other": "Reject {{count}} selected items?",
-        "impact": "This submission will not go live. The vendor is told why."
+        "impact": "This submission will not go live. The vendor is told why.",
+        "updateImpact": "The changes will not go live. The current listing stays as it is. The vendor is told why."
       },
       "change_requested": {
         "title": "Request changes to “{{name}}”?",
         "batchTitle": "Request changes to {{count}} selected items?",
         "batchTitle_one": "Request changes to {{count}} selected item?",
         "batchTitle_other": "Request changes to {{count}} selected items?",
-        "impact": "The vendor can edit it and submit it again."
+        "impact": "The vendor can edit it and submit it again.",
+        "updateImpact": "The current listing stays as it is. The vendor can edit the update and submit it again."
       }
     },
     "hotelDiff": {
@@ -1403,7 +1419,43 @@
         "usageLimit": "Total uses",
         "perCustomer": "Uses per customer",
         "listing": "Listing"
+      },
+      "typeSlugs": {
+        "chinese": "Chinese",
+        "malay": "Malay",
+        "nyonya": "Nyonya / Peranakan",
+        "indian": "Indian",
+        "mamak": "Mamak / Street",
+        "western": "Western",
+        "seafood": "Seafood",
+        "cafe-dessert": "Café / Dessert",
+        "fusion": "Fusion",
+        "nature": "Nature",
+        "adventure": "Adventure",
+        "cultural": "Cultural / Heritage",
+        "nightlife": "Nightlife",
+        "wellness": "Wellness / Spa",
+        "water": "Water",
+        "sightseeing": "Sightseeing / Tours",
+        "handicrafts": "Handicrafts",
+        "souvenirs": "Souvenirs",
+        "batik-textiles": "Batik / Textiles",
+        "fashion": "Fashion",
+        "jewellery": "Jewellery",
+        "local-produce": "Local Produce / Food",
+        "art-prints": "Art & Prints",
+        "duty-free": "Duty-Free"
       }
+    },
+    "update": {
+      "title": "Changes to a live listing"
+    },
+    "similar": {
+      "title": "Similar listings",
+      "hint": "Same shop and outlet, similar name. Check that this is not a duplicate.",
+      "none": "No similar listings found.",
+      "failed": "Could not check for similar listings. You can still decide.",
+      "score": "{{percent}}% similar"
     }
   },
   "chatbot": {
@@ -4825,5 +4877,116 @@
     "explanation": "Reason",
     "hint": "At least 10 characters. The vendor sees this reason.",
     "waiting": "Waiting"
+  },
+  "managementReports": {
+    "tabs": {
+      "funnel": "Onboarding funnel",
+      "turnaround": "Review turnaround",
+      "ai": "AI usage",
+      "reasons": "Rejection reasons"
+    },
+    "show": "Show report",
+    "empty": "No records in this period.",
+    "loadError": "The report could not be loaded.",
+    "exported": "Report exported.",
+    "invalidPeriod": "Choose an end date on or after the start date, not in the future, and at most {{days}} days in total.",
+    "untimedNote": "Decisions with no recorded submission time are not included in the times or the 2-day figures.",
+    "notRecorded": "Not recorded",
+    "inHours": "{{label}} (hours)",
+    "catalogueItem": "Catalogue: {{item}}",
+    "stages": {
+      "submitted": "Submitted",
+      "information_requested": "Information requested",
+      "approved": "Approved",
+      "rejected": "Rejected",
+      "waiting": "Waiting for a decision"
+    },
+    "queues": {
+      "vendor": "Vendor applications",
+      "catalogue": "Catalogue (all types)"
+    },
+    "items": {
+      "outlet": "Outlets",
+      "product": "Listings",
+      "product_version": "Listing updates",
+      "voucher": "Vouchers",
+      "hotel_profile": "Hotel profiles"
+    },
+    "surfaces": {
+      "listing": "Listings",
+      "business_profile": "Business profile",
+      "outlet_page": "Outlet page",
+      "inbox_reply": "Inbox replies"
+    },
+    "columns": {
+      "stage": "Stage",
+      "inPeriod": "In this period",
+      "ofSubmitted": "Of applications submitted in this period",
+      "conversion": "Conversion rate",
+      "queue": "Queue",
+      "decisions": "Decisions",
+      "median": "Median",
+      "p90": "90th percentile",
+      "average": "Average",
+      "withinTarget": "Within 2 days",
+      "overTarget": "Over 2 days",
+      "untimed": "No submission time",
+      "surface": "Writing area",
+      "generated": "Drafts generated",
+      "applied": "Applied",
+      "discarded": "Discarded",
+      "undecided": "No choice recorded",
+      "applyRate": "Apply rate",
+      "withoutDraft": "Requests without a draft (minimum)",
+      "reason": "Reason",
+      "vendorInformationRequested": "Applications: information requested",
+      "vendorRejected": "Applications: rejected",
+      "catalogueChangeRequested": "Catalogue: changes requested",
+      "catalogueRejected": "Catalogue: rejected",
+      "total": "Total",
+      "share": "Share"
+    }
+  },
+  "outletBadges": {
+    "title": "Outlet badges",
+    "requests": "Waiting for approval ({{total}})",
+    "noRequests": "No badge choices are waiting.",
+    "current": "Shown now",
+    "proposed": "After approval",
+    "none": "None",
+    "approveFor": "Approve badges for {{name}}",
+    "rejectFor": "Reject badges for {{name}}",
+    "list": "Badge list",
+    "empty": "No badges yet",
+    "form": {
+      "labelEn": "English name",
+      "labelMs": "Malay name",
+      "labelZh": "Chinese name",
+      "add": "Add badge",
+      "save": "Save names"
+    },
+    "rename": "Rename",
+    "renameFor": "Rename {{name}}",
+    "turnOn": "Turn on",
+    "turnOnFor": "Turn on {{name}}",
+    "turnOff": "Turn off",
+    "turnOffFor": "Turn off {{name}}",
+    "turnOffTitle": "Turn off “{{name}}”?",
+    "turnOffImpact": "Customers stop seeing it on every outlet, and owners can no longer choose it. Turning it on again brings it back.",
+    "success": {
+      "approve": "Badges approved for {{name}}",
+      "reject": "Badges rejected for {{name}}",
+      "added": "Badge added",
+      "renamed": "Badge renamed",
+      "on": "Badge turned on",
+      "off": "Badge turned off"
+    },
+    "errors": {
+      "load": "Could not load this list",
+      "save": "Could not save. Please try again.",
+      "duplicate": "A badge with this English name already exists.",
+      "conflict": "This choice changed or was already decided. Check the list again.",
+      "ownVendor": "You cannot review a vendor you own or manage."
+    }
   }
 }

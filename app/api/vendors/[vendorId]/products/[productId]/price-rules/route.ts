@@ -1,7 +1,7 @@
 import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
 import { priceRuleCreateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
-import { getScopedProduct } from '@/lib/vendor/product-scope';
+import { getScopedProduct, needsOutletChoice } from '@/lib/vendor/product-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string }> }
@@ -27,9 +27,12 @@ export async function POST(request: Request, { params }: Props) {
   if (!access.ok) return access.response;
   const parsed = await parseBody(request, priceRuleCreateSchema);
   if (!parsed.ok) return parsed.response;
-  const { data: product, outlet } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, access.access.outletIds, 'id');
-  if (!product || !outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
   const body = parsed.data;
+  const { outletIds } = access.access;
+  if (body.outletId && !outletIds.includes(body.outletId)) return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
+  const { data: product, outlet } = await getScopedProduct<{ id: string }>(access.access.serviceDb, vendorId, productId, outletIds, 'id', body.outletId);
+  if (!product || !outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
+  if (!body.outletId && needsOutletChoice(product, outletIds)) return apiFail('OUTLET_REQUIRED', 'Choose the outlet this pricing rule is for.', 409);
   const { data, error } = await access.access.serviceDb.from('price_rules').insert({
     product_id: productId,
     // The listing may also be sold at outlets run by other managers, who set their own prices.

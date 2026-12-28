@@ -24,10 +24,12 @@ import { ReviewRefreshStatus } from '@/components/admin/review-refresh-status';
 
 type ReviewItem = {
   id: string;
-  entityType: 'outlet' | 'product' | 'voucher' | 'hotel_profile';
+  entityType: 'outlet' | 'product' | 'product_version' | 'voucher' | 'hotel_profile';
   entityLabel: string;
   live?: Record<string, unknown> | null;
   updated_at: string;
+  /** A listing update also changes version when the live listing does, so its own time is separate. */
+  submitted_at?: string;
   proposed?: Record<string, unknown> | null;
   context: string;
   vendor_id: string;
@@ -42,6 +44,7 @@ type ReviewItem = {
 const labelKeys: Record<ReviewItem['entityType'], string> = {
   outlet: 'catalogue.entity.outlet',
   product: 'catalogue.entity.listing',
+  product_version: 'catalogue.entity.listingUpdate',
   voucher: 'catalogue.entity.voucher',
   hotel_profile: 'catalogue.entity.hotelProfile',
 };
@@ -74,7 +77,7 @@ export default function CatalogueReviewPage() {
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(10);
   const [total, setTotal] = useState(0);
   const [totalPages, setTotalPages] = useState(0);
-  const [counts, setCounts] = useState({ all: 0, outlet: 0, product: 0, voucher: 0, hotel_profile: 0 });
+  const [counts, setCounts] = useState<Partial<Record<'all' | ReviewItem['entityType'], number>>>({});
 
   const load = useCallback(async (signal?: AbortSignal): Promise<ReviewItem[] | null> => {
     if (!signal) setLoading(true);
@@ -93,7 +96,7 @@ export default function CatalogueReviewPage() {
         setSelectedIds(new Set());
         setTotal(nextTotal);
         setTotalPages(nextTotalPages);
-        setCounts(payload.data?.counts ?? { all: 0, outlet: 0, product: 0, voucher: 0, hotel_profile: 0 });
+        setCounts(payload.data?.counts ?? {});
         setPage(Math.max(1, nextTotalPages));
         return [];
       }
@@ -103,7 +106,7 @@ export default function CatalogueReviewPage() {
       setSelectedIds((current) => new Set([...current].filter((key) => currentKeys.has(key))));
       setTotal(nextTotal);
       setTotalPages(nextTotalPages);
-      setCounts(payload.data?.counts ?? { all: 0, outlet: 0, product: 0, voucher: 0, hotel_profile: 0 });
+      setCounts(payload.data?.counts ?? {});
       return nextItems;
     } catch (reason) {
       if (signal) throw reason;
@@ -243,7 +246,7 @@ export default function CatalogueReviewPage() {
 
   const visible = items;
   // The waiting time counts from the last change, so the date next to it does too.
-  const submittedDate = (item: ReviewItem) => new Date(item.updated_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
+  const submittedDate = (item: ReviewItem) => new Date(item.submitted_at ?? item.updated_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
   const selectedItems = useMemo(
     () => visible.filter((item) => selectedIds.has(selectionKey(item))),
     [visible, selectedIds]
@@ -289,6 +292,7 @@ export default function CatalogueReviewPage() {
               <RefreshCw size={14} />{t('actions.refresh')}
             </Button>
             <Button asChild variant="outline" size="sm"><Link href="/admin/catalogue/hotel-amenities">{t('hotelAmenities.manage')}</Link></Button>
+            <Button asChild variant="outline" size="sm"><Link href="/admin/catalogue/badges">{t('outletBadges.title')}</Link></Button>
           </>
         )}
       />
@@ -298,7 +302,7 @@ export default function CatalogueReviewPage() {
             value={filter}
             ariaLabel="catalogue.accessibility.itemType"
             fullWidth={false}
-            items={(['all', 'outlet', 'product', 'voucher', 'hotel_profile'] as const).map((value) => ({ value, label: value === 'all' ? t('catalogue.filters.allItems') : t(labelKeys[value]), count: counts[value] }))}
+            items={(['all', 'outlet', 'product', 'product_version', 'voucher', 'hotel_profile'] as const).map((value) => ({ value, label: value === 'all' ? t('catalogue.filters.allItems') : t(labelKeys[value]), count: counts[value] ?? 0 }))}
             onChange={(value) => {
               if (value === filter) return;
               lookupRequest.current?.abort();
@@ -348,7 +352,7 @@ export default function CatalogueReviewPage() {
               <span>{t('reviewReason.waiting')}</span>
               <span className="text-right">{t('catalogue.columns.action')}</span>
             </div>
-            {loading ? <div className="space-y-3 p-5">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-xl bg-muted" />)}</div> : visible.length === 0 ? <div className="px-6 py-20 text-center text-sm text-muted-foreground"><ClipboardCheck className="mx-auto mb-3 opacity-30" size={36} /><p>{t('catalogue.empty')}</p></div> : <div className="divide-y divide-border">{visible.map((item) => { const key = selectionKey(item); return <article key={key} className="grid gap-3 px-4 py-4 lg:grid-cols-[36px_110px_minmax(180px,1.5fr)_minmax(140px,1fr)_110px_150px_90px] lg:items-center lg:gap-4 lg:px-5"><div><input type="checkbox" aria-label={t('catalogue.accessibility.selectItem', { item: item.entityLabel })} checked={selectedIds.has(key)} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); if (event.target.checked) next.add(key); else next.delete(key); return next; })} /></div><div><StatusBadge status={t(labelKeys[item.entityType])} /></div><div className="min-w-0"><p className="truncate font-semibold text-foreground">{item.entityLabel}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.display_id || item.id} · {item.context || t('catalogue.fallback.noLocation')}</p></div><div className="min-w-0"><p className="truncate text-sm font-medium text-foreground">{item.vendors?.name || t('catalogue.fallback.unknownVendor')}</p><p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{t('catalogue.status.pendingReview')}</p></div><div className="text-sm text-muted-foreground">{submittedDate(item)}</div><div className="text-sm text-muted-foreground"><ReviewWait since={item.updated_at} now={loadedAt} /></div><div className="flex justify-end gap-1"><button type="button" title={t('catalogue.actions.openReview')} onClick={() => setActive(item)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-primary"><Eye size={16} /></button><button type="button" title={t('batchActions.approve')} disabled={!!busy} onClick={() => review(item, 'approve')} className="rounded-lg p-2 text-primary hover:bg-secondary disabled:opacity-40"><Check size={16} /></button></div></article>; })}</div>}
+            {loading ? <div className="space-y-3 p-5">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-xl bg-muted" />)}</div> : visible.length === 0 ? <div className="px-6 py-20 text-center text-sm text-muted-foreground"><ClipboardCheck className="mx-auto mb-3 opacity-30" size={36} /><p>{t('catalogue.empty')}</p></div> : <div className="divide-y divide-border">{visible.map((item) => { const key = selectionKey(item); return <article key={key} className="grid gap-3 px-4 py-4 lg:grid-cols-[36px_110px_minmax(180px,1.5fr)_minmax(140px,1fr)_110px_150px_90px] lg:items-center lg:gap-4 lg:px-5"><div><input type="checkbox" aria-label={t('catalogue.accessibility.selectItem', { item: item.entityLabel })} checked={selectedIds.has(key)} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); if (event.target.checked) next.add(key); else next.delete(key); return next; })} /></div><div><StatusBadge status={t(labelKeys[item.entityType])} /></div><div className="min-w-0"><p className="truncate font-semibold text-foreground">{item.entityLabel}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.display_id || item.id} · {item.context || t('catalogue.fallback.noLocation')}</p></div><div className="min-w-0"><p className="truncate text-sm font-medium text-foreground">{item.vendors?.name || t('catalogue.fallback.unknownVendor')}</p><p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{t('catalogue.status.pendingReview')}</p></div><div className="text-sm text-muted-foreground">{submittedDate(item)}</div><div className="text-sm text-muted-foreground"><ReviewWait since={item.submitted_at ?? item.updated_at} now={loadedAt} /></div><div className="flex justify-end gap-1"><button type="button" title={t('catalogue.actions.openReview')} onClick={() => setActive(item)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-primary"><Eye size={16} /></button><button type="button" title={t('batchActions.approve')} disabled={!!busy} onClick={() => review(item, 'approve')} className="rounded-lg p-2 text-primary hover:bg-secondary disabled:opacity-40"><Check size={16} /></button></div></article>; })}</div>}
           </div>
           <div className="space-y-3 p-3 lg:hidden">
             <label className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-background px-3 text-sm font-medium text-foreground">
@@ -395,7 +399,7 @@ export default function CatalogueReviewPage() {
                     </div>
                     <div>
                       <dt className="text-xs font-medium text-muted-foreground">{t('reviewReason.waiting')}</dt>
-                      <dd className="mt-1 text-foreground"><ReviewWait since={item.updated_at} now={loadedAt} /></dd>
+                      <dd className="mt-1 text-foreground"><ReviewWait since={item.submitted_at ?? item.updated_at} now={loadedAt} /></dd>
                     </div>
                   </dl>
                 </AdminMobileRecordCard>
@@ -471,6 +475,7 @@ export default function CatalogueReviewPage() {
         <ReviewDecisionDialog
           action={decision.action}
           names={decision.items.map((item) => item.entityLabel)}
+          isListingUpdate={decision.items.every((item) => item.entityType === 'product_version')}
           isLiveVoucher={decision.items.some((item) => item.id === approvedVoucher?.id)}
           initialDraft={drafts[draftKey(decision.items)]}
           onCancel={(draft) => { saveDecisionDraft(draft); setDecision(null); }}

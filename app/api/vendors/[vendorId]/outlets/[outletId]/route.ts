@@ -11,6 +11,7 @@ import { getPendingHotelProfile, loadLiveHotelProfile, upsertPendingHotelProfile
 import { AuditPersistenceError, requireRecordAudit } from '@/lib/audit';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 import { notifyOutletStatus } from '@/lib/vendor-notifications/outlet-status';
+import { isOutletBadgeError, OUTLET_BADGE_LINKS, outletBadgeChoice, sameBadges } from '@/lib/outlet-badges';
 
 interface Props { params: Promise<{ vendorId: string; outletId: string }> }
 
@@ -24,6 +25,8 @@ const CORE_OUTLET_COLUMNS = [
   'lat',
   'lng',
 ] as const;
+
+const INVALID_BADGES = () => apiFail('INVALID_BADGES', 'A chosen badge is no longer available. Refresh and choose again.', 422);
 
 function valuesDiffer(currentValue: unknown, nextValue: unknown): boolean {
   if (currentValue === undefined) return true;
@@ -117,8 +120,14 @@ export async function PATCH(request: Request, { params }: Props) {
     const directUpdate: Record<string, unknown> = {};
     if (body.welcomeMessage !== undefined) directUpdate.welcome_message = body.welcomeMessage || null;
     if (body.welcomeEnabled !== undefined) directUpdate.welcome_enabled = body.welcomeEnabled;
+    if (body.badgeSlugs !== undefined) {
+      const { data: links, error } = await supabase.from('outlets').select(OUTLET_BADGE_LINKS).eq('id', outletId).eq('vendor_id', vendorId).single();
+      if (error) return apiFail('DB_ERROR', 'Failed to update outlet details', 500);
+      if (!sameBadges(outletBadgeChoice(links.outlet_badges).chosen, body.badgeSlugs)) directUpdate.badge_slugs = body.badgeSlugs;
+    }
     if (Object.keys(directUpdate).length) {
       const { error } = await supabase.from('outlets').update(directUpdate).eq('id', outletId).eq('vendor_id', vendorId).select().single();
+      if (isOutletBadgeError(error)) return INVALID_BADGES();
       if (error) return apiFail('DB_ERROR', 'Failed to update outlet details', 500);
       revalidatePublicCatalogue({ outlets: true, vendors: true, activities: true });
     }
@@ -128,13 +137,13 @@ export async function PATCH(request: Request, { params }: Props) {
 
   const { data: existingOutlet, error: existingError } = await supabase
     .from('outlets')
-    .select('id,name,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status')
+    .select(`id,name,address,city,state,postcode,country,lat,lng,phone,email,operating_hours,welcome_message,welcome_enabled,wheelchair_accessible,pet_friendly,food_service_modes,badge_slugs,accommodation_type_slugs,status,review_status,${OUTLET_BADGE_LINKS}`)
     .eq('id', outletId)
     .eq('vendor_id', vendorId)
     .single();
 
   if (existingError || !existingOutlet) return apiFail('NOT_FOUND', 'Outlet not found', 404);
-  const currentRow = existingOutlet as Record<string, unknown>;
+  const { outlet_badges: badgeLinks, ...currentRow } = existingOutlet as Record<string, unknown>;
 
   const candidateUpdates: Record<string, unknown> = {};
   if (body.name !== undefined) candidateUpdates.name = body.name;
@@ -153,7 +162,6 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.wheelchairAccessible !== undefined) candidateUpdates.wheelchair_accessible = body.wheelchairAccessible;
   if (body.petFriendly !== undefined) candidateUpdates.pet_friendly = body.petFriendly;
   if (body.foodServiceModes !== undefined) candidateUpdates.food_service_modes = body.foodServiceModes;
-  if (body.badgeSlugs !== undefined) candidateUpdates.badge_slugs = body.badgeSlugs;
   if (body.accommodationTypeSlugs !== undefined) candidateUpdates.accommodation_type_slugs = body.accommodationTypeSlugs;
 
   // Skip unchanged values so submitting identical fields performs a zero-write no-op.
@@ -164,8 +172,11 @@ export async function PATCH(request: Request, { params }: Props) {
     }
   }
 
+  // The live column holds approved badges only, so a new choice is compared with the last choice.
+  if (body.badgeSlugs !== undefined && !sameBadges(outletBadgeChoice(badgeLinks).chosen, body.badgeSlugs)) updateData.badge_slugs = body.badgeSlugs;
+
   if (Object.keys(updateData).length === 0) {
-    return apiOk(existingOutlet);
+    return apiOk(currentRow);
   }
 
   // Task 4.2: Approved non-hotel outlets stay live on edit (zero downtime).
@@ -180,6 +191,7 @@ export async function PATCH(request: Request, { params }: Props) {
     .select()
     .single();
 
+  if (isOutletBadgeError(error)) return INVALID_BADGES();
   if (error) return apiFail('DB_ERROR', 'Failed to update outlet details', 500);
 
   if (

@@ -33,11 +33,14 @@ const CONTROL_CLASS =
 export default function PriceRuleManager({
   vendorId,
   productId,
+  outletId,
   readOnly = false,
   hideTitle = false,
 }: {
   vendorId: string;
   productId: string;
+  /** Outlet a manager is looking at: new rules are for it, and only its rules are listed. */
+  outletId?: string;
   readOnly?: boolean;
   hideTitle?: boolean;
 }) {
@@ -86,7 +89,7 @@ export default function PriceRuleManager({
     if (SEASONAL_TYPES.includes(ruleType) && (!validFrom || !validUntil)) { setMessage(t('pricing.datesRequired')); return; }
     if (validFrom && validUntil && validUntil < validFrom) { setMessage(t('pricing.datesOrder')); return; }
     if (QUANTITY_TYPES.includes(ruleType) && !(Number(minQuantity) >= 2)) { setMessage(t('pricing.quantityRequired')); return; }
-    const values = { ruleType, label: label.trim(), multiplier: multiplier ? Number(multiplier) : undefined, fixedAmount: fixedAmount ? Number(fixedAmount) : undefined, validFrom: validFrom || undefined, validUntil: validUntil || undefined, minQuantity: minQuantity ? Number(minQuantity) : undefined, bundleProductIds: ruleType === 'bundle' ? bundleProductIds : undefined, priority: Number(priority) || 0 };
+    const values = { ruleType, label: label.trim(), multiplier: multiplier ? Number(multiplier) : undefined, fixedAmount: fixedAmount ? Number(fixedAmount) : undefined, validFrom: validFrom || undefined, validUntil: validUntil || undefined, minQuantity: minQuantity ? Number(minQuantity) : undefined, bundleProductIds: ruleType === 'bundle' ? bundleProductIds : undefined, priority: Number(priority) || 0, outletId };
     const issue = firstFormIssue(priceRuleCreateSchema, values, t);
     if (issue) { setMessage(FIELD_LABEL_KEYS[issue.field] ? `${t(FIELD_LABEL_KEYS[issue.field])}: ${issue.message}` : issue.message); return; }
     setBusy(true); setMessage('');
@@ -111,6 +114,9 @@ export default function PriceRuleManager({
     } catch { setMessage(t('pricing.disableFailed')); showFeedback('error', t('pricing.disableTryAgain')); }
     finally { setBusy(false); }
   }
+
+  // An owner reads the rules of every outlet, each with its name.
+  const shownRules = readOnly || !outletId ? rules : rules.filter((rule) => !rule.outlet_id || rule.outlet_id === outletId);
 
   return (
     <div className={layout.pricing}>
@@ -186,9 +192,9 @@ export default function PriceRuleManager({
         {message && <p className="text-xs text-muted-foreground" role="status">{message}</p>}
       </div>}
 
-      {rules.length > 0 && (
+      {shownRules.length > 0 && (
         <ul className="mt-5 divide-y divide-[#EAECF0] border-t border-[#EAECF0] pt-2 dark:divide-border dark:border-border">
-          {rules.map((rule) => (
+          {shownRules.map((rule) => (
             <li key={rule.id} className="flex flex-col gap-1.5 py-2.5 text-xs sm:flex-row sm:items-center sm:justify-between">
               <div className="min-w-0">
                 <span className="font-semibold text-foreground">{rule.label}</span>

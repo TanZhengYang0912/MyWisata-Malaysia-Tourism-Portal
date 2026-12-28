@@ -61,12 +61,13 @@ export async function GET(request: Request, { params }: Props) {
   const { data, error } = await access.access.serviceDb.rpc('list_vendor_redemption_history', {
     p_vendor_id: vendorId,
     p_scope_outlet_ids: outletIds,
-    // Event collections have no outlet, so naming the outlet leaves them out of a manager's history.
-    p_outlet_id: outletId ?? (isManager && outletIds.length === 1 ? outletIds[0] : null),
+    p_outlet_id: outletId,
     p_kind: kind,
     p_query: query,
     p_page: page,
     p_page_size: pageSize,
+    // Event collections belong to no outlet, so only the owner sees them.
+    p_include_event_pickups: !isManager,
   });
   if (error) return apiFail('DB_ERROR', 'Unable to load redemption history', 500);
   if (!data || typeof data !== 'object' || !('items' in data) || !('pagination' in data) || !('stats' in data)) {
@@ -74,12 +75,6 @@ export async function GET(request: Request, { params }: Props) {
   }
 
   const payload = data as { items?: RedemptionRecord[]; stats?: Record<string, unknown>; [key: string]: unknown };
-  if (isManager && Array.isArray(payload.items)) {
-    // ponytail: a manager of several outlets viewing them together is filtered after paging, so a
-    // page can come up short; excluding them in list_vendor_redemption_history needs a migration.
-    payload.items = payload.items.filter((item) => item.kind !== 'event_pickup');
-    payload.stats = { ...payload.stats, eventPickupCount: 0 };
-  }
   if (Array.isArray(payload.items) && payload.items.length > 0 && typeof access.access.serviceDb.from === 'function') {
     const emails = [...new Set(
       payload.items

@@ -3,7 +3,7 @@
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { variantUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendorProductWrite } from '@/lib/vendor-authorization';
-import { findListingsSoldElsewhere, getScopedProduct } from '@/lib/vendor/product-scope';
+import { getScopedProduct, isListingSoldElsewhere, needsOutletChoice } from '@/lib/vendor/product-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 
 interface Props { params: Promise<{ vendorId: string; productId: string; variantId: string }> }
@@ -22,13 +22,15 @@ async function writeVariant(request: Request, { params }: Props, deactivate: boo
 
   const scoped = await getScopedProduct<{ id: string }>(serviceDb, vendorId, productId, outletId ? [outletId] : outletIds, 'id,outlet_id');
   if (scoped.error) return apiFail('DB_ERROR', 'Could not verify product scope', 503);
-  if (!scoped.outlet) return apiFail('NOT_FOUND', 'Product not found', 404);
+  if (!scoped.outlet || !scoped.data) return apiFail('NOT_FOUND', 'Product not found', 404);
+  if (!outletId && 'quantity' in change && change.quantity !== undefined && needsOutletChoice(scoped.data, outletIds)) {
+    return apiFail('OUTLET_REQUIRED', 'Choose the outlet whose stock you are changing.', 409);
+  }
 
   // Only the stock belongs to one outlet; name, price step and on/off are the same everywhere.
   if (['name', 'priceOffset', 'isDefault', 'sku', 'isActive'].some((field) => (change as Record<string, unknown>)[field] !== undefined)) {
     try {
-      const soldElsewhere = await findListingsSoldElsewhere(serviceDb, [productId], outletIds);
-      if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING_CONTENT', 'This listing is also sold at other outlets, so its options cannot be changed here. You can still change the stock.', 409);
+      if (await isListingSoldElsewhere(serviceDb, productId, outletIds)) return apiFail('SHARED_LISTING_CONTENT', 'This listing is also sold at other outlets, so its options cannot be changed here. You can still change the stock.', 409);
     } catch {
       return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
     }

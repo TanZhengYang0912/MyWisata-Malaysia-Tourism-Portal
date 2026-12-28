@@ -19,6 +19,7 @@ const routes = {
   'connect-payouts': { path: '/api/cron/reconcile-connect-payouts', method: 'GET' },
   'event-stop-reminders': { path: '/api/cron/send-event-stop-reminders', method: 'GET' },
   'content-translations': { path: '/api/cron/process-content-translation-jobs', method: 'GET' },
+  'unanswered-vouchers': { path: '/api/cron/return-unanswered-vouchers', method: 'GET' },
   'archive-chats': { path: '/api/cron/archive-chats', method: 'GET' },
   'kyc-evidence': { path: '/api/cron/purge-kyc-evidence', method: 'GET' },
   'avatar-assets': { path: '/api/cron/purge-avatar-assets', method: 'GET' },

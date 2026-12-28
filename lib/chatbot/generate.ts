@@ -3,23 +3,17 @@
 // process.env.LLM_API_KEY) — model is Flash-tier, chosen for CLAUDE-PHASE2.md
 // Section 2's "use a free/cheap tier" instruction.
 //
-// ⚠️ Live-verified against the real API key this session: gemini-2.0-flash
-// returns 429 (zero free-tier quota for this key/project — not a transient
-// rate limit, the error names the limit itself as 0), and gemini-2.5-flash /
-// gemini-2.5-flash-lite both 404 ("no longer available to new users").
-// gemini-flash-lite-latest and gemini-flash-latest both returned 200 in a
-// live test; used the lite variant since it's the cheaper of the two and
-// this is a short-answer FAQ bot, not a reasoning-heavy task. Google moves
-// these aliases around — if this 404s or 429s again later, re-run the
+// The model is fixed in lib/ai/models.ts. If it stops answering, run the
 // ListModels check (see lib/chatbot/embed.ts's note) rather than guessing.
 import { prepareExternalText, prepareKbText } from './pii';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
 export interface GenerateDoc {
   title: string;
   body: string;
 }
 
-const GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const GENERATE_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const GENERATE_TIMEOUT_MS = 15_000;
 
 // Verbatim from CLAUDE-PHASE2.md Section 2 — the strictness here is what

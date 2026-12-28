@@ -65,6 +65,8 @@ const TEMPLATES: Record<string, NotificationTemplate> = {
   chat_message: { title: 'notifications.events.chatMessage.title', body: 'notifications.events.chatMessage.body' },
 };
 
+const REVIEWED_ITEM_KEYS: Partial<Record<string, string>> = { voucher: 'voucher', outlet_badges: 'badges', product_version: 'listingUpdate' };
+
 /** Vendor feed messages and the value each one names. Rows stored before that value existed keep their own text. */
 function vendorFeedTemplate(type: string | undefined, metadata: NotificationMetadata): { key: string; needs?: string } | null {
   switch (type) {
@@ -79,10 +81,11 @@ function vendorFeedTemplate(type: string | undefined, metadata: NotificationMeta
     case 'vendor_booking_created': return { key: 'bookingCreated', needs: 'bookingReference' };
     case 'vendor_booking_checkin': return { key: 'bookingCheckedIn', needs: 'bookingReference' };
     case 'vendor_booking_rescheduled': return { key: 'bookingRescheduled', needs: 'bookingReference' };
-    case 'vendor_listing_approve': return { key: metadata.entityType === 'voucher' ? 'voucherApproved' : 'listingApproved', needs: 'entityName' };
-    case 'vendor_listing_reject': return { key: metadata.entityType === 'voucher' ? 'voucherRejected' : 'listingRejected', needs: 'entityName' };
-    case 'vendor_listing_change_requested': return { key: 'listingChangeRequested', needs: 'entityName' };
+    case 'vendor_listing_approve': return { key: `${REVIEWED_ITEM_KEYS[String(metadata.entityType)] ?? 'listing'}Approved`, needs: 'entityName' };
+    case 'vendor_listing_reject': return { key: `${REVIEWED_ITEM_KEYS[String(metadata.entityType)] ?? 'listing'}Rejected`, needs: 'entityName' };
+    case 'vendor_listing_change_requested': return { key: `${REVIEWED_ITEM_KEYS[String(metadata.entityType)] ?? 'listing'}ChangeRequested`, needs: 'entityName' };
     case 'vendor_voucher_submitted': return Number(metadata.count) > 1 ? { key: 'vouchersSubmitted' } : { key: 'voucherSubmitted', needs: 'entityName' };
+    case 'vendor_voucher_returned': return { key: 'voucherReturned', needs: 'entityName' };
     case 'vendor_manager_permission_granted': return metadata.managerName ? { key: 'managerAssignedTo', needs: 'outletName' } : { key: 'managerAssigned' };
     case 'vendor_manager_permission_revoked': return metadata.managerName ? { key: 'managerRemovedFrom', needs: 'outletName' } : { key: 'managerRemoved' };
     case 'vendor_outlet_closed': return { key: 'outletClosed', needs: 'outletName' };

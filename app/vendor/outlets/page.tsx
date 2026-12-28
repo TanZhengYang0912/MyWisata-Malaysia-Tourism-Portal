@@ -57,10 +57,12 @@ import {
 } from '@/lib/outlet-display';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import {
+  getOutletManagerDestination,
   getOutletManagerEditorDestination,
   isOutletManagerShopEditMode,
   isOutletManagerShopMode,
 } from '@/lib/vendor/outlet-manager-navigation';
+import type { BadgeName, OutletBadgeChoice } from '@/lib/outlet-badges';
 
 interface OutletData {
   id: string;
@@ -84,6 +86,7 @@ interface OutletData {
   welcome_enabled?: boolean;
   food_service_modes?: ("dine_in" | "takeaway")[] | null;
   badge_slugs?: string[] | null;
+  badgeChoice?: OutletBadgeChoice;
   accommodation_type_slugs?: string[] | null;
   isAccommodationOutlet?: boolean;
   operating_hours?: unknown;
@@ -107,6 +110,7 @@ export default function VendorOutletsPage() {
   const { showFeedback } = useActionFeedback();
   const [outlets, setOutlets] = useState<OutletData[]>([]);
   const [states, setStates] = useState<string[]>([]);
+  const [badgeOptions, setBadgeOptions] = useState<BadgeName[]>([]);
   const [pagination, setPagination] = useState<Pagination>({
     page: 1,
     pageSize: 10,
@@ -150,7 +154,8 @@ export default function VendorOutletsPage() {
       setError('');
       const params = new URLSearchParams({
         page: String(requestedPage),
-        pageSize: '10',
+        // The shop page picks one of all assigned outlets.
+        pageSize: managerShopMode ? '100' : '10',
         q: filters.q,
         state: filters.state,
         status: filters.status,
@@ -167,6 +172,7 @@ export default function VendorOutletsPage() {
       }
       setOutlets(payload.data?.items || []);
       setStates(payload.data?.availableStates || []);
+      setBadgeOptions(payload.data?.badgeOptions || []);
       setPagination(
         payload.data?.pagination || {
           page: requestedPage,
@@ -177,13 +183,15 @@ export default function VendorOutletsPage() {
       );
       setLoading(false);
     },
-    [filters, pagination.page, t, vendorId],
+    [filters, managerShopMode, pagination.page, t, vendorId],
   );
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     loadOutlets(1);
-  }, [filters, vendorId]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [filters, managerShopMode, vendorId]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const shopOutlet = outlets.find((outlet) => outlet.id === searchParams.get('outletId')) ?? outlets[0];
 
   if (managerShopMode && loading)
     return (
@@ -197,7 +205,7 @@ export default function VendorOutletsPage() {
         {error}
       </div>
     );
-  if (managerShopMode && !outlets[0])
+  if (managerShopMode && !shopOutlet)
     return (
       <div className="rounded-[20px] bg-amber-50/80 p-7 dark:bg-amber-500/10">
         <h1 className="text-[1.625rem] font-semibold leading-[1.16] tracking-[-0.03em] text-foreground sm:text-[1.875rem]">
@@ -208,53 +216,66 @@ export default function VendorOutletsPage() {
         </p>
       </div>
     );
-  if (managerShopMode && vendorId && outlets[0] && managerShopEditMode)
+  if (managerShopMode && vendorId && shopOutlet && managerShopEditMode)
     return (
       <div data-vp-solid-surface="true">
-        <HotelProfileEditor vendorId={vendorId} outletId={outlets[0].id} outletName={outletShortName(outlets[0].name)} onClose={() => router.push('/vendor/outlets?mode=shop')}>
+        <HotelProfileEditor vendorId={vendorId} outletId={shopOutlet.id} outletName={outletShortName(shopOutlet.name)} onClose={() => router.push(getOutletManagerDestination(true, shopOutlet.id))}>
           {(builderOnClose) => <OutletPageBuilder
             vendorId={vendorId}
-            outletId={outlets[0].id}
-            outletName={outletShortName(outlets[0].name)}
-            outletAddress={outlets[0].address}
-            outletCity={outlets[0].city}
-            outletState={outlets[0].state}
-            outletPhone={outlets[0].phone}
-            outletEmail={outlets[0].email}
-            outletOperatingHours={outlets[0].operating_hours}
-            outletWheelchairAccessible={outlets[0].wheelchair_accessible}
-            outletPetFriendly={outlets[0].pet_friendly}
+            outletId={shopOutlet.id}
+            outletName={outletShortName(shopOutlet.name)}
+            outletAddress={shopOutlet.address}
+            outletCity={shopOutlet.city}
+            outletState={shopOutlet.state}
+            outletPhone={shopOutlet.phone}
+            outletEmail={shopOutlet.email}
+            outletOperatingHours={shopOutlet.operating_hours}
+            outletWheelchairAccessible={shopOutlet.wheelchair_accessible}
+            outletPetFriendly={shopOutlet.pet_friendly}
             onClose={builderOnClose}
           />}
         </HotelProfileEditor>
       </div>
     );
-  if (managerShopMode && vendorId && outlets[0])
+  if (managerShopMode && vendorId && shopOutlet)
     return (
-      <OutletShopPreview
-        vendorId={vendorId}
-        outlet={{
-          id: outlets[0].id,
-          name: outletShortName(outlets[0].name),
-          address: outlets[0].address,
-          city: outlets[0].city,
-          state: outlets[0].state,
-          phone: outlets[0].phone,
-          email: outlets[0].email,
-          operating_hours: outlets[0].operating_hours,
-          wheelchair_accessible: outlets[0].wheelchair_accessible,
-          pet_friendly: outlets[0].pet_friendly,
-          isAccommodationOutlet: outlets[0].isAccommodationOutlet,
-          isClosed: outlets[0].status === 'closed',
-        }}
-        onEdit={() =>
-          router.push(
-            outlets[0].isAccommodationOutlet
-              ? getOutletManagerEditorDestination(true)
-              : `/vendor/outlets/studio?outletId=${encodeURIComponent(outlets[0].id)}`,
-          )
-        }
-      />
+      <div className="space-y-5">
+        {outlets.length > 1 && (
+          <select
+            value={shopOutlet.id}
+            onChange={(event) => router.replace(getOutletManagerDestination(true, event.target.value))}
+            aria-label={t('ui.outlets.outletToShow')}
+            className="vp-select-pill h-10 w-full max-w-sm cursor-pointer pl-3.5 text-sm font-semibold outline-none"
+          >
+            {outlets.map((outlet) => <option key={outlet.id} value={outlet.id}>{outlet.name}</option>)}
+          </select>
+        )}
+        <OutletShopPreview
+          key={shopOutlet.id}
+          vendorId={vendorId}
+          outlet={{
+            id: shopOutlet.id,
+            name: outletShortName(shopOutlet.name),
+            address: shopOutlet.address,
+            city: shopOutlet.city,
+            state: shopOutlet.state,
+            phone: shopOutlet.phone,
+            email: shopOutlet.email,
+            operating_hours: shopOutlet.operating_hours,
+            wheelchair_accessible: shopOutlet.wheelchair_accessible,
+            pet_friendly: shopOutlet.pet_friendly,
+            isAccommodationOutlet: shopOutlet.isAccommodationOutlet,
+            isClosed: shopOutlet.status === 'closed',
+          }}
+          onEdit={() =>
+            router.push(
+              shopOutlet.isAccommodationOutlet
+                ? getOutletManagerEditorDestination(true, shopOutlet.id)
+                : `/vendor/outlets/studio?outletId=${encodeURIComponent(shopOutlet.id)}`,
+            )
+          }
+        />
+      </div>
     );
 
   // Hotels open their profile form and other outlets the page editor; HotelProfileEditor picks.
@@ -768,6 +789,7 @@ export default function VendorOutletsPage() {
           <OutletForm
             vendorId={vendorId}
             showAccommodationTypes={editingOutlet?.isAccommodationOutlet}
+            badges={{ options: badgeOptions, choice: editingOutlet?.badgeChoice, shown: editingOutlet?.badge_slugs ?? [] }}
             onDirtyChange={setFormDirty}
             initialData={
               editingOutlet
@@ -789,7 +811,7 @@ export default function VendorOutletsPage() {
                     wheelchairAccessible: editingOutlet.wheelchair_accessible ?? null,
                     petFriendly: editingOutlet.pet_friendly ?? null,
                     foodServiceModes: editingOutlet.food_service_modes ?? ["dine_in", "takeaway"],
-                    badgeSlugs: editingOutlet.badge_slugs ?? [],
+                    badgeSlugs: editingOutlet.badgeChoice?.chosen ?? [],
                     accommodationTypeSlugs: editingOutlet.accommodation_type_slugs ?? [],
                   }
                 : undefined

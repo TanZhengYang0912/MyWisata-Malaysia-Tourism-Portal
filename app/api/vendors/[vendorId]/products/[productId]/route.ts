@@ -3,11 +3,13 @@
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { OWNER_LISTING_FIELDS, productUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
+import { isDeepStrictEqual } from 'node:util';
 import { revalidateTag } from 'next/cache';
 import type { SupabaseClient } from '@supabase/supabase-js';
-import { resolveProductModerationState } from '@/lib/vendor/moderation-policy';
-import { BOOKING_UNSUPPORTED_MESSAGE, canProductKeepPrice, canProductRequireBooking, normalizeProductTags, PRICE_REQUIRED_MESSAGE } from '@/lib/vendor/product-form-helpers';
-import { findListingsSoldElsewhere, getScopedProduct } from '@/lib/vendor/product-scope';
+import { isRoutineListing, resolveProductModerationState } from '@/lib/vendor/moderation-policy';
+import { loadOpenListingVersion, saveListingVersion, splitListingEdit, withdrawListingVersion, type ListingPhoto, type ListingVersion } from '@/lib/vendor/listing-version';
+import { BOOKING_UNSUPPORTED_MESSAGE, canProductKeepPrice, canProductRequireBooking, normalizeProductTags, PRICE_REQUIRED_MESSAGE, usesStockInventory } from '@/lib/vendor/product-form-helpers';
+import { getScopedProduct, isListingSoldElsewhere, needsOutletChoice } from '@/lib/vendor/product-scope';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
 import { productImageUrl } from '@/lib/storage/product-image';
 import { scheduleProductTranslation } from '@/lib/content-translations/worker';
@@ -61,12 +63,21 @@ export async function GET(_request: Request, { params }: Props) {
 
 const SHARED_LISTING_MESSAGE = 'This listing is also sold at other outlets. To stop selling it here, set the stock to 0 or cancel its time slots.';
 
+// These never wait for review, so an update in review does not matter to them.
+const IMMEDIATE_FIELDS = new Set(['outletId', 'expectedUpdateVersion', 'basePrice', 'status', 'availableStock', 'expectedAvailableStock', 'lowStockThreshold', 'submissionMode']);
+const OUTLET_PERMISSION_MESSAGE = 'Your outlet permission changed. Refresh and try again.';
+const LISTING_CHANGED_MESSAGE = 'Product changed. Refresh and try again.';
+
 const SHARED_LISTING_CONTENT_MESSAGE = 'This listing is also sold at other outlets, so only its price and stock can be changed here.';
 
 export async function PATCH(request: Request, { params }: Props) {
   const { vendorId, productId } = await params;
   const access = await authorizeVendorProductWrite(vendorId, { allowOwnerContent: true });
   if (!access.ok) return access.response;
+  const parsed = await parseBody(request, productUpdateSchema);
+  if (!parsed.ok) return parsed.response;
+  const { outletId, expectedUpdateVersion, ...body } = parsed.data;
+  if (outletId && !access.access.outletIds.includes(outletId)) return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
 
   type ProductSnapshot = {
     [key: string]: unknown;
@@ -92,6 +103,7 @@ export async function PATCH(request: Request, { params }: Props) {
     productId,
     access.access.outletIds,
     `${snapshotFields},ticket_entry_policy,ticket_entry_limit,ticket_validity_days`,
+    outletId,
   );
   let existingProduct = scopedTicketProduct.data;
   let productOutlet = scopedTicketProduct.outlet;
@@ -103,6 +115,7 @@ export async function PATCH(request: Request, { params }: Props) {
       productId,
       access.access.outletIds,
       snapshotFields,
+      outletId,
     );
     existingProduct = legacyProduct.data
       ? {
@@ -117,9 +130,15 @@ export async function PATCH(request: Request, { params }: Props) {
   }
   if (!existingProduct || !productOutlet) return apiFail('NOT_FOUND', 'Product not found in an assigned outlet', 404);
 
-  const parsed = await parseBody(request, productUpdateSchema);
-  if (!parsed.ok) return parsed.response;
-  const body = parsed.data;
+  if (!outletId && (body.basePrice !== undefined || body.availableStock !== undefined || body.lowStockThreshold !== undefined)
+    && needsOutletChoice(existingProduct, access.access.outletIds)) {
+    return apiFail('OUTLET_REQUIRED', 'Choose the outlet whose price or stock you are changing.', 409);
+  }
+  // A listing that belongs to one outlet has its price and stock there, so naming another outlet would change the wrong one.
+  if (outletId && existingProduct.outlet_id && existingProduct.outlet_id !== outletId
+    && (body.basePrice !== undefined || body.availableStock !== undefined || body.lowStockThreshold !== undefined)) {
+    return apiFail('NOT_FOUND', 'The price and stock of this listing are managed at the outlet it belongs to', 404);
+  }
   // Bringing back a listing that was never approved returns it to the shop's list; it still cannot go on sale.
   if (body.status === 'active' && existingProduct.status === 'archived' && existingProduct.review_status !== 'approved') {
     body.status = 'inactive';
@@ -141,44 +160,70 @@ export async function PATCH(request: Request, { params }: Props) {
     return apiFail('INVALID_PRICE', PRICE_REQUIRED_MESSAGE, 422);
   }
 
-  if ((body.status === 'archived' || body.status === 'inactive') && existingProduct.status === 'active') {
+  // Archiving also takes a sold-out listing away from the outlets that would restock it.
+  if ((body.status === 'archived' && existingProduct.status !== 'archived') || (body.status === 'inactive' && existingProduct.status === 'active')) {
     try {
-      const soldElsewhere = await findListingsSoldElsewhere(access.access.serviceDb, [productId], access.access.outletIds);
-      if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING', SHARED_LISTING_MESSAGE, 409);
+      if (await isListingSoldElsewhere(access.access.serviceDb, productId, access.access.outletIds)) return apiFail('SHARED_LISTING', SHARED_LISTING_MESSAGE, 409);
     } catch {
       return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
     }
   }
 
-  const effectiveProductType = body.productType ?? existingProduct.product_type;
-  const effectiveRequiresBooking = body.requiresBooking ?? existingProduct.requires_booking;
+  const isDraft = body.submissionMode === 'draft';
+  const isApprovedListing = existingProduct.review_status === 'approved' && !isDraft;
+  const editsContent = Object.entries(body).some(([key, value]) => value !== undefined && !IMMEDIATE_FIELDS.has(key))
+    // Stock for a listing that does not count stock yet only makes sense with an update that changes this.
+    || (body.availableStock !== undefined && !usesStockInventory(existingProduct.product_type, existingProduct.requires_booking));
+  // A draft takes an approved listing off sale and ends its open update.
+  const withdrawsListing = isDraft && existingProduct.review_status !== 'draft';
+  let openVersion: ListingVersion | null = null;
+  if ((isApprovedListing && editsContent) || (withdrawsListing && existingProduct.review_status === 'approved')) {
+    let latestVersion: ListingVersion | null;
+    try {
+      latestVersion = await loadOpenListingVersion(access.access.serviceDb, productId);
+    } catch {
+      return apiFail('DB_ERROR', 'Unable to load the update in review', 500);
+    }
+    // The form was opened with another update, or with none: saving would replace what somebody else sent.
+    // A request that names no version has not seen an open update either.
+    if ((expectedUpdateVersion ?? null) !== (latestVersion?.updated_at ?? null)) {
+      return apiFail('LISTING_CHANGED', LISTING_CHANGED_MESSAGE, 409);
+    }
+    if (isApprovedListing) openVersion = latestVersion;
+  }
+  // The form shows the open update, so a field it leaves out keeps the value from there.
+  const current = { ...existingProduct, ...openVersion?.proposed } as ProductSnapshot;
+
+  const effectiveProductType = body.productType ?? current.product_type;
+  const effectiveRequiresBooking = body.requiresBooking ?? current.requires_booking;
   if (effectiveRequiresBooking && typeof effectiveProductType === 'string' && !canProductRequireBooking(effectiveProductType)) {
     return apiFail('INVALID_BOOKING_CONFIG', BOOKING_UNSUPPORTED_MESSAGE, 400);
   }
 
   const currentCategory = Array.isArray(existingProduct.categories) ? existingProduct.categories[0] : existingProduct.categories;
   let categorySlug = currentCategory?.slug;
-  if (body.categoryId !== undefined && body.categoryId !== existingProduct.category_id) {
+  const nextCategoryId = body.categoryId ?? current.category_id;
+  if (nextCategoryId && nextCategoryId !== existingProduct.category_id) {
     const { data: category, error: categoryError } = await access.access.serviceDb
-      .from('categories').select('slug').eq('id', body.categoryId).maybeSingle();
+      .from('categories').select('slug').eq('id', nextCategoryId).maybeSingle();
     if (categoryError) return apiFail('DB_ERROR', 'Unable to verify product category.', 500);
     if (!category) return apiFail('INVALID_CATEGORY', 'Product category was not found', 422);
     categorySlug = category.slug;
   }
   if ((body.typeSlugs !== undefined || body.categoryId !== undefined)
-    && !isValidProductTypeSelection(categorySlug, body.typeSlugs ?? existingProduct.type_slugs ?? [])) {
+    && !isValidProductTypeSelection(categorySlug, body.typeSlugs ?? current.type_slugs ?? [])) {
     return apiFail('INVALID_PRODUCT_TYPES', 'One or more product types do not match the selected category', 422);
   }
 
   const ticketAdmission = resolveProductTicketAdmission({
-    requiresBooking: body.requiresBooking ?? existingProduct.requires_booking,
-    ticketEntryPolicy: body.ticketEntryPolicy ?? existingProduct.ticket_entry_policy,
-    ticketEntryLimit: body.ticketEntryLimit ?? existingProduct.ticket_entry_limit,
-    ticketValidityDays: body.ticketValidityDays ?? existingProduct.ticket_validity_days,
+    requiresBooking: effectiveRequiresBooking,
+    ticketEntryPolicy: body.ticketEntryPolicy ?? current.ticket_entry_policy,
+    ticketEntryLimit: body.ticketEntryLimit ?? current.ticket_entry_limit,
+    ticketValidityDays: body.ticketValidityDays ?? current.ticket_validity_days,
   });
   if (!ticketAdmission.ok) return apiFail('INVALID_TICKET_ADMISSION', ticketAdmission.message, 400);
 
-  const updateData: Record<string, unknown> = {};
+  let updateData: Record<string, unknown> = {};
   const ticketAdmissionChanged = ['requiresBooking', 'ticketEntryPolicy', 'ticketEntryLimit', 'ticketValidityDays'].some((key) => body[key as keyof typeof body] !== undefined);
   if (body.name !== undefined) updateData.name = body.name;
   if (body.description !== undefined) updateData.description = body.description || null;
@@ -209,6 +254,7 @@ export async function PATCH(request: Request, { params }: Props) {
   if (body.digitalAssetName !== undefined) updateData.digital_asset_name = body.digitalAssetName || null;
   if (body.digitalAssetType !== undefined) updateData.digital_asset_type = body.digitalAssetType || null;
   if (body.digitalAssetSize !== undefined) updateData.digital_asset_size = body.digitalAssetSize ?? null;
+  const submittedColumns = { ...updateData };
   for (const [key, value] of Object.entries(updateData)) {
     const previous = existingProduct[key];
     const unchanged = Array.isArray(value)
@@ -219,10 +265,8 @@ export async function PATCH(request: Request, { params }: Props) {
   }
 
   const db = access.access.serviceDb;
-  const stockProductType = body.productType ?? existingProduct.product_type;
-  const requiresBooking = body.requiresBooking ?? existingProduct.requires_booking;
   const editsStock = (body.availableStock !== undefined || body.lowStockThreshold !== undefined)
-    && !requiresBooking && stockProductType !== 'digital';
+    && !effectiveRequiresBooking && effectiveProductType !== 'digital';
   type InventorySnapshot = { quantity: number; reserved: number; low_stock_threshold: number | null };
   let inventoryVariant: { id: string } | null = null;
   let existingInventory: InventorySnapshot | null = null;
@@ -265,42 +309,51 @@ export async function PATCH(request: Request, { params }: Props) {
       return apiFail('INVENTORY_CONFLICT', `Stock changed to ${currentAvailable} while you were editing. Refresh and try again.`, 409, { currentAvailable });
     }
   }
-  const newMedia: Array<{ vendor_id: string; outlet_id: string | null; product_id: string; url: string; alt_text: string; media_type: string; sort_order: number }> = [];
-  if (body.gallery?.length) {
+  // Photos can only be added. Without a gallery in the request, the photos of the open update stay.
+  let newPhotos: ListingPhoto[] = [];
+  let liveMediaCount = 0;
+  const submittedPhotos = body.gallery ?? (openVersion?.proposed.gallery as ListingPhoto[] | undefined);
+  if (submittedPhotos?.length) {
     const { data: existingMedia, error: mediaReadError } = await db.from('media_assets').select('url').eq('product_id', productId);
     if (mediaReadError) return apiFail('DB_ERROR', 'Unable to load product gallery.', 500);
+    liveMediaCount = existingMedia?.length ?? 0;
     const existingUrls = new Set((existingMedia ?? []).map((media) => media.url));
-    for (const media of body.gallery) {
-      if (existingUrls.has(media.url)) continue;
-      existingUrls.add(media.url);
-      newMedia.push({
-        vendor_id: vendorId,
-        outlet_id: existingProduct.outlet_id,
-        product_id: productId,
-        url: media.url,
-        alt_text: media.alt || body.name || 'Product image',
-        media_type: 'image',
-        sort_order: (existingMedia?.length ?? 0) + newMedia.length,
-      });
-    }
+    newPhotos = submittedPhotos.filter(({ url }) => !existingUrls.has(url) && existingUrls.add(url));
+  }
+
+  // An approved listing keeps its approved content on sale; what needs review is saved beside it.
+  let proposed: Record<string, unknown> | null = null;
+  if (isApprovedListing && editsContent) {
+    const split = splitListingEdit({
+      live: existingProduct,
+      open: openVersion?.proposed ?? null,
+      edit: submittedColumns,
+      gallery: newPhotos,
+      isLiveRoutine: isRoutineListing({ categorySlug: currentCategory?.slug, productType: existingProduct.product_type, requiresBooking: existingProduct.requires_booking }),
+      isNextRoutine: isRoutineListing({ categorySlug, productType: effectiveProductType, requiresBooking: effectiveRequiresBooking }),
+    });
+    if (Object.keys(split.proposed).length) proposed = split.proposed;
+    updateData = split.immediate;
+    newPhotos = split.photos;
   }
 
   // Price and stock belong to each outlet. Everything else is one listing for all of them.
-  const changesSharedListing = newMedia.length > 0 || Object.keys(updateData).some((key) => !['status', 'base_price'].includes(key));
+  const endsOpenVersion = openVersion !== null && proposed === null;
+  const submitsDraft = body.submissionMode === 'review' && existingProduct.review_status === 'draft';
+  const changesSharedListing = proposed !== null || endsOpenVersion || withdrawsListing || submitsDraft || newPhotos.length > 0 || Object.keys(updateData).some((key) => !['status', 'base_price'].includes(key));
   if (changesSharedListing) {
     try {
-      const soldElsewhere = await findListingsSoldElsewhere(db, [productId], access.access.outletIds);
-      if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING_CONTENT', SHARED_LISTING_CONTENT_MESSAGE, 409);
+      if (await isListingSoldElsewhere(db, productId, access.access.outletIds)) return apiFail('SHARED_LISTING_CONTENT', SHARED_LISTING_CONTENT_MESSAGE, 409);
     } catch {
       return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
     }
   }
 
-  const needsReview = newMedia.length > 0
+  const needsReview = !isApprovedListing && (newPhotos.length > 0
     || Object.keys(updateData).some((key) => !['status', 'base_price', 'type_slugs', 'default_capacity'].includes(key))
-    || (body.submissionMode === 'review' && existingProduct.review_status === 'draft');
-  if (needsReview || body.submissionMode === 'draft' || updateData.status !== undefined) {
-    if (!needsReview && body.submissionMode !== 'draft' && body.status === 'active' && existingProduct.review_status !== 'approved') {
+    || submitsDraft);
+  if (needsReview || isDraft || updateData.status !== undefined) {
+    if (!needsReview && !isDraft && body.status === 'active' && existingProduct.review_status !== 'approved') {
       return apiFail('INVALID_STATE', 'Product must be approved before activation', 409);
     }
     const state = resolveProductModerationState({
@@ -308,8 +361,8 @@ export async function PATCH(request: Request, { params }: Props) {
       // an unapproved listing: it stays in review and off sale, whatever the new category.
       vendorApproved: !isOwner || existingProduct.review_status === 'approved',
       categorySlug,
-      productType: body.productType ?? existingProduct.product_type,
-      requiresBooking: body.requiresBooking ?? existingProduct.requires_booking,
+      productType: effectiveProductType,
+      requiresBooking: effectiveRequiresBooking,
       submissionMode: body.submissionMode,
       currentReviewStatus: existingProduct.review_status,
       currentStatus: existingProduct.status,
@@ -340,6 +393,18 @@ export async function PATCH(request: Request, { params }: Props) {
     if (count > 1) delete updateData.base_price;
   }
 
+  // Saved first: a conflict here leaves everything as it was.
+  let listingUpdatedAt = existingProduct.updated_at;
+  if (proposed && (openVersion?.status !== 'pending_review' || !isDeepStrictEqual(proposed, openVersion.proposed))) {
+    const saved = await saveListingVersion(db, {
+      productId, vendorId, userId: access.access.userId, proposed, productUpdatedAt: existingProduct.updated_at, open: openVersion,
+    });
+    if (saved.result === 'forbidden') return apiFail('FORBIDDEN', OUTLET_PERMISSION_MESSAGE, 403);
+    if (saved.result === 'conflict') return apiFail('INVALID_STATE', LISTING_CHANGED_MESSAGE, 409);
+    if (saved.result === 'failed') return apiFail('DB_ERROR', 'Failed to save the update for review', 500);
+    listingUpdatedAt = saved.productUpdatedAt;
+  }
+
   let data: Record<string, unknown> = existingProduct;
   let didWrite = false;
   if (Object.keys(updateData).length) {
@@ -347,11 +412,11 @@ export async function PATCH(request: Request, { params }: Props) {
       .update(updateData)
       .eq('id', productId)
       .eq('vendor_id', vendorId)
-      .eq('updated_at', existingProduct.updated_at)
+      .eq('updated_at', listingUpdatedAt)
       .select()
       .maybeSingle();
     if (error) return apiFail('DB_ERROR', 'Failed to update product', 500);
-    if (!updated) return apiFail('INVALID_STATE', 'Product changed. Refresh and try again.', 409);
+    if (!updated) return apiFail('INVALID_STATE', LISTING_CHANGED_MESSAGE, 409);
     data = updated;
     didWrite = true;
   }
@@ -369,10 +434,28 @@ export async function PATCH(request: Request, { params }: Props) {
       data = { ...data, base_price: nextOfferPrice };
     }
 
-    if (newMedia.length) {
-      const { error: mediaError } = await db.from('media_assets').insert(newMedia);
+    if (newPhotos.length) {
+      const { error: mediaError } = await db.from('media_assets').insert(newPhotos.map((photo, index) => ({
+        vendor_id: vendorId,
+        outlet_id: existingProduct.outlet_id,
+        product_id: productId,
+        url: photo.url,
+        alt_text: photo.alt || body.name || 'Product image',
+        media_type: 'image',
+        sort_order: liveMediaCount + index,
+      })));
       if (mediaError) return apiFail('DB_ERROR', 'Unable to save product gallery.', 500);
       didWrite = true;
+    }
+
+    // Nothing is left to review: every proposed field went back to its live value or was just published.
+    if (endsOpenVersion) {
+      const withdrawn = await withdrawListingVersion(db, {
+        productId, vendorId, userId: access.access.userId, expectedUpdatedAt: openVersion!.updated_at,
+      });
+      if (withdrawn === 'forbidden') return apiFail('FORBIDDEN', OUTLET_PERMISSION_MESSAGE, 403);
+      if (withdrawn === 'conflict') return apiFail('INVALID_STATE', LISTING_CHANGED_MESSAGE, 409);
+      if (withdrawn === 'failed') return apiFail('DB_ERROR', 'Failed to update the update in review', 500);
     }
 
     if (editsStock) {
@@ -417,7 +500,7 @@ export async function PATCH(request: Request, { params }: Props) {
         }
         didWrite = true;
       }
-      if (quantityChanged && !wasHiddenByVendor && body.status !== 'inactive' && body.submissionMode !== 'draft') {
+      if (quantityChanged && !wasHiddenByVendor && body.status !== 'inactive' && !isDraft) {
         try {
           const stockStatus = await refreshStockStatus(db, vendorId, productId);
           if (stockStatus) data = { ...data, status: stockStatus };
@@ -427,11 +510,11 @@ export async function PATCH(request: Request, { params }: Props) {
       }
     }
 
-    if ((body.name !== undefined || body.description !== undefined) && data?.status === 'active' && data?.review_status === 'approved') {
+    if (['name', 'description'].some((column) => column in (isApprovedListing ? updateData : submittedColumns)) && data?.status === 'active' && data?.review_status === 'approved') {
       scheduleProductTranslation(productId);
     }
 
-    return apiOk(data);
+    return apiOk({ ...data, update_in_review: proposed !== null });
   } finally {
     if (didWrite) {
       revalidateTag('activities', { expire: 0 });
@@ -456,8 +539,7 @@ export async function DELETE(_request: Request, { params }: Props) {
   if (!existingProduct) return apiFail('NOT_FOUND', 'Product not found', 404);
 
   try {
-    const soldElsewhere = await findListingsSoldElsewhere(access.access.serviceDb, [productId], access.access.outletIds);
-    if (soldElsewhere.has(productId)) return apiFail('SHARED_LISTING', SHARED_LISTING_MESSAGE, 409);
+    if (await isListingSoldElsewhere(access.access.serviceDb, productId, access.access.outletIds)) return apiFail('SHARED_LISTING', SHARED_LISTING_MESSAGE, 409);
   } catch {
     return apiFail('DB_ERROR', 'Unable to verify the other outlets', 500);
   }

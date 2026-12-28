@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
   authorizeOutlet: vi.fn(),
   generateContentDraft: vi.fn(),
   reserveAiQuota: vi.fn(),
+  log: { id: 'generation-1', rateLimited: vi.fn(), failed: vi.fn(), finished: vi.fn() },
+  startLog: vi.fn(),
 }));
 
 vi.mock('@/lib/vendor-authorization', () => ({
@@ -12,6 +14,7 @@ vi.mock('@/lib/vendor-authorization', () => ({
   authorizeOutlet: mocks.authorizeOutlet,
 }));
 vi.mock('@/lib/ai/content-assistant', () => ({ generateContentDraft: mocks.generateContentDraft }));
+vi.mock('@/lib/ai/generation-log', () => ({ startAiGenerationLog: mocks.startLog }));
 vi.mock('@/lib/rate-limit/ai', () => ({ reserveAiQuota: mocks.reserveAiQuota }));
 
 import { POST } from '../route';
@@ -61,6 +64,7 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
     mocks.authorizeVendor.mockResolvedValue(ownerAccess);
     mocks.authorizeOutlet.mockResolvedValue(ownerAccess);
     mocks.reserveAiQuota.mockResolvedValue(true);
+    mocks.startLog.mockReturnValue(mocks.log);
     mocks.generateContentDraft.mockResolvedValue({ available: true, provider: 'modelscope', model: 'test-model', draft: 'A polished draft.' });
   });
 
@@ -71,6 +75,26 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
     await expect(response.json()).resolves.toMatchObject({ data: { draft: 'A polished draft.' } });
     expect(mocks.authorizeVendor).toHaveBeenCalledWith('vendor-1', ['vendor_owner']);
     expect(mocks.generateContentDraft).toHaveBeenCalledWith('business_profile', expect.objectContaining({ name: 'Rasa Malaysia Kitchen' }));
+  });
+
+  it('logs the draft for its user and surface, and returns the log id', async () => {
+    const response = await POST(request({ surface: 'business_profile', name: 'Rasa Malaysia Kitchen' }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
+
+    await expect(response.json()).resolves.toMatchObject({ data: { generationId: 'generation-1' } });
+    expect(mocks.startLog).toHaveBeenCalledWith(expect.objectContaining({ userId: 'owner-1', vendorId: 'vendor-1', surface: 'business_profile' }));
+    expect(mocks.log.finished).toHaveBeenCalledTimes(1);
+  });
+
+  it('logs a request over the limit and a crashed provider call', async () => {
+    const body = { surface: 'business_profile', name: 'Rasa Malaysia Kitchen' };
+    mocks.reserveAiQuota.mockResolvedValueOnce(false);
+    expect((await POST(request(body), { params: Promise.resolve({ vendorId: 'vendor-1' }) })).status).toBe(429);
+    expect(mocks.log.rateLimited).toHaveBeenCalledTimes(1);
+
+    mocks.generateContentDraft.mockRejectedValueOnce(new Error('boom'));
+    expect((await POST(request(body), { params: Promise.resolve({ vendorId: 'vendor-1' }) })).status).toBe(503);
+    expect(mocks.log.failed).toHaveBeenCalledTimes(1);
+    expect(mocks.log.finished).not.toHaveBeenCalled();
   });
 
   it('uses outlet authorization and real outlet facts for outlet-page drafts', async () => {

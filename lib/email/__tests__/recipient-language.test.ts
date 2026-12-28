@@ -75,6 +75,10 @@ describe('recipient-language system mail', () => {
 
   it('translates known producer copy and preserves manually authored evidence', () => {
     expect(emailReason('Order MW-123 has been paid and is ready for fulfilment.', 'zh-CN')).toBe('订单 MW-123 已确认，可以开始准备。');
+    const returned = 'Lunch "A" got no decision from the owner within 7 days and is a draft again. You can send it again.';
+    expect(emailReason(returned, 'en')).toBe(returned);
+    expect(emailReason(returned, 'zh-CN')).toBe('老板在 7 天内没有对 Lunch "A" 做决定，它已退回草稿。您可以再次发送。');
+    expect(emailReason(returned, 'ms')).toContain('Pemilik tidak membuat keputusan tentang Lunch "A" dalam 7 hari');
     expect(emailReason('Your vendor account is approved and ready to manage.', 'ms')).toContain('diluluskan');
     expect(emailReason('Your product review was rejected: Keep this human note.', 'zh-CN')).toBe('您的商品审核已被拒绝。 Keep this human note.');
     expect(emailReason('Your product review for "Kopi Set" was returned for changes: Add a photo.', 'zh-CN')).toBe('您的商品“Kopi Set”审核需要修改。 Add a photo.');

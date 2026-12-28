@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { isProductEligibleForVoucherOutlet } from "@/lib/vendor/voucher-scope";
+import { isProductEligibleForVoucherOutlet, managerVoucherOutlet } from "@/lib/vendor/voucher-scope";
 
 describe("voucher catalogue scope", () => {
   it("accepts a product directly owned by the selected outlet", () => {
@@ -24,5 +24,16 @@ describe("voucher catalogue scope", () => {
       offers: [{ outletId: "outlet-1", status: "inactive" }, { outletId: "outlet-2", status: "active" }],
       selectedOutletId: "outlet-1",
     })).toBe(false);
+  });
+
+  it.each([
+    [["a"], undefined, { outletId: "a" }],
+    [["a", "b"], "b", { outletId: "b" }],
+    [["a", "b"], undefined, { error: "missing" }],
+    [["a", "b"], "c", { error: "forbidden" }],
+    [["a"], "c", { error: "forbidden" }],
+    [[], undefined, { error: "forbidden" }],
+  ])("resolves the manager's voucher outlet from %j and %s", (assigned, requested, expected) => {
+    expect(managerVoucherOutlet(assigned, requested)).toEqual(expected);
   });
 });

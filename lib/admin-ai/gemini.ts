@@ -16,8 +16,9 @@ import "server-only";
 // become an unhandled 500.
 
 import { prepareExternalText, prepareStaffQuestionText } from '@/lib/chatbot/pii';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
-const GENERATE_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const GENERATE_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const GENERATE_TIMEOUT_MS = 15_000;
 /** One agent request normally takes 2-6 s; a stalled one is abandoned sooner and retried. */
 const AGENT_ATTEMPT_TIMEOUT_MS = 8_000;

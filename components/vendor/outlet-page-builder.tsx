@@ -67,6 +67,7 @@ import {
   type StudioTemplateId,
 } from "@/lib/vendor/outlet-page-templates";
 import type { AspectRatioPreset } from "@/lib/vendor/outlet-grid";
+import { useAiDraftOutcome } from "@/hooks/use-ai-draft-outcome";
 import { requestErrorMessage } from "@/lib/request-error-message";
 import { AUTO_COVER_ASSET_ID } from "@/lib/vendor/outlet-cover";
 import { hasBrokenOutletLink } from "@/lib/vendor/outlet-link";
@@ -281,6 +282,7 @@ export default function OutletPageBuilder({
   const [heroAiDraft, setHeroAiDraft] = useState<HeroAiDraft | null>(null);
   const [heroAiBusy, setHeroAiBusy] = useState(false);
   const [heroAiError, setHeroAiError] = useState<string | null>(null);
+  const heroAiOutcome = useAiDraftOutcome(vendorId);
 
   const [selectedBlockId, setSelectedBlockId] = useState<string | null>("hero");
   const [view, setView] = useState<BuilderViewport>(() => {
@@ -1621,6 +1623,7 @@ export default function OutletPageBuilder({
   }
 
   async function generateHeroAiDraft() {
+    heroAiOutcome.settle("discarded");
     setHeroAiBusy(true);
     setHeroAiError(null);
     setHeroAiDraft(null);
@@ -1640,6 +1643,7 @@ export default function OutletPageBuilder({
       if (!response.ok)
         throw new Error(payload.error?.message || t("assistant.unavailable"));
       setHeroAiDraft(payload.data?.draft || null);
+      heroAiOutcome.track(payload.data?.generationId);
     } catch (reason) {
       setHeroAiError(
         requestErrorMessage(reason, t("assistant.unavailable")),
@@ -2243,8 +2247,12 @@ export default function OutletPageBuilder({
                     ...(nextSeo !== undefined ? { seoDescription: nextSeo } : {}),
                   }));
                   setHeroAiDraft(null);
+                  heroAiOutcome.settle("applied");
                 }}
-                onDiscardHeroAi={() => setHeroAiDraft(null)}
+                onDiscardHeroAi={() => {
+                  setHeroAiDraft(null);
+                  heroAiOutcome.settle("discarded");
+                }}
               />
               </div>
             )}

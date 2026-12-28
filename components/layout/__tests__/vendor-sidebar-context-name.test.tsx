@@ -63,4 +63,14 @@ describe("VendorSidebar workspace context", () => {
     expect(markup).toContain('<p data-context-label="true">shell.roles.teamMember</p>');
     expect(markup).toContain('<p data-context-detail="true"></p>');
   });
+
+  it("does not name one outlet for a manager of several", () => {
+    mockUseAuth.mockReturnValue({
+      user: { activeOutletName: null, activeOutletIds: ["a", "b"] },
+      isOutletManager: true,
+      isVendorOwner: false,
+      isEventVendor: false,
+    });
+    expect(renderToStaticMarkup(<VendorSidebar />)).toContain('<p data-context-label="true">shell.managedOutlets</p>');
+  });
 });

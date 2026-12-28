@@ -10,6 +10,7 @@ import { MagnifierIcon } from '@solar-icons/react/linear/magnifier';
 import CenteredDetailModal from '@/components/ui/centered-detail-modal';
 import { formatMYR } from '@/lib/i18n/format';
 import { DEFAULT_LOCALE, isAppLocale } from '@/lib/i18n/locale';
+import { useAiDraftOutcome } from '@/hooks/use-ai-draft-outcome';
 import { useAuth } from '@/hooks/use-auth';
 import { StatusBadge } from '@/components/vendor/status-badge';
 import { VendorPageHeader } from '@/components/vendor/vendor-page-header';
@@ -91,6 +92,7 @@ export default function VendorInboxPage() {
   const [aiReplyDraft, setAiReplyDraft] = useState<string | null>(null);
   const [aiReplyBusy, setAiReplyBusy] = useState(false);
   const [aiReplyError, setAiReplyError] = useState<string | null>(null);
+  const { track: trackAiReply, settle: settleAiReply } = useAiDraftOutcome(user?.activeVendorId);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<InboxFilter>('all');
   // CLAUDE-SUPPORT-MUTE-REPORT.md Feature 2
@@ -212,10 +214,12 @@ export default function VendorInboxPage() {
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setAiReplyDraft(null);
     setAiReplyError(null);
-  }, [active]);
+    settleAiReply('discarded');
+  }, [active, settleAiReply]);
 
   async function generateAiReply() {
     if (!active || !user?.activeVendorId) return;
+    settleAiReply('discarded');
     setAiReplyBusy(true); setAiReplyError(null); setAiReplyDraft(null);
     try {
       const response = await fetch(`/api/vendors/${user.activeVendorId}/ai/content`, {
@@ -225,7 +229,10 @@ export default function VendorInboxPage() {
       });
       const payload = await response.json().catch(() => ({}));
       if (!response.ok) throw new Error(payload.error?.message || t('ui.inbox.aiUnavailable'));
-      setAiReplyDraft(payload.data?.draft || null);
+      trackAiReply(payload.data?.generationId);
+      // The answer belongs to the conversation it was asked for, not the one open now.
+      if (activeRef.current !== active) settleAiReply('discarded');
+      else setAiReplyDraft(payload.data?.draft || null);
     } catch (reason) {
       setAiReplyError(requestErrorMessage(reason, t('ui.inbox.aiUnavailable')));
     } finally { setAiReplyBusy(false); }
@@ -608,7 +615,7 @@ export default function VendorInboxPage() {
               onAttachOrder={openOrderPicker}
               readByOthers={readByOthersIds}
               deliveredByOthers={deliveredByOthersIds}
-              aiReply={{ draft: aiReplyDraft, busy: aiReplyBusy, error: aiReplyError, onGenerate: () => void generateAiReply(), onDiscard: () => setAiReplyDraft(null) }}
+              aiReply={{ draft: aiReplyDraft, busy: aiReplyBusy, error: aiReplyError, onGenerate: () => void generateAiReply(), onApply: () => { setAiReplyDraft(null); settleAiReply('applied'); }, onDiscard: () => { setAiReplyDraft(null); settleAiReply('discarded'); } }}
               isMuted={mutedThreadIds.has(selected.id)}
               onToggleMute={() => void toggleMute(selected.id)}
             />

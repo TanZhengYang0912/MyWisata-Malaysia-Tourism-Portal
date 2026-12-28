@@ -31,11 +31,9 @@
     },
     "outletBadges": {
       "title": "门店标签",
-      "options": {
-        "hiddenGem": "隐藏宝藏",
-        "familyFriendly": "亲子友好",
-        "coupleFriendly": "情侣友好"
-      }
+      "count": "已选 {{chosen}}/{{max}}",
+      "inReview": "审核中",
+      "rejected": "未批准：{{names}}"
     },
     "accommodationTypes": {
       "title": "住宿类型",
@@ -119,6 +117,9 @@
     "brand": "MYLawatan",
     "navigation": "门户导航",
     "outletOperations": "门店运营",
+    "managedOutlets": "{{count}} 家门店",
+    "managedOutlets_one": "{{count}} 家门店",
+    "managedOutlets_other": "{{count}} 家门店",
     "loadingWorkspace": "正在加载工作区…",
     "workspace": "商家工作区",
     "roles": {
@@ -1559,6 +1560,7 @@
       "loadFailed": "无法加载门店",
       "shopUnavailable": "店铺页面不可用",
       "noAssignedOutlet": "此账户目前没有可用的已分配门店。",
+      "outletToShow": "要显示的门店",
       "malaysiaNetwork": "马来西亚门店网络",
       "title": "门店",
       "add": "添加门店",
@@ -1861,6 +1863,14 @@
       "approved": "优惠券已批准，正在等待 Super Admin 最终审核。",
       "rejected": "优惠券已拒绝。",
       "awaitingVendorApproval": "正在等待 Vendor Owner 审核。",
+      "decisionBy": "{{date}} 前决定",
+      "returnsToDraft": "如果 {{date}} 前没有决定，这张优惠券会退回草稿。",
+      "returnedToDraft": "7 天内没有决定，这张优惠券已退回草稿。",
+      "sendToOwner": "发送给老板",
+      "sendVoucherToOwner": "把 {{code}} 发送给老板",
+      "sentToOwner": "已发送给老板审核。",
+      "sendFailed": "无法发送这张优惠券，请重试。",
+      "endedCannotSend": "这张优惠券已经结束，请创建新的优惠券。",
       "review": "审核",
       "reviewVoucher": "审核 {{code}}",
       "rejectReason": "拒绝优惠券 {{code}}？请写原因，分店经理会看到。",
@@ -1972,6 +1982,7 @@
       "statuses": {
         "all": "全部",
         "pending_review": "等待商家老板审核",
+        "draft": "草稿",
         "active": "启用",
         "scheduled": "已排期",
         "inactive": "未启用",
@@ -2905,7 +2916,8 @@
     "yes": "是",
     "noChanges": "没有需要保存的修改。",
     "reviewNotice": "营业资料的修改需经管理员审核后生效。",
-    "savedPendingReview": "已保存。门店将下线，直至管理员审核通过。"
+    "savedPendingReview": "已保存。门店将下线，直至管理员审核通过。",
+    "badgesPending": "门店已保存。新标签获批后才会显示给顾客。"
   },
   "outletManager": {
     "copyLink": "复制链接",
@@ -3042,7 +3054,6 @@
     "capacityHint": "保存后可从预订页面创建准确的时间段。",
     "roomCount": "这种房型的房间数 *",
     "roomCountHint": "每晚最多可被预订的房间数。",
-    "offlineUntilApproved": "这个商品正在销售。保存这些更改后会先下架，等管理员批准才重新上架。要继续吗？",
     "capacityPlaceholder": "例如 12",
     "category": "类别",
     "categoryInvalid": "请选择有效的类别。",
@@ -3114,7 +3125,9 @@
     "galleryImageAlt_other": "图库图片 {{count}}",
     "removeGalleryImage_one": "移除图库图片 {{count}}",
     "removeGalleryImage_other": "移除图库图片 {{count}}",
-    "ownerReviewNotice": "保存后这个产品会重新送审，管理员批准之前顾客看不到它。"
+    "updateReviewNotice": "需要审核的修改会在管理员批准后上线，在此之前顾客看到的是当前版本。",
+    "updateSubmitted": "修改已提交审核。批准之前，顾客看到的仍是当前版本。",
+    "priceOutlet": "修改哪家门店的价格"
   },
   "shopPreview": {
     "customerPreview": "客户预览",
@@ -3515,6 +3528,8 @@
   "voucher": {
     "form": {
       "allOutlets": "所有门店",
+      "chooseOutlet": "选择门店",
+      "outletRequired": "请选择您管理的一家门店。",
       "allProducts": "所有产品",
       "amountOff": "减免 {{value}}",
       "assignedOutlet": "已分配门店",
@@ -3664,7 +3679,8 @@
         "codeTaken": "此代码已被使用，请换一个。",
         "dateFormat": "请填写真实日期，格式如 2027-01-31。",
         "datePast": "此日期已经过去。",
-        "outletScope": "您只能为自己的门店创建优惠券。",
+        "outletMissing": "请选择您管理的一家门店。",
+        "outletScope": "您只能为自己管理的门店创建优惠券。",
         "outletUnknown": "此门店不属于您的商家。",
         "productUnknown": "此商品不属于您的商家。",
         "productNotSold": "所选门店没有销售此商品。"
@@ -3986,5 +4002,31 @@
     },
     "columnCount_other": "{{count}} 栏",
     "columnCount_one": "{{count}} 栏"
+  },
+  "catalogueErrors": {
+    "vendorNotApproved": "商家账号获批后，才能新增门店或商品。",
+    "vendorSuspended": "商店已被暂停，因此不能更改门店或商品。",
+    "badgesUnavailable": "您选择的标签已不可用。请关闭表单后重新打开。",
+    "listingChanged": "这个表单打开期间，有人改动了这个商品的更新。请关闭表单后重新打开。",
+    "outletRequired": "这个商品在您的多个门店销售，请先选择门店。"
+  },
+  "listingUpdate": {
+    "title": "商品修改",
+    "edit": "编辑修改",
+    "withdraw": "撤回修改",
+    "withdrawing": "正在撤回…",
+    "withdrawn": "修改已撤回。",
+    "withdrawFailed": "无法撤回修改，请重试。",
+    "withdrawConfirm": "要撤回这次修改吗？当前商品保持不变。",
+    "status": {
+      "pending_review": "修改审核中",
+      "change_requested": "修改需要调整",
+      "rejected": "修改被拒绝"
+    },
+    "description": {
+      "pending_review": "管理员批准之前，顾客看到的仍是当前版本。",
+      "change_requested": "编辑后可重新提交。顾客看到的仍是当前版本。",
+      "rejected": "顾客看到的仍是当前版本。您可以编辑商品，提交新的修改。"
+    }
   }
 }

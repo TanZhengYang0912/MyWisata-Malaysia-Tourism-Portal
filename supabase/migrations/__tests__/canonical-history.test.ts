@@ -120,6 +120,12 @@ const approvedForwardMigrations = [
   "20261226000700_event_stalls_owner_only.sql",
   "20261227000100_kyc_ocr_jobs_queue.sql",
   "20261228000100_review_reasons_and_queue_order.sql",
+  "20261228000200_vendor_creation_gate_and_outlet_badges.sql",
+  "20261228000300_manager_outlets_and_voucher_timeout.sql",
+  "20261228000400_ai_generation_logs.sql",
+  "20261228000500_listing_updates_wait_for_review.sql",
+  "20261228000600_similar_listings_for_reviewers.sql",
+  "20261228000700_management_reports.sql",
 ];
 
 function migrationFiles() {

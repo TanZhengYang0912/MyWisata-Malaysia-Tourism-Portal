@@ -99,6 +99,9 @@ INSERT INTO vendors (id, owner_id, name, slug, description, status) VALUES
    'Scenic boat tours along the historic Melaka River', 'pending')
 ON CONFLICT DO NOTHING;
 
+-- Outlets and listings can only be added to an approved vendor: this one goes back to pending below.
+UPDATE vendors SET status = 'approved' WHERE id = 'bbbbbbbb-0000-0000-0000-000000000003';
+
 -- ── Outlets ─────────────────────────────────────────────────
 INSERT INTO outlets (id, vendor_id, name, slug, address, city, state, lat, lng) VALUES
   ('cccccccc-0000-0000-0000-000000000001',
@@ -195,6 +198,8 @@ INSERT INTO products (id, vendor_id, outlet_id, category_id, name, slug, product
    'Melaka River Night Cruise', 'melaka-river-cruise', 'activity', TRUE, 35.00, 'active',
    ARRAY['river','history','night'])
 ON CONFLICT DO NOTHING;
+
+UPDATE vendors SET status = 'pending' WHERE id = 'bbbbbbbb-0000-0000-0000-000000000003';
 
 -- ── Variants ─────────────────────────────────────────────────
 INSERT INTO product_variants (id, product_id, name, price_offset, is_default) VALUES

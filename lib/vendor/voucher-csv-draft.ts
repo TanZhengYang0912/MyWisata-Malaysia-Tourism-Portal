@@ -23,8 +23,8 @@ export function normalizeVoucherCsvDraft(document: VoucherCsvDraftDocument): Vou
   };
 }
 
-export function summarizeVoucherCsvDraft(document: VoucherCsvDraftDocument): VoucherCsvDraftSummary {
-  const errors = validateVoucherCsvDrafts(document.rows);
+export function summarizeVoucherCsvDraft(document: VoucherCsvDraftDocument, requireOutlet = false): VoucherCsvDraftSummary {
+  const errors = validateVoucherCsvDrafts(document.rows, requireOutlet);
   return {
     total: document.rows.length,
     valid: document.rows.length - Object.keys(errors).length,

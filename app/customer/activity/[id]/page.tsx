@@ -21,6 +21,7 @@ import { createServiceClient } from "@/lib/supabase/service";
 import { readCachedPublicTranslationsFromSources, resolvePublicContentTranslations } from "@/lib/content-translations/server";
 import { translationResultKey, type PublicTranslationResult } from "@/lib/content-translations/contract";
 import { sourceHash } from "@/lib/recommendations/content-localization";
+import { loadBadgeLabels } from "@/lib/outlet-badge-labels";
 import { ActivityDetailClient } from "./activity-detail-client";
 
 interface Props {
@@ -63,13 +64,15 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
   // to that same outlet, so the first paint never shows all-outlets reviews under a single-outlet header.
   const reviews = publicPage?.reviews ?? [];
   const outletChoices = publicPage?.outletChoices ?? [];
-  const [bookingSlots, catalogue] = activity
+  const locale = await getRequestLocale();
+  const [bookingSlots, catalogue, badgeLabels] = activity
     ? await Promise.all([
         slotsPromise,
         // Related products come from the shared 60 s public catalogue, not a fresh full-catalogue read.
         getCachedDiscoveryActivityData(),
+        loadBadgeLabels([activity.outlet, ...outletChoices].flatMap((choice) => choice.badgeSlugs ?? []), locale),
       ])
-    : [[], undefined];
+    : [[], undefined, {}];
   // A failed slot read only matters for a product that takes bookings; it fails the page as before.
   if (activity?.requiresBooking && bookingSlots === null) throw new Error("Booking slots are unavailable");
   const slots = activity?.requiresBooking ? bookingSlots ?? [] : [];
@@ -87,7 +90,6 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
         : []
   ).filter((related) => related.categorySlug !== "accommodation");
   const relatedScope: "vendor" | "outlet" = isVendorSource && vendorId ? "vendor" : "outlet";
-  const locale = await getRequestLocale();
   let initialProductTranslations: PublicTranslationResult[] = [];
   const initialEntityTranslations: Record<string, PublicTranslationResult> = {};
   if (activity) {
@@ -154,6 +156,7 @@ export default async function ActivityDetailPage({ params, searchParams }: Props
       vendorLogoUrl={publicPage?.vendorLogoUrl}
       vendorCoverUrl={publicPage?.vendorCoverUrl}
       outletContacts={publicPage?.outletContacts}
+      badgeLabels={badgeLabels}
       initialContentLocale={locale}
       initialProductTranslations={initialProductTranslations}
       initialEntityTranslations={initialEntityTranslations}

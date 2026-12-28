@@ -59,6 +59,7 @@ function outletRecord(
     products: [{ count: productsCount }],
     outlet_managers: [],
     outlet_manager_invitations: [],
+    outlet_badges: [{ status: 'pending', reason_category: null, decision_note: null, badges: { slug: 'hidden_gem', is_active: true } }],
   };
 }
 
@@ -78,6 +79,7 @@ function setupOutletsApi(
       { data: [{ state: 'Penang' }], error: null },
     ],
     places: [{ data: [], error: null }],
+    badges: [{ data: [{ slug: 'hidden_gem', label_en: 'Hidden Gem', label_ms: 'Permata', label_zh: '宝藏' }], error: null }],
     media_assets: [{ data: [], error: null }],
   };
   const queries = new Map<string, ReturnType<typeof createQuery>[]>();
@@ -133,6 +135,10 @@ describe('GET /api/vendors/:vendorId/outlets listing counts', () => {
       { id: 'outlet-a', productsCount: 2 },
       { id: 'outlet-b', productsCount: 0 },
     ]);
+
+    expect(payload.data.badgeOptions.map((badge: { slug: string }) => badge.slug)).toEqual(['hidden_gem']);
+    expect(payload.data.items[0]).not.toHaveProperty('outlet_badges');
+    expect(payload.data.items[0].badgeChoice).toEqual({ chosen: ['hidden_gem'], pending: ['hidden_gem'], rejected: null });
 
     expect(payload.data.items.map((item: { id: string; isAccommodationOutlet: boolean }) => ({
       id: item.id,

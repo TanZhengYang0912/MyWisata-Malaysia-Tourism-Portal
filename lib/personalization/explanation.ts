@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { TravelPreferences } from '@/lib/personalization/scorer';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 import { prepareExternalText } from '@/lib/chatbot/pii';
 
 export type PublicActivityForExplanation = {
@@ -39,7 +40,7 @@ export async function describeFit(input: DescribeFitInput): Promise<string> {
   if (!apiKey) return fallback;
 
   try {
-    const model = process.env.GEMINI_PERSONALIZATION_MODEL ?? process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
+    const model = process.env.GEMINI_PERSONALIZATION_MODEL ?? process.env.GEMINI_MODEL ?? GEMINI_TEXT_MODEL;
     const publicPayload = {
       preferences: {
         interests: input.preferences.interests,

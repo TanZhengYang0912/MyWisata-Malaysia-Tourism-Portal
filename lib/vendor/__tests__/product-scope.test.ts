@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getOutletStock, getScopedProduct, isInventoryConfiguredForOutlets, isRatingEligibleProduct, isVisibleActiveProduct, resolveProductOutlet } from '@/lib/vendor/product-scope';
+import { getOutletStock, getScopedProduct, needsOutletChoice, isInventoryConfiguredForOutlets, isRatingEligibleProduct, isVisibleActiveProduct, resolveProductOutlet } from '@/lib/vendor/product-scope';
 
 describe('resolveProductOutlet', () => {
   it('keeps a shared product visible through an outlet offer in scope', () => {
@@ -122,4 +122,11 @@ it.each([
   const result = await getScopedProduct({ from: () => query } as never, 'vendor', 'product', ['assigned'], select);
   expect(columns.mock.calls[0][0]).toContain(expected);
   expect(result.outlet).toEqual({ id: 'assigned' });
+});
+
+it('asks for the outlet only when a shared listing is sold at several outlets of the caller', () => {
+  const offers = [{ outlet_id: 'a', status: 'active' }, { outlet_id: 'b', status: 'active' }, { outlet_id: 'c', status: 'inactive' }];
+  expect(needsOutletChoice({ outlet_id: null, outlet_offers: offers }, ['a', 'b'])).toBe(true);
+  expect(needsOutletChoice({ outlet_id: null, outlet_offers: offers }, ['a', 'c'])).toBe(false);
+  expect(needsOutletChoice({ outlet_id: 'a', outlet_offers: offers }, ['a', 'b'])).toBe(false);
 });

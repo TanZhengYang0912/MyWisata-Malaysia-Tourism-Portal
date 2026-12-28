@@ -25,7 +25,7 @@ describe('listing suggestions', () => {
     })).resolves.toEqual({
       available: true,
       provider: 'gemini',
-      model: 'gemini-flash-lite-latest',
+      model: 'gemini-3.5-flash-lite',
       suggestion: {
         title: 'Penang Tau Sar Pneah',
         description: 'Traditional pastries made in Penang.',
@@ -34,7 +34,7 @@ describe('listing suggestions', () => {
       },
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       expect.objectContaining({ headers: expect.objectContaining({ 'x-goog-api-key': 'gemini-test-token' }) }),
     );
   });

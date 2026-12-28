@@ -3,7 +3,7 @@ import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { allocateVoucherCodes, parseVoucherCsv } from '@/lib/vendor/voucher-csv';
 import { rowIssue, voucherRowIssues, type VoucherRowIssue } from '@/lib/vendor/voucher-row-issues';
-import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
+import { isProductEligibleForVoucherOutlet, isUnassignedVoucherOutletError, managerVoucherOutlet } from '@/lib/vendor/voucher-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 import { notifyOwnerOfPendingVouchers } from '@/lib/vendor-notifications/voucher-review';
 
@@ -38,8 +38,7 @@ export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
   const access = await authorizeVendor(vendorId, undefined, { requireApproved: true });
   if (!access.ok) return access.response;
-  const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
-  if (access.access.isOutletManager && !managerOutletId) return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to import vouchers.', 403);
+  if (access.access.isOutletManager && !access.access.outletIds.length) return apiFail('FORBIDDEN', 'You have no assigned outlet to import vouchers for.', 403);
   const body = await request.json().catch(() => ({})) as { csv?: unknown; codePrefix?: unknown };
   if (typeof body.csv !== 'string' || body.csv.trim().length < 10) return apiFail('INVALID_CSV', 'Upload a CSV with a header row and at least one voucher.', 400);
   const codePrefix = typeof body.codePrefix === 'string' ? body.codePrefix.trim().toUpperCase() : '';
@@ -133,10 +132,10 @@ export async function POST(request: Request, { params }: Props) {
   assignGeneratedCodes();
 
   parsedRows.forEach((item) => {
-    if (access.access.isOutletManager) {
-      if (item.record.outlet_id && item.record.outlet_id !== managerOutletId) item.errors.push(rowIssue('outletId', 'outletScope'));
-      item.record.outlet_id = managerOutletId;
-    }
+    if (!access.access.isOutletManager) return;
+    const choice = managerVoucherOutlet(access.access.outletIds, item.record.outlet_id);
+    if ('error' in choice) item.errors.push(rowIssue('outletId', choice.error === 'missing' ? 'outletMissing' : 'outletScope'));
+    item.record.outlet_id = 'error' in choice ? null : choice.outletId;
   });
   const outletIds = [...new Set(parsedRows.map((item) => item.record.outlet_id).filter((id): id is string => Boolean(id)))];
   const productIds = [...new Set(parsedRows.map((item) => item.record.product_id).filter((id): id is string => Boolean(id)))];
@@ -166,7 +165,6 @@ export async function POST(request: Request, { params }: Props) {
   parsedRows.forEach((item) => {
     if (item.record.outlet_id && !validOutletIds.has(item.record.outlet_id)) item.errors.push(rowIssue('outletId', 'outletUnknown'));
     if (item.record.outlet_id && !allowedOutletIds.has(item.record.outlet_id)) item.errors.push(rowIssue('outletId', 'outletScope'));
-    if (access.access.isOutletManager && !item.record.outlet_id) item.errors.push(rowIssue('outletId', 'outletScope'));
     if (item.record.product_id && !validProductIds.has(item.record.product_id)) item.errors.push(rowIssue('productId', 'productUnknown'));
     const product = item.record.product_id ? productById.get(item.record.product_id) : null;
     if (product && item.record.outlet_id && !isProductEligibleForVoucherOutlet({ productOutletId: product.outlet_id, offers: product.outlet_offers.map((offer) => ({ outletId: offer.outlet_id, status: offer.status })), selectedOutletId: item.record.outlet_id })) item.errors.push(rowIssue('productId', 'productNotSold'));
@@ -191,11 +189,13 @@ export async function POST(request: Request, { params }: Props) {
     if (!error) {
       revalidatePublicCatalogue({ promotions: true });
       if (access.access.isOutletManager) {
-        await notifyOwnerOfPendingVouchers(access.access.serviceDb, vendorId, managerOutletId, data ?? [])
+        // One notice may cover several outlets.
+        await notifyOwnerOfPendingVouchers(access.access.serviceDb, vendorId, null, data ?? [])
           .catch((noticeError) => console.error('[vouchers/bulk] owner notice failed', noticeError));
       }
       return apiOk({ inserted: data?.length || 0, failed, items: (data || []).map(({ id, code }) => ({ id, code })), generated: generatedRows.length }, { status: 201 });
     }
+    if (isUnassignedVoucherOutletError(error)) return apiFail('FORBIDDEN', 'Your outlets changed. Reload the page and try again.', 403);
     if (!generatedRows.length || !error.message.toLowerCase().includes('duplicate') && !error.message.toLowerCase().includes('unique')) return apiFail('DB_ERROR', 'Failed to import vouchers', 400);
     assignGeneratedCodes();
   }

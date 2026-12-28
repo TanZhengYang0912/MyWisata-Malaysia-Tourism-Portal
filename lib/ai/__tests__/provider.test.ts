@@ -42,12 +42,12 @@ describe('generateAiText', () => {
     await expect(generateAiText('system', 'user', { provider: 'gemini', temperature: 0.2, maxTokens: 175 })).resolves.toEqual({
       available: true,
       provider: 'gemini',
-      model: 'gemini-flash-lite-latest',
+      model: 'gemini-3.5-flash-lite',
       content: 'Draft copy',
     });
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       expect.objectContaining({
         method: 'POST',
         headers: { 'Content-Type': 'application/json', 'x-goog-api-key': 'test-token' },

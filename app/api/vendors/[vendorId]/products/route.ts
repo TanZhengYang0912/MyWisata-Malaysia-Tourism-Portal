@@ -9,6 +9,7 @@ import { productCreateSchema } from '@/lib/validation/vendor-schemas';
 import { uniqueSlug } from '@/lib/utils';
 import { outletShortName } from '@/lib/outlet-display';
 import { authorizeVendor, authorizeVendorProductWrite } from '@/lib/vendor-authorization';
+import { isVendorNotApprovedError, vendorNotApproved } from '@/lib/vendor/approval-gate';
 import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking } from '@/lib/vendor/product-form-helpers';
 import { filterProductsByOutlet, getOutletStock, isInventoryConfiguredForOutlets, scopeProductOutletData, resolveProductOutlet, outletSellingPrice, type ProductOutletCandidate } from '@/lib/vendor/product-scope';
 import { loadReviewMetrics, RANKED_LISTING_SORTS, rankListingIds, type ListingRankRow } from '@/lib/vendor/listing-rank';
@@ -20,6 +21,7 @@ import {
   isMissingProductTicketAdmissionSchemaError,
   resolveProductTicketAdmission,
 } from '@/lib/tickets/product-ticket-policy';
+import { loadNewestListingVersions } from '@/lib/vendor/listing-version';
 import { readAllRows } from '@/lib/supabase/read-all';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { isValidProductTypeSelection } from '@/lib/vendor/taxonomy';
@@ -166,6 +168,13 @@ export async function GET(request: Request, { params }: Props) {
   const productIds = scopedProducts.map((p: any) => p.id);
   const metricsMap = await loadReviewMetrics(supabase, metadataOnly || listingMetadataOnly ? [] : productIds);
 
+  let listingUpdates: Awaited<ReturnType<typeof loadNewestListingVersions>>;
+  try {
+    listingUpdates = await loadNewestListingVersions(supabase, metadataOnly || listingMetadataOnly ? [] : productIds);
+  } catch {
+    return apiFail('DB_ERROR', 'Failed to load products', 500);
+  }
+
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   const items = scopedProducts.flatMap((product: any) => {
     const allowedOutletIds = new Set(outletId ? [outletId] : access.access.outletIds);
@@ -236,7 +245,9 @@ export async function GET(request: Request, { params }: Props) {
         });
       }
     }
-    const allOutlets = Array.from(allOutletsMap.values());
+    // Only a shared listing has a price of its own at each outlet.
+    const pricedOutletIds = new Set(product.outlet_id ? [] : scopedOffers.filter((offer: { status?: string }) => offer.status !== 'inactive').map((offer: { outlet_id: string }) => offer.outlet_id));
+    const allOutlets = Array.from(allOutletsMap.values(), (item) => (pricedOutletIds.has(item.id) ? { ...item, price: outletSellingPrice(product, item.id) } : item));
     const activeProductOutletIds = allOutlets.filter((candidate) => candidate.status !== 'inactive').map((candidate) => candidate.id);
     const isFeatured = Array.isArray(product.tags) && product.tags.includes('featured');
     const metric = metricsMap.get(product.id) ?? { rating: 0, reviews: 0 };
@@ -256,6 +267,7 @@ export async function GET(request: Request, { params }: Props) {
       rating: metric.rating,
       reviews: metric.reviews,
       is_featured: isFeatured,
+      listing_update: listingUpdates.get(product.id) ?? null,
       variants: scopedProduct.product_variants ?? [],
       availableSlotCount: (scopedProduct.booking_slots ?? []).filter((slot: { starts_at: string; status: string; capacity: number; booked: number }) => slot.status === 'available' && new Date(slot.starts_at).getTime() > Date.now() && slot.booked < slot.capacity).length,
       fullFutureSlotCount: (scopedProduct.booking_slots ?? []).filter((slot: { starts_at: string; status: string; capacity: number; booked: number }) => new Date(slot.starts_at).getTime() > Date.now() && (slot.status === 'full' || slot.booked >= slot.capacity)).length,
@@ -365,18 +377,9 @@ export async function GET(request: Request, { params }: Props) {
 
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendorProductWrite(vendorId, { allowOwnerSetup: true });
+  const access = await authorizeVendorProductWrite(vendorId);
   if (!access.ok) return access.response;
   const supabase = access.access.serviceDb;
-
-  const { data: vendor } = await supabase
-    .from('vendors')
-    .select('id, owner_id, status')
-    .eq('id', vendorId)
-    .single();
-
-  if (!vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
-  if (!['pending', 'rejected', 'approved'].includes(vendor.status)) return apiFail('INVALID_STATE', 'Vendor is not available for draft setup', 400);
 
   const parsed = await parseBody(request, productCreateSchema);
   if (!parsed.ok) return parsed.response;
@@ -411,7 +414,7 @@ export async function POST(request: Request, { params }: Props) {
   const finalSlug = body.slug || uniqueSlug(body.name, 'product');
 
   const moderation = resolveProductModerationState({
-    vendorApproved: vendor.status === 'approved',
+    vendorApproved: true,
     categorySlug: category?.slug,
     productType: body.productType,
     requiresBooking: body.requiresBooking,
@@ -462,6 +465,7 @@ export async function POST(request: Request, { params }: Props) {
   }
   const { data: product, error: prodErr } = productResult;
 
+  if (isVendorNotApprovedError(prodErr)) return vendorNotApproved();
   if (prodErr) return apiFail('DB_ERROR', 'Unable to create product.', 400);
   if (!product) return apiFail('DB_ERROR', 'Product creation returned no record', 500);
 

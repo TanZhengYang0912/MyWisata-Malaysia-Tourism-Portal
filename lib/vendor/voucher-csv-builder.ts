@@ -1,6 +1,6 @@
 import { localDateTimeToIso } from '@/lib/vendor/voucher-form-values';
 import { makeVoucherCode } from '@/lib/vendor/voucher-csv';
-import { voucherRowIssues, type VoucherRowIssue } from '@/lib/vendor/voucher-row-issues';
+import { rowIssue, voucherRowIssues, type VoucherRowIssue } from '@/lib/vendor/voucher-row-issues';
 
 export const voucherCsvHeaders = [
   'code', 'name', 'voucherType', 'redemptionMode', 'discountValue', 'minSpend', 'maxUses',
@@ -33,7 +33,8 @@ export function emptyVoucherCsvDraft(): VoucherCsvDraft {
   };
 }
 
-export function validateVoucherCsvDrafts(rows: VoucherCsvDraft[]): Record<number, VoucherRowIssue[]> {
+/** `requireOutlet`: a manager of several outlets has to choose one for every voucher. */
+export function validateVoucherCsvDrafts(rows: VoucherCsvDraft[], requireOutlet = false): Record<number, VoucherRowIssue[]> {
   const optionalNumber = (value: string) => value.trim() ? Number(value) : undefined;
   const dateValue = (value: string) => value.trim() ? localDateTimeToIso(value) ?? value : undefined;
   const errors: Record<number, VoucherRowIssue[]> = {};
@@ -55,6 +56,7 @@ export function validateVoucherCsvDrafts(rows: VoucherCsvDraft[]): Record<number
       buyQuantity: optionalNumber(row.buyQuantity),
       freeQuantity: optionalNumber(row.freeQuantity),
     });
+    if (requireOutlet && !row.outletId.trim()) issues.push(rowIssue('outletId', 'outletMissing'));
     if (issues.length) errors[index] = issues;
   });
   return errors;

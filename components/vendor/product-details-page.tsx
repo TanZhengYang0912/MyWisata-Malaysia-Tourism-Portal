@@ -27,6 +27,8 @@ import { CATEGORY_DETAILS } from '@/lib/customer/category-details';
 import { canonicalCategorySlug } from '@/lib/customer/discovery-categories';
 import { useActionFeedback } from '@/components/providers/action-feedback';
 import { requestErrorMessage } from '@/lib/request-error-message';
+import { ListingUpdateBadge, ListingUpdatePanel } from '@/components/vendor/listing-update-panel';
+import type { ListingVersion } from '@/lib/vendor/listing-version';
 
 interface ProductVariantData {
   id: string;
@@ -62,6 +64,7 @@ export interface ProductDetailsData {
   status: string;
   review_status?: string | null;
   review_note?: string | null;
+  listing_update?: ListingVersion | null;
   requires_booking: boolean;
   cover_url?: string | null;
   variants?: ProductVariantData[];
@@ -314,6 +317,7 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
                   {productTypeLabel}
                 </span>
                 <StatusBadge status={listingDisplayStatus(product)} />
+                <ListingUpdateBadge update={product.listing_update} />
               </div>
               {product.review_note && listingDisplayStatus(product) !== product.status && (
                 <p className="mt-2 text-sm text-amber-800 dark:text-amber-300">{t('ui.products.reviewNote', { note: product.review_note })}</p>
@@ -410,6 +414,17 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
         )}
       </section>
 
+      {product.listing_update && (
+        <ListingUpdatePanel
+          vendorId={vendorId}
+          product={{ ...product }}
+          update={product.listing_update}
+          canEdit={canEditListing}
+          onEdit={onEdit}
+          onWithdrawn={onUpdate}
+        />
+      )}
+
       {/* Clean Underline Section Navigation — outer sticky wrapper stays free of `relative` so twMerge preserves sticky positioning */}
       <nav
         aria-label={t('productDetails.sectionNavigation')}
@@ -502,6 +517,8 @@ export default function ProductDetailsPage({ product, vendorId, canManageOutlet,
             <PriceRuleManager
               vendorId={vendorId}
               productId={product.id}
+              // Only a shared listing has a price of its own at each outlet.
+              outletId={selectedOutlet?.price !== undefined ? selectedOutlet.id : product.outlet_id}
               readOnly={!canManageOutlet}
               hideTitle
             />

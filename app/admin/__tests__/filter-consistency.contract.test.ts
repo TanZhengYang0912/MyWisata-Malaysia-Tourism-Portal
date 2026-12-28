@@ -17,6 +17,7 @@ const FILTER_SURFACES = [
   "app/admin/support/page.tsx",
   "app/admin/chat-reports/page.tsx",
   "app/admin/affiliate/page.tsx",
+  "app/admin/reports/management/page.tsx",
   "app/admin/reports/payouts/page.tsx",
   "app/admin/reports/reconciliation/page.tsx",
   "components/admin/staff-conduct-panel.tsx",

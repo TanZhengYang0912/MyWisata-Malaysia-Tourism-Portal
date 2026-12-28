@@ -33,10 +33,10 @@ function query(data?: unknown) {
 
 const rpc = vi.fn();
 
-function access(isOutletManager: boolean) {
+function access(isOutletManager: boolean, outletIds = [outletId]) {
   authorizeVendor.mockResolvedValue({
     ok: true,
-    access: { userId: isOutletManager ? 'manager' : 'owner', isOutletManager, outletIds: [outletId], serviceDb: { from, rpc } },
+    access: { userId: isOutletManager ? 'manager' : 'owner', isOutletManager, outletIds, serviceDb: { from, rpc } },
   });
 }
 
@@ -174,5 +174,103 @@ describe('regular voucher moderation through vendor routes', () => {
     const response = await PATCH(request('PATCH', { maxUses: 2 }), { params: Promise.resolve({ vendorId, voucherId }) });
     expect(response.status).toBe(409);
     expect(from).toHaveBeenCalledOnce();
+  });
+
+  describe('a manager of several outlets', () => {
+    const secondOutletId = 'e1b0f7a2-5c14-4a07-9d6e-0f4f5c1a2b3c';
+    const create = (body: Record<string, unknown> = {}) => POST(request('POST', {
+      code: 'FOOD10', name: 'Meal discount', voucherType: 'percent', discountValue: 10, ...body,
+    }), { params: Promise.resolve({ vendorId }) });
+
+    it('creates the voucher for the chosen assigned outlet', async () => {
+      access(true, [outletId, secondOutletId]);
+      const insert = query({ id: voucherId, outlet_id: secondOutletId, vendor_review_status: 'pending' });
+      from.mockReturnValueOnce(query({ status: 'approved' })).mockReturnValueOnce(query({ id: secondOutletId })).mockReturnValueOnce(insert);
+      expect((await create({ outletId: secondOutletId })).status).toBe(201);
+      expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({ outlet_id: secondOutletId, vendor_review_status: 'pending' }));
+    });
+
+    it('asks for an outlet instead of picking one, and refuses one that is not assigned', async () => {
+      access(true, [outletId, secondOutletId]);
+      from.mockReturnValue(query({ status: 'approved' }));
+      const missing = await create();
+      expect(missing.status).toBe(422);
+      expect((await missing.json()).error).toMatchObject({ code: 'OUTLET_REQUIRED', details: { fieldErrors: { outletId: expect.any(Array) } } });
+      expect((await create({ outletId: '0b9d2f64-9a4e-4a5c-8c55-5b1f3f0f7a11' })).status).toBe(403);
+      expect(from).toHaveBeenCalledTimes(2);
+    });
+
+    it('fills in the only outlet, and refuses a manager without one', async () => {
+      access(true);
+      const insert = query({ id: voucherId, vendor_review_status: 'pending' });
+      from.mockReturnValueOnce(query({ status: 'approved' })).mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(insert);
+      expect((await create()).status).toBe(201);
+      expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({ outlet_id: outletId }));
+      access(true, []);
+      from.mockReturnValueOnce(query({ status: 'approved' }));
+      expect((await create()).status).toBe(403);
+    });
+
+    it('answers 403 when the outlet was taken away while the voucher was saved', async () => {
+      access(true);
+      const insert = query();
+      insert.single.mockResolvedValue({ data: null, error: { message: 'voucher_outlet_not_assigned' } });
+      from.mockReturnValueOnce(query({ status: 'approved' })).mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(insert);
+      expect((await create()).status).toBe(403);
+      expect(notices.submitted).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('sending a draft to the owner again', () => {
+    const send = () => PATCH(request('PATCH', { submitForReview: true }), { params: Promise.resolve({ vendorId, voucherId }) });
+    const draft = { ...voucherSnapshot, vendor_review_status: 'draft', is_active: false };
+
+    it('starts a new submission by this manager and tells the owner', async () => {
+      access(true);
+      const update = query({ id: voucherId, outlet_id: outletId, vendor_review_status: 'pending' });
+      from.mockReturnValueOnce(query(draft)).mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(update);
+      expect((await send()).status).toBe(200);
+      expect(update.update).toHaveBeenCalledWith(expect.objectContaining({ vendor_review_status: 'pending', vendor_submitted_by: 'manager', vendor_submitted_at: expect.any(String), is_active: false }));
+      expect(update.eq).toHaveBeenCalledWith('updated_at', version);
+      expect(notices.submitted).toHaveBeenCalledOnce();
+    });
+
+    it('refuses an ended draft that is sent by editing it', async () => {
+      access(true);
+      from.mockReturnValueOnce(query({ ...draft, valid_until: '2020-01-01T00:00:00Z' })).mockReturnValueOnce(query({ id: outletId }));
+      const edited = await PATCH(request('PATCH', { name: 'New name' }), { params: Promise.resolve({ vendorId, voucherId }) });
+      expect([edited.status, (await edited.json()).error.code]).toEqual([409, 'VOUCHER_ENDED']);
+    });
+
+    it('does nothing for a voucher that waits already', async () => {
+      access(true);
+      from.mockReturnValueOnce(query({ ...draft, vendor_review_status: 'pending' }));
+      expect((await send()).status).toBe(200);
+      expect(from).toHaveBeenCalledOnce();
+      expect(notices.submitted).not.toHaveBeenCalled();
+    });
+
+    it.each(['approved', 'rejected'])('refuses a voucher the owner already %s', async (vendor_review_status) => {
+      access(true);
+      from.mockReturnValueOnce(query({ ...draft, vendor_review_status }));
+      expect((await send()).status).toBe(409);
+      expect(from).toHaveBeenCalledOnce();
+    });
+
+    it('refuses the owner, another outlet, an ended voucher and a stale version', async () => {
+      access(false);
+      from.mockReturnValueOnce(query(draft));
+      expect((await send()).status).toBe(403);
+      access(true, ['e1b0f7a2-5c14-4a07-9d6e-0f4f5c1a2b3c']);
+      from.mockReturnValueOnce(query(draft));
+      expect((await send()).status).toBe(403);
+      access(true);
+      from.mockReturnValueOnce(query({ ...draft, valid_until: '2020-01-01T00:00:00Z' })).mockReturnValueOnce(query({ id: outletId }));
+      const ended = await send();
+      expect([ended.status, (await ended.json()).error.code]).toEqual([409, 'VOUCHER_ENDED']);
+      from.mockReturnValueOnce(query(draft)).mockReturnValueOnce(query({ id: outletId })).mockReturnValueOnce(query(null));
+      expect((await send()).status).toBe(409);
+      expect(notices.submitted).not.toHaveBeenCalled();
+    });
   });
 });

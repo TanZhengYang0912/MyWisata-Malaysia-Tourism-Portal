@@ -15,12 +15,17 @@ import { useActionFeedback } from '@/components/providers/action-feedback';
 import { useTranslation } from 'react-i18next';
 import { SAMPLE_MY_PHONE } from '@/lib/i18n/invariant-tokens';
 import { z } from 'zod';
-import { ACCOMMODATION_PROPERTY_TYPES, OUTLET_BADGE_OPTIONS } from '@/lib/vendor/taxonomy';
+import { ACCOMMODATION_PROPERTY_TYPES } from '@/lib/vendor/taxonomy';
+import { catalogueErrorKey } from '@/lib/vendor/catalogue-error';
+import { badgeLabel, MAX_OUTLET_BADGES, type BadgeName, type OutletBadgeChoice } from '@/lib/outlet-badges';
+import { StatusIcon } from '@/components/shared/status-icon';
 
 interface Props {
   vendorId: string;
   initialData?: OutletCreate & { id?: string };
   showAccommodationTypes?: boolean;
+  /** `shown` is what customers see now; `choice` also holds the badges still in review. */
+  badges?: { options: BadgeName[]; choice?: OutletBadgeChoice; shown: string[] };
   onSuccess?: () => void;
   onClose?: () => void;
   /** Lets the host dialog guard Escape / close against losing edits. */
@@ -32,7 +37,7 @@ const fieldLabelClass = 'mb-1.5 block text-[13px] font-medium text-foreground/90
 const fieldSurfaceClass =
   'scroll-my-24 h-10 w-full rounded-xl border border-input bg-background px-3.5 text-sm text-foreground shadow-[0_1px_2px_rgba(17,24,39,0.03)] transition-[border-color,box-shadow,background-color] placeholder:text-muted-foreground/75 hover:border-foreground/25 focus-visible:border-primary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/15 dark:bg-muted/35 dark:shadow-none';
 const pillBaseClass =
-  'inline-flex cursor-pointer items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-[border-color,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
+  'inline-flex cursor-pointer disabled:cursor-not-allowed disabled:opacity-50 items-center gap-2 rounded-full border px-3.5 py-2 text-[13px] font-medium transition-[border-color,background-color,color,box-shadow] duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/30';
 const pillSelectedClass =
   'border-primary/40 bg-primary/[0.08] text-primary shadow-[inset_0_1px_0_rgba(255,255,255,0.65)] dark:border-primary/50 dark:bg-primary/20 dark:text-foreground dark:shadow-none';
 const pillIdleClass =
@@ -51,8 +56,8 @@ export function outletFormDefaults(initialData: Props['initialData']) {
   return { country: 'Malaysia', welcomeEnabled: true, ...values };
 }
 
-export default function OutletForm({ vendorId, initialData, showAccommodationTypes = false, onSuccess, onClose, onDirtyChange }: Props) {
-  const { t } = useTranslation('vendor');
+export default function OutletForm({ vendorId, initialData, showAccommodationTypes = false, badges, onSuccess, onClose, onDirtyChange }: Props) {
+  const { t, i18n } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
   const [serverError, setServerError] = useState<string | null>(null);
@@ -99,7 +104,8 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
       const taxonomyOnly = isEdit && changedFields.length > 0 && changedFields.every((field) => taxonomyFields.includes(field as (typeof taxonomyFields)[number]));
       const requestData = taxonomyOnly
         ? Object.fromEntries(taxonomyFields.filter((field) => dirtyFields[field]).map((field) => [field, data[field]]))
-        : data;
+        // An untouched choice may have been decided while the form was open; sending it would ask for it again.
+        : { ...data, badgeSlugs: isEdit && !dirtyFields.badgeSlugs ? undefined : data.badgeSlugs };
 
       const res = await fetch(url, {
         method: isEdit ? 'PATCH' : 'POST',
@@ -109,12 +115,15 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
 
       const result = await res.json();
       if (!res.ok) {
-        setServerError(result.error?.message ?? t('outletForm.saveFailed'));
-        showFeedback('error', result.error?.message ?? t('outletForm.saveFailed'));
+        const errorKey = catalogueErrorKey(result.error?.code);
+        const message = errorKey ? t(errorKey) : result.error?.message ?? t('outletForm.saveFailed');
+        setServerError(message);
+        showFeedback('error', message);
         return;
       }
       const wentOfflineForReview = res.status === 200 && isEdit && result.data?.review_status === 'pending_review' && result.data?.status === 'inactive';
-      showFeedback('success', res.status === 202 ? t('outletForm.hotelPendingReview') : wentOfflineForReview ? t('outletForm.savedPendingReview') : outletId ? t('outletForm.updated') : t('outletForm.created'));
+      const badgesWait = isEdit && dirtyFields.badgeSlugs && data.badgeSlugs.some((slug) => !badges?.shown.includes(slug));
+      showFeedback('success', res.status === 202 ? t('outletForm.hotelPendingReview') : wentOfflineForReview ? t('outletForm.savedPendingReview') : badgesWait ? t('outletForm.badgesPending') : outletId ? t('outletForm.updated') : t('outletForm.created'));
       onSuccess?.();
     } catch {
       setServerError(tCommon('errors.network'));
@@ -286,10 +295,15 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
           <h3 id="outlet-categories" className={sectionTitleClass}>{t('outletForm.sections.outletCategories')}</h3>
           <div className="space-y-5">
             <div role="group" aria-labelledby="outlet-badges-label" className="space-y-2.5">
-              <p id="outlet-badges-label" className="text-[13px] font-medium text-foreground/90">{t('taxonomy.outletBadges.title')}</p>
+              <div className="flex flex-wrap items-baseline justify-between gap-x-3">
+                <p id="outlet-badges-label" className="text-[13px] font-medium text-foreground/90">{t('taxonomy.outletBadges.title')}</p>
+                <p className="text-xs text-muted-foreground" aria-live="polite">{t('taxonomy.outletBadges.count', { chosen: badgeSlugs.length, max: MAX_OUTLET_BADGES })}</p>
+              </div>
               <div className="flex flex-wrap gap-2">
-                {OUTLET_BADGE_OPTIONS.map(({ slug, labelKey }) => {
+                {(badges?.options ?? []).map((badge) => {
+                  const { slug } = badge;
                   const checked = badgeSlugs.includes(slug);
+                  const isWaiting = checked && badges?.choice?.pending.includes(slug);
                   return (
                     <button
                       key={slug}
@@ -297,6 +311,7 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
                       type="button"
                       role="checkbox"
                       aria-checked={checked}
+                      disabled={!checked && badgeSlugs.length >= MAX_OUTLET_BADGES}
                       onClick={() =>
                         setValue(
                           'badgeSlugs',
@@ -316,11 +331,21 @@ export default function OutletForm({ vendorId, initialData, showAccommodationTyp
                       >
                         {checked && <CheckIcon size={10} />}
                       </span>
-                      <span>{t(`taxonomy.outletBadges.options.${labelKey}`)}</span>
+                      <span>{badgeLabel(badge, i18n.language)}</span>
+                      {isWaiting && <span className="inline-flex items-center gap-1 text-xs font-normal text-muted-foreground"><StatusIcon status="pending" />{t('taxonomy.outletBadges.inReview')}</span>}
                     </button>
                   );
                 })}
               </div>
+              {badges?.choice?.rejected && (
+                <div className="flex items-start gap-2 text-xs text-foreground/80">
+                  <StatusIcon status="rejected" className="mt-0.5 shrink-0 text-destructive" />
+                  <div className="min-w-0 break-words">
+                    <p className="font-medium">{t('taxonomy.outletBadges.rejected', { names: badges.choice.rejected.badges.map((badge) => badgeLabel(badge, i18n.language)).join(', ') })}</p>
+                    <p>{[badges.choice.rejected.reasonCategory && tCommon(`reviewReasons.${badges.choice.rejected.reasonCategory}`), badges.choice.rejected.note].filter(Boolean).join(': ')}</p>
+                  </div>
+                </div>
+              )}
               {errors.badgeSlugs && <p className="text-xs text-destructive">{errors.badgeSlugs.message}</p>}
             </div>
 

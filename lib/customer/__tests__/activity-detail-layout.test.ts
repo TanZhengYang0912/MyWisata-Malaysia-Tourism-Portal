@@ -63,10 +63,9 @@ describe("activity detail booking layout", () => {
     expect(panelSource).toContain("slotId: slotId || undefined");
   });
 
-  it("shows a Hidden Gem badge driven by the currently selected outlet", () => {
-    expect(source).toContain('outlet.badgeSlugs.includes("hidden_gem")');
-    expect(source).toContain('t("ui.labels.hiddenGem")');
-    expect(source).toContain("getCategoryChips(activity, t, selectedOutlet ?? undefined)");
+  it("shows the badges of the currently selected outlet", () => {
+    expect(source).toContain("getOutletTaxonomyLabels({ badgeSlugs: outlet.badgeSlugs, badgeLabels }, t)");
+    expect(source).toContain("getCategoryChips(activity, t, { ...(selectedOutlet ?? activity.outlet), badgeLabels })");
   });
 
   it("has no Details/Map toggle or map-only view remnants", () => {

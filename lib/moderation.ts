@@ -1,6 +1,7 @@
 import 'server-only';
 
 import type { WalletReasonAction } from '@/lib/validation/wallet-reason-schemas';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 import { prepareExternalText } from '@/lib/chatbot/pii';
 
 export type ModerationResult =
@@ -57,7 +58,7 @@ async function moderateText(text: string, promptLabel: string): Promise<Moderati
 
   let res: Response;
   try {
-    const model = process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
+    const model = process.env.GEMINI_MODEL ?? GEMINI_TEXT_MODEL;
     res = await fetch(
       `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${apiKey}`,
       {
@@ -125,7 +126,7 @@ export async function moderateWalletReason(
   const apiKey = process.env.GOOGLE_AI_KEY;
   if (!apiKey) return { error: 'api_unavailable' };
 
-  const model = process.env.GEMINI_MODEL ?? 'gemini-3.1-flash-lite';
+  const model = process.env.GEMINI_MODEL ?? GEMINI_TEXT_MODEL;
   const prompt = [
     `Analyze a Wallet administrator ${action} reason for the category ${reasonCategory}.`,
     'You moderate a Malaysia tourism platform.',

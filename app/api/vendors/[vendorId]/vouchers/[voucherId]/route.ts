@@ -4,7 +4,7 @@ import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { voucherCreateSchema, voucherUpdateSchema } from '@/lib/validation/vendor-schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { resolveVoucherModerationState } from '@/lib/vendor/moderation-policy';
-import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
+import { isProductEligibleForVoucherOutlet, isUnassignedVoucherOutletError } from '@/lib/vendor/voucher-scope';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 import { notifyOwnerOfPendingVouchers } from '@/lib/vendor-notifications/voucher-review';
 
@@ -34,6 +34,10 @@ export async function PATCH(request: Request, { params }: Props) {
   if (access.access.isOutletManager && body.isActive !== undefined) {
     return apiFail('FORBIDDEN', 'Voucher activation is available after HQ approval', 403);
   }
+  if (body.submitForReview) {
+    if (!access.access.isOutletManager) return apiFail('FORBIDDEN', 'Only an outlet manager sends vouchers to the owner', 403);
+    if (existing.vendor_review_status !== 'draft' && existing.vendor_review_status !== 'pending') return apiFail('INVALID_STATE', 'Only a draft can be sent to the owner', 409);
+  }
   if (body.maxUses != null && body.maxUses < Number(existing.uses_count ?? 0) + Number(existing.reserved_uses ?? 0)) {
     return apiFail('INVALID_STATE', 'Usage limit cannot be below used and reserved vouchers', 409);
   }
@@ -61,9 +65,10 @@ export async function PATCH(request: Request, { params }: Props) {
       : Object.is(value, previous);
     if (unchanged) delete updateData[key];
   }
-  if (!Object.keys(updateData).length) return apiOk(existing);
+  const isResubmission = body.submitForReview === true && existing.vendor_review_status === 'draft';
+  if (!Object.keys(updateData).length && !isResubmission) return apiOk(existing);
 
-  const contentChanged = Object.keys(updateData).some((key) => key !== 'is_active');
+  const contentChanged = isResubmission || Object.keys(updateData).some((key) => key !== 'is_active');
   if (!contentChanged && body.isActive === true && (existing.review_status !== 'approved' || existing.vendor_review_status !== 'approved')) {
     return apiFail('INVALID_STATE', 'Voucher must be approved before activation', 400);
   }
@@ -107,6 +112,10 @@ export async function PATCH(request: Request, { params }: Props) {
       freeQuantity: effective.free_quantity ?? undefined,
     });
     if (!validated.success) return apiFail('VALIDATION_FAILED', 'Invalid voucher terms', 422, validated.error.flatten());
+    const sendsDraft = access.access.isOutletManager && existing.vendor_review_status === 'draft';
+    if (sendsDraft && effective.valid_until && Date.parse(effective.valid_until) <= Date.now()) {
+      return apiFail('VOUCHER_ENDED', 'This voucher has already ended', 409);
+    }
 
     Object.assign(updateData, resolveVoucherModerationState({
       isOutletManager: access.access.isOutletManager,
@@ -117,6 +126,8 @@ export async function PATCH(request: Request, { params }: Props) {
       vendor_review_note: null,
       vendor_reviewed_by: null,
       vendor_reviewed_at: null,
+      // The database checks this manager's assignment again and sets the time itself.
+      ...(access.access.isOutletManager && { vendor_submitted_by: access.access.userId, vendor_submitted_at: new Date().toISOString() }),
     });
   }
 
@@ -129,6 +140,7 @@ export async function PATCH(request: Request, { params }: Props) {
     .select()
     .maybeSingle();
 
+  if (isUnassignedVoucherOutletError(error)) return apiFail('FORBIDDEN', 'Outlet managers can only edit vouchers for their assigned outlet', 403);
   if (error) return apiFail('DB_ERROR', 'Failed to update voucher', 500);
   if (!data) return apiFail('INVALID_STATE', 'Voucher changed. Refresh and try again.', 409);
   revalidatePublicCatalogue({ promotions: true });

@@ -4,10 +4,13 @@ const mocks = vi.hoisted(() => ({
   authorizeVendor: vi.fn(),
   generateListingSuggestion: vi.fn(),
   reserveAiQuota: vi.fn(),
+  log: { id: 'generation-1', rateLimited: vi.fn(), failed: vi.fn(), finished: vi.fn() },
+  startLog: vi.fn(),
 }));
 
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
 vi.mock('@/lib/ai/listing-suggestions', () => ({ generateListingSuggestion: mocks.generateListingSuggestion }));
+vi.mock('@/lib/ai/generation-log', () => ({ startAiGenerationLog: mocks.startLog }));
 vi.mock('@/lib/rate-limit/ai', () => ({ reserveAiQuota: mocks.reserveAiQuota }));
 
 import { POST } from '../route';
@@ -74,6 +77,7 @@ describe('POST /api/vendors/[vendorId]/products/suggestions', () => {
     vi.clearAllMocks();
     mocks.authorizeVendor.mockResolvedValue(ownerAccess);
     mocks.reserveAiQuota.mockResolvedValue(true);
+    mocks.startLog.mockReturnValue(mocks.log);
   });
 
   it('keeps provider configuration details private and offers a manual fallback', async () => {
@@ -125,6 +129,9 @@ describe('POST /api/vendors/[vendorId]/products/suggestions', () => {
     );
 
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: { generationId: 'generation-1', suggestion: { title: 'Deluxe Room' } } });
+    expect(mocks.startLog).toHaveBeenCalledWith(expect.objectContaining({ userId: 'manager-1', vendorId: 'vendor-1', surface: 'listing' }));
+    expect(mocks.log.finished).toHaveBeenCalledTimes(1);
     // Default roles (owner + outlet manager), not owner-only.
     expect(mocks.authorizeVendor).toHaveBeenCalledWith('vendor-1');
     expect(mocks.generateListingSuggestion).toHaveBeenCalledWith(expect.objectContaining({
@@ -156,17 +163,19 @@ describe('POST /api/vendors/[vendorId]/products/suggestions', () => {
 
     expect(response.status).toBe(429);
     await expect(response.json()).resolves.toMatchObject({ error: { code: 'AI_RATE_LIMITED' } });
+    expect(mocks.log.rateLimited).toHaveBeenCalledTimes(1);
     // Same counter as the other vendor writing surfaces, so the cap is per user, not per form.
     expect(mocks.reserveAiQuota).toHaveBeenCalledWith(expect.any(Request), 'vendor-content', 'owner-1');
     expect(mocks.generateListingSuggestion).not.toHaveBeenCalled();
   });
 
-  it('does not spend quota on a request outside the caller scope or with invalid fields', async () => {
+  it('does not spend quota on, or log, a request outside the caller scope or with invalid fields', async () => {
     mocks.authorizeVendor.mockResolvedValue(managerAccess());
     await POST(suggestionRequest({ name: 'Deluxe Room', productType: 'service', outletId: OTHER_OUTLET_ID }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
     await POST(suggestionRequest({ name: 'A', productType: 'service' }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
 
     expect(mocks.reserveAiQuota).not.toHaveBeenCalled();
+    expect(mocks.startLog).not.toHaveBeenCalled();
   });
 
   it('returns the authorization failure for a caller with no vendor access', async () => {

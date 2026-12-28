@@ -99,6 +99,8 @@ export const STATUS_LABEL_KEYS: Readonly<Record<string, string>> = {
   PAID: "statuses.paid",
   COMPLETED: "statuses.completed",
   CANCELLED: "statuses.cancelled",
+  active: "statuses.active",
+  inactive: "statuses.inactive",
   pending: "statuses.pending",
   pending_second_approval: "statuses.pendingSecondApproval",
   pending_review: "statuses.pendingReview",

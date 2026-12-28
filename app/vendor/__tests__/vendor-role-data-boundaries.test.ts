@@ -96,27 +96,26 @@ describe('Vendor role data boundaries', () => {
 
     expect(page).toContain('isOutletManager');
     expect(page).toContain(
-      'isOutletManager ? user?.activeOutletIds?.[0] : requestedOutletId',
+      'isOutletManager ? managerOutletId : requestedOutletId',
     );
     expect(page).toContain('isOutletManager={isOutletManager}');
     expect(form).toContain('isOutletManager?: boolean');
     expect(form).toContain('type="hidden"');
-    expect(form).toContain('isOutletManager ?');
+    expect(form).toContain('isOutletManager && !choosesOutlet ?');
     expect(form).toContain('voucher.form.assignedOutlet');
   });
 
-  it('reuses the existing CSV workflow for Outlet Managers with a fixed outlet', () => {
+  it('reuses the existing CSV workflow for Outlet Managers within their assigned outlets', () => {
     const page = source('app/vendor/vouchers/page.tsx');
     const builder = source('components/vendor/voucher-csv-builder.tsx');
 
     expect(page).toContain('isVendorOwner || isOutletManager');
     expect(page).toContain('isOutletManager={isOutletManager}');
     expect(page).toContain(
-      'assignedOutletId={isOutletManager ? user?.activeOutletIds?.[0] : undefined}',
+      'assignedOutletIds={isOutletManager ? user?.activeOutletIds : undefined}',
     );
     expect(builder).toContain('isOutletManager?: boolean');
-    expect(builder).toContain('assignedOutletId?: string');
-    expect(builder).toContain('isOutletManager ?');
-    expect(builder).toContain('assignedOutletId');
+    expect(builder).toContain('assignedOutletIds?: string[]');
+    expect(builder).toContain('isOutletManager && !choosesOutlet ?');
   });
 });

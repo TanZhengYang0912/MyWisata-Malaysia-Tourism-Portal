@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({ authorizeVendor: vi.fn(), from: vi.fn(), getOutletProductIds: vi.fn() }));
 
 vi.mock('@/lib/vendor-authorization', () => ({ authorizeVendor: mocks.authorizeVendor }));
+vi.mock('@/lib/vendor/listing-version', () => ({ loadNewestListingVersions: vi.fn(async () => new Map()) }));
 vi.mock('@/backend/domains/catalogue', () => ({ getOutletProductIds: mocks.getOutletProductIds }));
 
 import { GET } from '../route';

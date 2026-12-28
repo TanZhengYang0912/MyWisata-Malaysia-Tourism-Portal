@@ -30,6 +30,8 @@ const state = vi.hoisted(() => ({
   upserts: [] as Array<{ profile: Record<string, unknown> }>,
   audits: [] as Array<Record<string, unknown>>,
   slots: [] as string[],
+  badgeLinks: [] as Array<{ status: string; badges: { slug: string; is_active: boolean } }>,
+  updateError: null as null | { message: string },
   pending: null as null | { id: string; payload: Record<string, unknown> },
 }));
 
@@ -55,8 +57,8 @@ vi.mock("@/lib/vendor-authorization", () => ({
             eq: () => chain,
             select: () => chain,
             single: async () => ({
-              data: pendingUpdate ? { ...state.existingOutlet, ...pendingUpdate } : { ...state.existingOutlet },
-              error: null,
+              data: pendingUpdate ? { ...state.existingOutlet, ...pendingUpdate } : { ...state.existingOutlet, outlet_badges: state.badgeLinks },
+              error: pendingUpdate ? state.updateError : null,
             }),
           };
           return chain;
@@ -118,6 +120,8 @@ describe("outlet detail edits", () => {
     state.upserts = [];
     state.audits = [];
     state.pending = null;
+    state.badgeLinks = [];
+    state.updateError = null;
   });
 
   it("keeps an approved non-hotel outlet live when updating operational fields without resetting review", async () => {
@@ -194,6 +198,30 @@ describe("outlet detail edits", () => {
     expect(state.upserts).toHaveLength(0);
   });
 
+  it("writes nothing when the badges equal the choice that already waits", async () => {
+    state.badgeLinks = [
+      { status: "approved", badges: { slug: "hidden_gem", is_active: true } },
+      { status: "pending", badges: { slug: "late_night", is_active: true } },
+    ];
+    const response = await patch({ badgeSlugs: ["late_night", "hidden_gem"] });
+    expect(response.status).toBe(200);
+    expect((await response.json()).data).not.toHaveProperty("outlet_badges");
+    expect(state.outletUpdates).toHaveLength(0);
+  });
+
+  it("explains a badge that is no longer available", async () => {
+    state.updateError = { message: "outlet_badge_not_available" };
+    const response = await patch({ badgeSlugs: ["late_night"] });
+    expect(response.status).toBe(422);
+    expect((await response.json()).error.code).toBe("INVALID_BADGES");
+  });
+
+  it("does not let an outlet manager choose badges", async () => {
+    state.isOutletManager = true;
+    expect((await patch({ badgeSlugs: ["hidden_gem"] })).status).toBe(403);
+    expect(state.outletUpdates).toHaveLength(0);
+  });
+
   it("saves accommodation property types directly for hotel outlets", async () => {
     state.isHotel = true;
     expect((await patch({ accommodationTypeSlugs: ["resort"] })).status).toBe(200);
@@ -231,6 +259,13 @@ describe("hotel edits from the full outlet form", () => {
     state.pending = { id: "s1", payload: { about: "Old", amenityCodes: ["wifi", "accessible"], checkInTime: "15:00", checkOutTime: "12:00", policies: "", photos: [], name: "Pending Name" } };
     expect((await patch({ name: "Old Name", phone: "+60 4-955 1001", wheelchairAccessible: null })).status).toBe(202);
     expect(state.upserts[0].profile).toMatchObject({ name: "Pending Name", phone: "+60 4-955 1001", amenityCodes: ["wifi", "accessible"] });
+  });
+
+  it("keeps a badge choice sent together with hotel details", async () => {
+    state.pending = null;
+    state.badgeLinks = [];
+    expect((await patch({ name: "New Name", badgeSlugs: ["hidden_gem"] })).status).toBe(202);
+    expect(state.outletUpdates).toEqual([{ badge_slugs: ["hidden_gem"] }]);
   });
 
   it("queues no review when the form is saved untouched", async () => {

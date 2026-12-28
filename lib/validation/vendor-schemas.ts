@@ -9,7 +9,8 @@ import { TICKET_ENTRY_POLICIES } from '@/lib/tickets/product-ticket-policy';
 import { validateMalaysianPhone } from '@/lib/phone/normalize';
 import { parseInternationalPhone } from '@/lib/phone/international';
 import { malaysiaDateTimeLocalToIso } from '@/lib/datetime/malaysia';
-import { isAccommodationPropertyTypeSlug, isOutletBadgeSlug, isProductTypeSlug } from '@/lib/vendor/taxonomy';
+import { isAccommodationPropertyTypeSlug, isProductTypeSlug } from '@/lib/vendor/taxonomy';
+import { MAX_OUTLET_BADGES } from '@/lib/outlet-badges';
 import { BOOKING_UNSUPPORTED_MESSAGE, canProductRequireBooking } from '@/lib/vendor/product-form-helpers';
 
 // ── Common building blocks ─────────────────────────────────
@@ -317,7 +318,8 @@ const uniqueControlledSlugs = (isAllowed: (slug: string) => boolean, max: number
   .max(max)
   .refine((slugs) => new Set(slugs).size === slugs.length, 'Duplicate values are not allowed')
   .refine((slugs) => slugs.every(isAllowed), 'Contains an unsupported value');
-const outletBadgeSlugsSchema = uniqueControlledSlugs(isOutletBadgeSlug, 3);
+// The badge list is managed by admins, so the database checks that each badge exists.
+const outletBadgeSlugsSchema = uniqueControlledSlugs((slug) => /^[a-z0-9_]{2,40}$/.test(slug), MAX_OUTLET_BADGES);
 const accommodationTypeSlugsSchema = uniqueControlledSlugs(isAccommodationPropertyTypeSlug, 7);
 const productTypeSlugsSchema = uniqueControlledSlugs(isProductTypeSlug, 9);
 
@@ -406,6 +408,10 @@ export const productCreateSchema = productCreateBaseSchema.superRefine((data, co
 });
 
 export const productUpdateBaseSchema = productCreateBaseSchema.partial().omit({ outletId: true }).extend({
+  /** Outlet whose price and stock are edited; needed when a listing is sold at several of the caller's outlets. */
+  outletId: uuid.optional(),
+  /** Version of the open update the form was opened with, null without one, so a stale form replaces nothing. */
+  expectedUpdateVersion: z.iso.datetime({ offset: true }).nullable().optional(),
   // PATCH omissions must stay omitted, including fields with creation defaults.
   requiresBooking: productCreateBaseSchema.shape.requiresBooking.removeDefault().optional(),
   ticketEntryPolicy: productCreateBaseSchema.shape.ticketEntryPolicy.removeDefault().optional(),
@@ -570,6 +576,8 @@ export const voucherUpdateSchema = z.object({
   buyQuantity: z.number().int().min(1).max(999).nullable().optional(),
   freeQuantity: z.number().int().min(1).max(999).nullable().optional(),
   isActive: z.boolean().optional(),
+  // A manager sends a draft to the owner again, with or without changes.
+  submitForReview: z.literal(true).optional(),
 }).strict();
 
 const priceRuleFields = z.object({
@@ -585,7 +593,10 @@ const priceRuleFields = z.object({
 }).strict();
 
 // Checkout applies a rule without dates every day, so a seasonal rule must say when it starts and ends.
-export const priceRuleCreateSchema = priceRuleFields.superRefine((rule, ctx) => {
+export const priceRuleCreateSchema = priceRuleFields.extend({
+  /** Needed when the listing is sold at several of the caller's outlets. */
+  outletId: uuid.optional(),
+}).superRefine((rule, ctx) => {
   const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
   if (rule.multiplier === undefined && rule.fixedAmount === undefined) issue('multiplier', 'Enter a multiplier or a fixed amount');
   if (['date_range', 'peak', 'off_peak'].includes(rule.ruleType)) {
@@ -633,7 +644,7 @@ export const vendorBatchSchema = z.object({
 }).strict();
 
 export const contentReviewSchema = z.object({
-  entityType: z.enum(['outlet', 'product', 'voucher', 'hotel_profile']),
+  entityType: z.enum(['outlet', 'product', 'product_version', 'voucher', 'hotel_profile']),
   entityId: uuid,
   action: z.enum(['approve', 'change_requested', 'reject']),
   note: z.string().trim().max(500).optional(),

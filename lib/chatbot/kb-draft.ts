@@ -1,7 +1,7 @@
 // P4 — Member 4: AI-drafted KB entries from chatbot gaps. CLAUDE-P4-EXTRAS-2.md
 // Extra 5 — "the bot learns what it's bad at, and AI drafts the fix for the
 // admin to approve." Same provider/key/model as lib/chatbot/generate.ts
-// (Gemini, process.env.LLM_API_KEY, gemini-flash-lite-latest) — a different
+// (Gemini, process.env.LLM_API_KEY, the fixed model in lib/ai/models.ts) — a different
 // system prompt and response shape (a KB draft, not a grounded RAG answer),
 // so it's its own function rather than a mode of generateAnswer().
 //
@@ -14,8 +14,9 @@
 // instead of admitting it doesn't know one, not a UI label.
 
 import { prepareExternalText } from './pii';
+import { GEMINI_TEXT_MODEL } from '@/lib/ai/models';
 
-const DRAFT_URL = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent';
+const DRAFT_URL = `https://generativelanguage.googleapis.com/v1beta/models/${GEMINI_TEXT_MODEL}:generateContent`;
 const DRAFT_TIMEOUT_MS = 15_000;
 
 const SYSTEM_PROMPT = `You are drafting a knowledge-base entry for MYLawatan, a Malaysian tourism

@@ -51,11 +51,11 @@ describe('content assistant contracts', () => {
     })).resolves.toEqual({
       available: true,
       provider: 'gemini',
-      model: 'gemini-flash-lite-latest',
+      model: 'gemini-3.5-flash-lite',
       draft: 'Traditional tau sar pneah made in Penang.',
     });
     expect(fetchMock).toHaveBeenCalledWith(
-      'https://generativelanguage.googleapis.com/v1beta/models/gemini-flash-lite-latest:generateContent',
+      'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent',
       expect.objectContaining({ headers: expect.objectContaining({ 'x-goog-api-key': 'gemini-test-token' }) }),
     );
   });

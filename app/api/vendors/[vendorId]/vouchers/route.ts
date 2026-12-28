@@ -5,7 +5,7 @@ import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
 import { voucherCreateSchema } from '@/lib/validation/vendor-schemas';
 import { outletShortName } from '@/lib/outlet-display';
 import { authorizeVendor } from '@/lib/vendor-authorization';
-import { isProductEligibleForVoucherOutlet } from '@/lib/vendor/voucher-scope';
+import { isProductEligibleForVoucherOutlet, isUnassignedVoucherOutletError, managerVoucherOutlet } from '@/lib/vendor/voucher-scope';
 import { postgrestSearchTerm } from '@/lib/validation/postgrest-filter';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 import { notifyOwnerOfPendingVouchers } from '@/lib/vendor-notifications/voucher-review';
@@ -61,14 +61,16 @@ export async function POST(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  const managerOutletId = access.access.isOutletManager && access.access.outletIds.length === 1 ? access.access.outletIds[0] : null;
-  if (access.access.isOutletManager && !managerOutletId) {
-    return apiFail('FORBIDDEN', 'Outlet managers must have exactly one assigned outlet to create vouchers.', 403);
+  let targetOutletId = body.outletId ?? null;
+  if (access.access.isOutletManager) {
+    const choice = managerVoucherOutlet(access.access.outletIds, body.outletId);
+    if ('error' in choice) {
+      return choice.error === 'missing'
+        ? apiFail('OUTLET_REQUIRED', 'Choose one of your outlets.', 422, { fieldErrors: { outletId: ['Choose one of your outlets.'] } })
+        : apiFail('FORBIDDEN', 'Outlet managers can only create vouchers for their assigned outlets.', 403);
+    }
+    targetOutletId = choice.outletId;
   }
-  if (access.access.isOutletManager && body.outletId && body.outletId !== managerOutletId) {
-    return apiFail('FORBIDDEN', 'Outlet managers can only create vouchers for their assigned outlet.', 403);
-  }
-  const targetOutletId = managerOutletId ?? body.outletId ?? null;
 
   // If outlet specified, verify it belongs to vendor
   if (targetOutletId) {
@@ -113,6 +115,7 @@ export async function POST(request: Request, { params }: Props) {
   }).select().single();
 
   if (error) {
+    if (isUnassignedVoucherOutletError(error)) return apiFail('FORBIDDEN', 'Outlet managers can only create vouchers for their assigned outlets.', 403);
     if (error.message.includes('unique') || error.message.includes('duplicate')) {
       return apiFail('CODE_TAKEN', `Voucher code "${body.code}" is already in use`, 409);
     }

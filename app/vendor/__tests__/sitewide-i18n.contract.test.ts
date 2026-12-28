@@ -57,6 +57,7 @@ export const VENDOR_I18N_FILES = [
   'components/vendor/outlet-action-group.tsx',
   'components/vendor/outlet-page-builder.tsx',
   'components/vendor/outlet-pie-chart.tsx',
+  'components/vendor/listing-update-panel.tsx',
   'components/vendor/outlet-shop-preview.tsx',
   'components/vendor/performance-ranking-card.tsx',
   'components/vendor/price-rule-manager.tsx',
@@ -152,6 +153,7 @@ const priorTaskFiles = new Set([
   'components/shared/language-switcher.tsx',
   'components/shared/mylawatan-logo.tsx',
   'components/shared/notification-bell.tsx',
+  'components/shared/listing-changes.tsx',
   'components/shared/notification-center.tsx',
   // Shared props-driven notification row; consumers pass translated title, body, and labels.
   'components/shared/notification-row.tsx',

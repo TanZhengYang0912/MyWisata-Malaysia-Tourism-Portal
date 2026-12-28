@@ -157,6 +157,7 @@ describe('Staff Help coverage', () => {
     expect(matchCapabilityByKeywords('how do I add a wallet approver')?.name).toBe('wallet_approvers');
     expect(matchCapabilityByKeywords('where are my staff notifications')?.name).toBe('staff_notifications');
     expect(matchCapabilityByKeywords('how do I add hotel amenities')?.name).toBe('hotel_amenities');
+    expect(matchCapabilityByKeywords('how do I approve outlet badges')?.name).toBe('outlet_badges');
     expect(matchCapabilityByKeywords('how does the kyc second reviewer work')?.name).toBe('kyc_review');
     expect(matchCapabilityByKeywords('how do I change the clearance period')?.name).toBe('wallet_settings');
   });

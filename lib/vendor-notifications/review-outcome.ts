@@ -1,15 +1,16 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { emitVendorNotification } from './emit';
 
-type ReviewReceipt = { reviewId: string; entityId: string; entityType: string; status: string; vendorId: string | null };
+type ReviewReceipt = { reviewId: string; entityId: string; entityType: string; status: string; vendorId: string | null; productId?: string };
 
-async function reviewedOutletIds(db: SupabaseClient, { entityType, entityId }: ReviewReceipt): Promise<string[]> {
+async function reviewedOutletIds(db: SupabaseClient, { entityType, entityId, productId }: ReviewReceipt): Promise<string[]> {
   if (entityType === 'outlet') return [entityId];
-  const table = { product: 'products', voucher: 'vouchers', hotel_profile: 'hotel_profile_submissions' }[entityType];
+  const isProduct = entityType === 'product' || entityType === 'product_version';
+  const table = isProduct ? 'products' : { voucher: 'vouchers', hotel_profile: 'hotel_profile_submissions' }[entityType];
   if (!table) return [];
   const { data, error } = await db.from(table)
-    .select(entityType === 'product' ? 'outlet_id,outlet_offers(outlet_id,status)' : 'outlet_id')
-    .eq('id', entityId).maybeSingle();
+    .select(isProduct ? 'outlet_id,outlet_offers(outlet_id,status)' : 'outlet_id')
+    .eq('id', entityType === 'product_version' ? productId : entityId).maybeSingle();
   if (error) throw error;
   const row = data as unknown as { outlet_id: string | null; outlet_offers?: Array<{ outlet_id: string; status: string | null }> } | null;
   if (row?.outlet_id) return [row.outlet_id];
