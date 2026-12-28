@@ -31,6 +31,12 @@ describe("customer account page alignment", () => {
     expect(source.match(/<CustomerPageTitle/g) ?? []).toHaveLength(2);
   });
 
+  it("lets a pending or rejected owner of either vendor kind send documents", () => {
+    const source = page("../profile/register-vendor/page.tsx");
+    expect(source).toMatch(/\{\(vendor\.status === 'pending' \|\| vendor\.status === 'rejected'\) && \(\s*<VendorOnboardingDocumentsPanel/);
+    expect(source).toContain("needsInformation ? 'needs_information' : vendor.status");
+  });
+
   it("keeps the vendor application panel and fields aligned to the wide step shell", () => {
     const source = page("../profile/register-vendor/page.tsx");
     expect(source).not.toContain("max-w-5xl");
