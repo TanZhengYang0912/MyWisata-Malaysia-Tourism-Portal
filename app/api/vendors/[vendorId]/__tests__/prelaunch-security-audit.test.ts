@@ -151,7 +151,7 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
     expect(icsRoute).toContain("'Referrer-Policy': 'no-referrer'");
   });
 
-  it('P0-6: rejects slot capacity below booked count, rejects cancelling booked slot, and blocks outlet_manager priceOverride on POST', async () => {
+  it('P0-6: rejects slot capacity below booked count, rejects cancelling booked slot, and limits outlet_manager priceOverride to assigned outlets', async () => {
     const makeSlotDb = (existing: { id: string; booked: number; capacity: number; status: string } | null) => ({
       from: vi.fn(() => {
         const chain: Record<string, unknown> = {};
@@ -205,27 +205,91 @@ describe('Batch 1 pre-launch security, RBAC & concurrency regressions', () => {
     const deleteRes = await deleteSlot(new Request('http://localhost', { method: 'DELETE' }), { params: Promise.resolve({ vendorId: VENDOR_ID, slotId: SLOT_ID }) });
     expect(deleteRes.status).toBe(409);
 
-    // Outlet manager cannot set priceOverride on POST
+    // An outlet manager may price one slot, but only at an outlet assigned to them.
+    const insertSlot = vi.fn();
+    const managerDb = {
+      from: vi.fn((table: string) => {
+        const chain: Record<string, unknown> = {};
+        chain.select = vi.fn(() => chain);
+        chain.eq = vi.fn(() => chain);
+        chain.insert = vi.fn((row: unknown) => { insertSlot(row); return chain; });
+        chain.maybeSingle = vi.fn(async () => ({
+          data: table === 'products' ? { id: PRODUCT_ID, requires_booking: true, outlet_id: OUTLET_ID } : { id: OUTLET_ID },
+          error: null,
+        }));
+        chain.single = vi.fn(async () => ({ data: { id: SLOT_ID }, error: null }));
+        return chain;
+      }),
+    };
     mocks.authorizeVendor.mockResolvedValue({
       ok: true,
-      access: { userId: 'mgr-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], isOutletManager: true, serviceDb: {} },
+      access: { userId: 'mgr-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], isOutletManager: true, serviceDb: managerDb },
     });
-    const postRes = await postSlot(
+    const postPricedSlot = (outletId: string) => postSlot(
       new Request('http://localhost', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({
           productId: PRODUCT_ID,
-          outletId: OUTLET_ID,
-          startsAt: '2027-01-15T10:00:00.000Z',
-          endsAt: '2027-01-15T12:00:00.000Z',
+          outletId,
+          startsAt: '2099-01-15T10:00:00.000Z',
+          endsAt: '2099-01-15T12:00:00.000Z',
           capacity: 10,
           priceOverride: 50,
         }),
       }),
       { params: Promise.resolve({ vendorId: VENDOR_ID }) },
     );
-    expect(postRes.status).toBe(403);
+    expect((await postPricedSlot('99999999-9999-4999-8999-999999999999')).status).toBe(403);
+    expect(insertSlot).not.toHaveBeenCalled();
+    expect((await postPricedSlot(OUTLET_ID)).status).toBe(201);
+    expect(insertSlot).toHaveBeenCalledWith(expect.objectContaining({ outlet_id: OUTLET_ID, price_override: 50 }));
+
+    // Reopening a cancelled time and changing a saved price follow the same outlet scope. This table honours its filters.
+    const slotTable = (row: Record<string, unknown>) => ({
+      from: vi.fn((table: string) => {
+        let matches = true;
+        let change: Record<string, unknown> | null = null;
+        let inserting = false;
+        const chain: Record<string, unknown> = {};
+        const read = async () => {
+          if (table === 'products') return { data: { id: PRODUCT_ID, requires_booking: true, outlet_id: OUTLET_ID }, error: null };
+          if (table === 'outlets') return { data: { id: OUTLET_ID }, error: null };
+          if (inserting) return { data: null, error: { code: '23505', message: 'duplicate' } };
+          if (matches && change) Object.assign(row, change);
+          return { data: matches ? { ...row } : null, error: null };
+        };
+        chain.select = vi.fn(() => chain);
+        chain.lte = vi.fn(() => chain);
+        chain.eq = vi.fn((column: string, value: unknown) => { matches &&= row[column] === value; return chain; });
+        chain.in = vi.fn((column: string, values: unknown[]) => { matches &&= values.includes(row[column]); return chain; });
+        chain.insert = vi.fn(() => { inserting = true; return chain; });
+        chain.update = vi.fn((values: Record<string, unknown>) => { change = values; return chain; });
+        chain.maybeSingle = vi.fn(read);
+        chain.single = vi.fn(read);
+        return chain;
+      }),
+    });
+    const asManager = (row: Record<string, unknown>) => mocks.authorizeVendor.mockResolvedValue({
+      ok: true,
+      access: { userId: 'mgr-1', vendorId: VENDOR_ID, outletIds: [OUTLET_ID], isOutletManager: true, serviceDb: slotTable(row) },
+    });
+    const patchPrice = (priceOverride: number | null) => patchSlot(
+      new Request('http://localhost', { method: 'PATCH', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ priceOverride }) }),
+      { params: Promise.resolve({ vendorId: VENDOR_ID, slotId: SLOT_ID }) },
+    );
+
+    const cancelled = { id: SLOT_ID, product_id: PRODUCT_ID, outlet_id: OUTLET_ID, starts_at: '2099-01-15T10:00:00.000Z', status: 'cancelled', booked: 0, price_override: 80 };
+    asManager(cancelled);
+    expect((await postPricedSlot(OUTLET_ID)).status).toBe(201);
+    expect(cancelled).toMatchObject({ status: 'available', price_override: 50 });
+    expect((await patchPrice(null)).status).toBe(200);
+    expect(cancelled.price_override).toBeNull();
+
+    const elsewhere = { ...cancelled, outlet_id: '99999999-9999-4999-8999-999999999999', price_override: 80 };
+    asManager(elsewhere);
+    expect((await patchPrice(50)).status).toBe(404);
+    expect(elsewhere.price_override).toBe(80);
   });
 
   it('P1-6: blocks cross-thread reply_to_message_id IDOR, enforces inbox length limit, rate-limits AI content, and omits existingAccount enumeration', async () => {

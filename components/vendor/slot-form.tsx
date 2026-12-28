@@ -16,8 +16,6 @@ interface Props {
   products: { id: string; name: string; outlet_id: string; outlet_ids?: string[]; requires_booking: boolean; status: string; default_capacity?: number | null }[];
   /** Listing the person came from, so it does not have to be chosen again. */
   initialProductId?: string;
-  /** Only owners may give one time slot its own price; the API refuses it for outlet managers. */
-  canSetPrice?: boolean;
   onSuccess?: () => void;
   onClose?: () => void;
 }
@@ -25,7 +23,7 @@ interface Props {
 const DEFAULT_CAPACITY = 10;
 const SERVER_MESSAGE_KEYS: Record<string, string> = { SLOT_EXISTS: 'slotForm.alreadyExists', SLOT_IN_PAST: 'slotForm.inPast' };
 
-export default function SlotForm({ vendorId, outlets, products, initialProductId, canSetPrice = false, onSuccess, onClose }: Props) {
+export default function SlotForm({ vendorId, outlets, products, initialProductId, onSuccess, onClose }: Props) {
   const { t } = useTranslation('vendor');
   const { t: tCommon } = useTranslation('common');
   const { showFeedback } = useActionFeedback();
@@ -93,7 +91,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
   }
 
   return (
-    <form onSubmit={handleSubmit(onSubmit, () => setServerError(null))} className="space-y-4">
+    <form onSubmit={handleSubmit(onSubmit, () => setServerError(null))} className="space-y-4 max-lg:[&_input]:min-h-11 max-lg:[&_select]:min-h-11 max-lg:[&_button]:min-h-11">
       <div className="flex justify-between items-center mb-4">
         <h2 className="text-xl font-semibold">{t('slotForm.title')}</h2>
         {onClose && (
@@ -101,7 +99,7 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
             type="button"
             onClick={onClose}
             aria-label={tCommon('actions.close')}
-            className="inline-flex size-8 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,scale] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100"
+            className="inline-flex size-8 max-lg:size-11 cursor-pointer items-center justify-center rounded-full text-muted-foreground transition-[background-color,color,scale] duration-150 hover:bg-muted hover:text-foreground active:scale-[0.92] motion-reduce:active:scale-100"
           >
             ✕
           </button>
@@ -152,21 +150,19 @@ export default function SlotForm({ vendorId, outlets, products, initialProductId
             <Input id="slot-capacity" {...register('capacity', { valueAsNumber: true, onChange: () => { capacityEdited.current = true; } })} type="number" min="1" />
             {errors.capacity && <p className="text-red-500 text-xs mt-1">{errors.capacity.message}</p>}
           </div>
-          {canSetPrice && (
-            <div>
-              <label htmlFor="slot-priceOverride" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.priceOverride')}</label>
-              <Input
-                id="slot-priceOverride"
-                {...register('priceOverride', {
-                  setValueAs: (value: string | number | undefined) => (value === '' || value === undefined ? undefined : Number(value)),
-                })}
-                type="number"
-                step="0.01"
-                placeholder={t('slotForm.optional')}
-              />
-              {errors.priceOverride && <p className="text-red-500 text-xs mt-1">{errors.priceOverride.message}</p>}
-            </div>
-          )}
+          <div>
+            <label htmlFor="slot-priceOverride" className="block text-sm font-medium text-gray-700 dark:text-foreground mb-1">{t('slotForm.priceOverride')}</label>
+            <Input
+              id="slot-priceOverride"
+              {...register('priceOverride', {
+                setValueAs: (value: string | number | undefined) => (value === '' || value === undefined ? undefined : Number(value)),
+              })}
+              type="number"
+              step="0.01"
+              placeholder={t('slotForm.optional')}
+            />
+            {errors.priceOverride && <p className="text-red-500 text-xs mt-1">{errors.priceOverride.message}</p>}
+          </div>
         </div>
       </div>
 

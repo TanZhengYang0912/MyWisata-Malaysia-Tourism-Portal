@@ -1427,7 +1427,6 @@ export default function VendorBookingsPage() {
               outlets={outlets}
               products={products}
               initialProductId={filters.productId || undefined}
-              canSetPrice={isVendorOwner && !isOutletManager}
               onSuccess={() => {
                 setShowSlotForm(false);
                 if (tab === "operating-hours") void loadData(1);

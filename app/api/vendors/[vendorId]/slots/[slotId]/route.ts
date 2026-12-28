@@ -15,9 +15,6 @@ export async function PATCH(request: Request, { params }: Props) {
   const parsed = await parseBody(request, slotUpdateSchema);
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
-  if (access.access.isOutletManager && body.priceOverride !== undefined) {
-    return apiFail('FORBIDDEN', 'Outlet managers cannot change slot pricing', 403);
-  }
 
   if (!access.access.outletIds.length) return apiFail('NOT_FOUND', 'Slot not found', 404);
 
