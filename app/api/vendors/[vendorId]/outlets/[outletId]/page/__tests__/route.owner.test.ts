@@ -246,8 +246,13 @@ describe('outlet manager', () => {
     state.managerOf = [{ user: 'manager-1', outlet: OUTLET_ID, vendor: VENDOR_ID }];
   });
 
-  it.each(pageCalls)('%s still works for the assigned outlet', async (_name, call) => {
+  it.each(pageCalls.filter(([name]) => name !== 'AI draft'))('%s works for the assigned outlet', async (_name, call) => {
     expect((await call()).status).toBe(200);
+  });
+
+  it('gets no AI draft of the assigned outlet page', async () => {
+    expect((await aiDraft()).status).toBe(403);
+    expectNothingHappened();
   });
 
   it.each(pageCalls)('%s is still refused for a sibling outlet', async (_name, call) => {

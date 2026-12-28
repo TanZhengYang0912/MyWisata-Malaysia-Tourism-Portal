@@ -80,15 +80,16 @@ export async function PATCH(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
   const taxonomyFields = ['badgeSlugs', 'accommodationTypeSlugs'];
-  const managerEditableFields = ['operatingHours', 'welcomeMessage', 'welcomeEnabled'];
+  // These fields never wait for a review.
+  const directFields = ['operatingHours', 'welcomeMessage', 'welcomeEnabled'];
   if (body.operatingHours !== undefined && !access.access.isOutletManager) {
     return apiFail('FORBIDDEN', 'Only Outlet Managers can update operating hours', 403);
   }
-  if (access.access.isOutletManager && Object.keys(body).some((key) => !managerEditableFields.includes(key))) {
-    return apiFail('FORBIDDEN', 'Outlet managers can update operating hours and welcome message only', 403);
+  if (access.access.isOutletManager && Object.keys(body).some((key) => key !== 'operatingHours')) {
+    return apiFail('FORBIDDEN', 'Outlet managers can update operating hours only', 403);
   }
 
-  const contentChanged = Object.keys(body).some((key) => !managerEditableFields.includes(key) && !taxonomyFields.includes(key));
+  const contentChanged = Object.keys(body).some((key) => !directFields.includes(key) && !taxonomyFields.includes(key));
 
   if (body.accommodationTypeSlugs?.length && !await isHotelOutlet(supabase, outletId)) {
     return apiFail('INVALID_PROPERTY_TYPES', 'Accommodation property types can only be assigned to an outlet selling accommodation', 422);

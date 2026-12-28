@@ -106,7 +106,7 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
     const response = await POST(request({ surface: 'outlet_page', outletId: '3197969f-d0ea-41c2-ac23-9bf666289453', heroTitle: 'Welcome', heroBody: 'Come by.' }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
 
     expect(response.status).toBe(200);
-    expect(mocks.authorizeOutlet).toHaveBeenCalledWith('vendor-1', '3197969f-d0ea-41c2-ac23-9bf666289453', undefined, { requireApproved: true });
+    expect(mocks.authorizeOutlet).toHaveBeenCalledWith('vendor-1', '3197969f-d0ea-41c2-ac23-9bf666289453', ['vendor_owner'], { requireApproved: true });
     expect(mocks.generateContentDraft).toHaveBeenCalledWith('outlet_page', expect.objectContaining({
       outletName: 'Jalan Burma',
       location: 'George Town, Penang',
@@ -114,6 +114,15 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
       currentHeroTitle: 'Welcome',
     }));
     await expect(response.json()).resolves.toMatchObject({ data: { draft: { title: 'Taste Georgetown' } } });
+  });
+
+  it('refuses an outlet-page draft before it is logged or counted when the caller is not the owner', async () => {
+    mocks.authorizeOutlet.mockResolvedValue({ ok: false, response: Response.json({ error: { code: 'FORBIDDEN' } }, { status: 403 }) });
+    const response = await POST(request({ surface: 'outlet_page', outletId: '3197969f-d0ea-41c2-ac23-9bf666289453' }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
+
+    expect(response.status).toBe(403);
+    expect(mocks.startLog).not.toHaveBeenCalled();
+    expect(mocks.reserveAiQuota).not.toHaveBeenCalled();
   });
 
   it('rejects client-supplied outlet facts that the server now owns', async () => {
@@ -160,7 +169,7 @@ describe('POST /api/vendors/[vendorId]/ai/content', () => {
     mocks.generateContentDraft.mockResolvedValue({ available: true, provider: 'gemini', model: 'test', draft: { title: 'T', body: 'B' } });
     const response = await POST(request({ surface: 'outlet_page', outletId: seededOutletId }), { params: Promise.resolve({ vendorId: 'vendor-1' }) });
     expect(response.status).toBe(200);
-    expect(mocks.authorizeOutlet).toHaveBeenCalledWith('vendor-1', seededOutletId, undefined, { requireApproved: true });
+    expect(mocks.authorizeOutlet).toHaveBeenCalledWith('vendor-1', seededOutletId, ['vendor_owner'], { requireApproved: true });
   });
 
   describe('inbox reply', () => {

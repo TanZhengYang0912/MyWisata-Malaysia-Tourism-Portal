@@ -1755,6 +1755,14 @@ body {
     display: block;
   }
 
+  /* Phones and tablets: every control in the block settings panel is 44px to touch. */
+  @media (max-width: 1023px) {
+    .studio-inspector :is(button, select, input:not([type="checkbox"])) {
+      min-width: 44px;
+      min-height: 44px;
+    }
+  }
+
   /* Studio workbench refined focus cue: zero harsh browser-blue rings on click,
      clean navy focus ring strictly on keyboard navigation. */
   .studio-workbench :is(button, a, [role="tab"], [role="button"], [tabindex]):focus {
@@ -2089,6 +2097,39 @@ input[type="checkbox"]:disabled {
   input[type="checkbox"],
   input[type="checkbox"]::before {
     transition-duration: 0ms;
+  }
+}
+
+/* Phones and tablets: in the block settings panel the checkbox is a 44px touch area around the same small box. */
+@media (max-width: 1023px) {
+  .studio-inspector input[type="checkbox"] {
+    width: 44px;
+    height: 44px;
+    margin: 0 -13px 0 0;
+    border-color: transparent !important;
+    background: none !important;
+    box-shadow: none !important;
+  }
+
+  .studio-inspector input[type="checkbox"]::before {
+    width: 1.0625rem;
+    height: 1.0625rem;
+    border: 1.5px solid color-mix(in srgb, var(--primary) 34%, var(--border));
+    border-radius: 0.3125rem;
+    background: var(--card) center / 12px no-repeat;
+    transform: none;
+  }
+
+  .studio-inspector input[type="checkbox"]:checked::before {
+    border-color: var(--primary);
+    background-color: var(--primary);
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='white' stroke-width='2'%3E%3Cpath d='m2.5 6.5 2.5 2.5 4.5-5'/%3E%3C/svg%3E");
+    transform: none;
+  }
+
+  .studio-inspector input[type="checkbox"]:focus-visible::before {
+    border-color: var(--ring);
+    box-shadow: 0 0 0 3px color-mix(in srgb, var(--ring) 18%, transparent);
   }
 }
 

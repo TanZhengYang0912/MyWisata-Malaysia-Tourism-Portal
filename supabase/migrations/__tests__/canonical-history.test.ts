@@ -126,6 +126,8 @@ const approvedForwardMigrations = [
   "20261228000500_listing_updates_wait_for_review.sql",
   "20261228000600_similar_listings_for_reviewers.sql",
   "20261228000700_management_reports.sql",
+  "20261228000800_one_vendor_per_account.sql",
+  "20261228100712_revoke_wallet_adjustment_rpc.sql",
 ];
 
 function migrationFiles() {
