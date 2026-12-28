@@ -137,7 +137,7 @@ function VendorOutletStudioContent() {
         <button
           type="button"
           onClick={handleBackToShop}
-          className="vp-btn-primary inline-flex h-9 items-center px-4 text-xs font-semibold"
+          className="vp-btn-primary inline-flex h-11 items-center px-4 text-xs font-semibold"
         >
           {backLabel === 'outlets' ? t('studio.backToOutlets') : t('studio.backToShop')}
         </button>
@@ -149,6 +149,7 @@ function VendorOutletStudioContent() {
     <OutletPageBuilder
       standalone
       readOnly={readOnly}
+      canDraftWithAi={isVendorOwner}
       backLabel={backLabel}
       vendorId={vendorId}
       outletId={outlet.id}

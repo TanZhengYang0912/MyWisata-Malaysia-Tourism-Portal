@@ -52,7 +52,7 @@ export async function POST(request: Request, { params }: Props) {
   const access = parsed.data.surface === 'business_profile'
     ? await authorizeVendor(vendorId, ['vendor_owner'])
     : parsed.data.surface === 'outlet_page'
-      ? await authorizeOutlet(vendorId, parsed.data.outletId, undefined, { requireApproved: true })
+      ? await authorizeOutlet(vendorId, parsed.data.outletId, ['vendor_owner'], { requireApproved: true })
       : await authorizeVendor(vendorId);
   if (!access.ok) return access.response;
 

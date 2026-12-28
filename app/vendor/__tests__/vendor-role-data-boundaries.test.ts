@@ -61,6 +61,20 @@ describe('Vendor role data boundaries', () => {
     );
   });
 
+  it('offers AI drafts of the outlet page to the owner only', () => {
+    expect(source('app/api/vendors/[vendorId]/ai/content/route.ts')).toContain(
+      "authorizeOutlet(vendorId, parsed.data.outletId, ['vendor_owner'], { requireApproved: true })",
+    );
+    expect(source('components/vendor/outlet-page-builder.tsx')).toContain(
+      'onGenerateHeroAi={canDraftWithAi ? () => void generateHeroAiDraft() : undefined}',
+    );
+    expect(source('app/vendor/outlets/studio/page.tsx')).toContain('canDraftWithAi={isVendorOwner}');
+    expect(source('app/vendor/outlets/page.tsx').match(/canDraftWithAi=\{(\w+)\}/g)).toEqual([
+      'canDraftWithAi={false}',
+      'canDraftWithAi={isOwner}',
+    ]);
+  });
+
   it('preserves scoped Product responses and the explicit Outlet metadata view', () => {
     const products = source('app/api/vendors/[vendorId]/products/route.ts');
     const outlets = source('app/api/vendors/[vendorId]/outlets/route.ts');

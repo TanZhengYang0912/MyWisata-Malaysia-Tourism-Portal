@@ -150,6 +150,12 @@ export async function POST(request: Request) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
+  // One account owns one vendor. A rejected owner sends new documents for the same application.
+  const { data: ownedVendors, error: ownedVendorsError } = await supabase
+    .from('vendors').select('id').eq('owner_id', user.id).limit(1);
+  if (ownedVendorsError) return apiFail('DB_ERROR', 'Unable to check for an existing vendor.', 500);
+  if (ownedVendors?.length) return apiFail('DUPLICATE', 'You already have a vendor', 409);
+
   if (body.vendorKind === 'event') {
     const { data: applicant, error: applicantError } = await supabase
       .from('users')

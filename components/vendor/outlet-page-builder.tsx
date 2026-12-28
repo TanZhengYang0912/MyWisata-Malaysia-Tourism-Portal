@@ -134,6 +134,8 @@ interface Props {
   outletPetFriendly?: boolean | null;
   standalone?: boolean;
   readOnly?: boolean;
+  /** AI drafts of the outlet page are for the vendor owner. */
+  canDraftWithAi: boolean;
   /** Where the back button leads: the manager's shop preview or the owner's outlet list. */
   backLabel?: "shop" | "outlets";
   onClose: () => void;
@@ -249,6 +251,7 @@ export default function OutletPageBuilder({
   outletPetFriendly,
   standalone = false,
   readOnly = false,
+  canDraftWithAi,
   backLabel = "shop",
   onClose,
 }: Props) {
@@ -2238,7 +2241,7 @@ export default function OutletPageBuilder({
                 seoDescription={document.seoDescription}
                 heroAiBusy={heroAiBusy}
                 heroAiError={heroAiError}
-                onGenerateHeroAi={() => void generateHeroAiDraft()}
+                onGenerateHeroAi={canDraftWithAi ? () => void generateHeroAiDraft() : undefined}
                 onApplyHeroAi={(picked) => {
                   const { seoDescription: nextSeo, ...heroUpdates } = picked;
                   updateDocument((current) => ({

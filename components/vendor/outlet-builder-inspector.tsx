@@ -422,7 +422,7 @@ export default function OutletBuilderInspector({
   });
 
   const panelClassName =
-    "flex h-full min-h-0 flex-col bg-[#FFFFFF] dark:bg-card text-[#111827] dark:text-foreground";
+    "studio-inspector flex h-full min-h-0 flex-col bg-[#FFFFFF] dark:bg-card text-[#111827] dark:text-foreground";
 
   // ---------------------------------------------------------------------------
   // 1. UNSELECTED STATE: Page Overview & Quick Theme Controls
