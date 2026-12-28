@@ -97,8 +97,8 @@ export default function OutletBadgesPage() {
         return true;
       }
       const body = await response.json().catch(() => null) as ApiBody<never>;
-      const known = { REVIEW_CONFLICT: "conflict", SELF_DEALING: "ownVendor", DUPLICATE_BADGE: "duplicate" }[body?.error?.code ?? ""];
-      showFeedback("error", t(`outletBadges.errors.${known ?? "save"}`));
+      const badgeError = { REVIEW_CONFLICT: "conflict", SELF_DEALING: "ownVendor", DUPLICATE_BADGE: "duplicate" }[body?.error?.code ?? ""];
+      showFeedback("error", t(`outletBadges.errors.${badgeError ?? "save"}`));
       return false;
     } catch {
       showFeedback("error", tCommon("errors.network"));
