@@ -50,7 +50,7 @@ export default async function RegisterVendorPage() {
         <CustomerPageTitle
           eyebrow={t('ui.profile.vendorApplication')}
           title={vendor.name}
-          description={t(`ui.profile.vendorStatus.${needsInformation && !isEventVendor ? 'needs_information' : vendor.status}`)}
+          description={t(`ui.profile.vendorStatus.${needsInformation ? 'needs_information' : vendor.status}`)}
           icon={<Store size={14} />}
         />
         <CustomerPageShell wide className="pt-0 sm:pt-0">
@@ -84,7 +84,7 @@ export default async function RegisterVendorPage() {
                 </p>
               )}
             </CustomerPanel>
-            {vendor.kind !== 'event' && (vendor.status === 'pending' || vendor.status === 'rejected') && (
+            {(vendor.status === 'pending' || vendor.status === 'rejected') && (
               <VendorOnboardingDocumentsPanel vendorId={vendor.id} />
             )}
           </CustomerStack>

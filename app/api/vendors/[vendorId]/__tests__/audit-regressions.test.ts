@@ -163,11 +163,12 @@ describe('Audit P1/P2 API regressions', () => {
     expect(stalePayload.error.code).toBe('PROFILE_CONFLICT');
   });
 
-  it('deduplicates retried onboarding document uploads by uploadId and transitions rejected shop vendors back to pending', async () => {
+  it('deduplicates retried onboarding document uploads by uploadId and transitions rejected vendors back to pending', async () => {
     const storageUpload = vi.fn().mockResolvedValue({ error: null });
+    const vendorKindGuard = vi.fn().mockReturnThis();
     const vendorUpdate = vi.fn().mockReturnValue({
       eq: vi.fn().mockReturnThis(),
-      neq: vi.fn().mockReturnThis(),
+      neq: vendorKindGuard,
       select: vi.fn().mockReturnThis(),
       maybeSingle: vi.fn().mockResolvedValue({ data: { id: VENDOR_ID, status: 'pending' }, error: null }),
     });
@@ -226,6 +227,9 @@ describe('Audit P1/P2 API regressions', () => {
       vendorStatus: 'pending',
     });
     expect(vendorUpdate).toHaveBeenCalledWith(expect.objectContaining({ status: 'pending' }));
+    // A rejected event vendor cannot apply again, so its new documents reopen the review too.
+    expect(vendorKindGuard).not.toHaveBeenCalled();
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ['vendor_owner'], { allowEventVendor: true });
     // An approved business that adds a document must not fall back to "submitted".
     expect(onboardingStatusGuard).toHaveBeenCalledWith('status', 'approved');
   });
