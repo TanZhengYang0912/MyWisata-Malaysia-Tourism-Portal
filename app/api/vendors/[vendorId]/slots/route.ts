@@ -122,10 +122,6 @@ export async function POST(request: Request, { params }: Props) {
   if (!parsed.ok) return parsed.response;
   const body = parsed.data;
 
-  if (access.access.isOutletManager && body.priceOverride !== undefined) {
-    return apiFail('FORBIDDEN', 'Outlet managers cannot set custom slot pricing', 403);
-  }
-
   if (!access.access.outletIds.includes(body.outletId)) {
     return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
   }

@@ -7,11 +7,11 @@ import { PATCH } from '../route';
 
 type Slot = { id: string; booked: number; capacity: number; status: string; capacity_before_stop?: number | null };
 
-function setup(existing: Slot, written: unknown = { id: existing.id }) {
+function setup(existing: Slot, written: unknown = { id: existing.id }, isOutletManager = false) {
   const read = { select: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: existing, error: null }) };
   const write = { update: vi.fn().mockReturnThis(), eq: vi.fn().mockReturnThis(), in: vi.fn().mockReturnThis(), lte: vi.fn().mockReturnThis(), select: vi.fn().mockReturnThis(), maybeSingle: vi.fn().mockResolvedValue({ data: written, error: null }) };
   const from = vi.fn().mockReturnValueOnce(read).mockReturnValueOnce(write);
-  mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { isOutletManager: false, outletIds: ['outlet'], serviceDb: { from } } });
+  mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { isOutletManager, outletIds: ['outlet'], serviceDb: { from } } });
   return write;
 }
 const patch = (body: unknown) => PATCH(new Request('http://localhost', { method: 'PATCH', body: JSON.stringify(body) }), { params: Promise.resolve({ vendorId: 'vendor', slotId: 'slot' }) });
@@ -26,9 +26,13 @@ describe('PATCH vendor slot', () => {
     ['does not revive a cancelled slot', { booked: 0, capacity: 5, status: 'cancelled' }, { capacity: 8 }, { capacity: 8 }],
     ['leaves the status alone on a price change', { booked: 2, capacity: 5, status: 'available' }, { priceOverride: 20 }, { price_override: 20 }],
   ])('%s', async (_name, existing, body, expected) => {
-    const write = setup({ id: 'slot', ...existing });
-    expect((await patch(body)).status).toBe(200);
-    expect(write.update).toHaveBeenCalledWith(expected);
+    // The owner and the outlet's manager follow the same slot rules.
+    for (const isOutletManager of [false, true]) {
+      const write = setup({ id: 'slot', ...existing }, undefined, isOutletManager);
+      expect((await patch(body)).status).toBe(200);
+      expect(write.update).toHaveBeenCalledWith(expected);
+      expect(write.in).toHaveBeenCalledWith('outlet_id', ['outlet']);
+    }
   });
 
   it.each([
