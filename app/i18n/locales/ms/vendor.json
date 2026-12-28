@@ -3130,6 +3130,7 @@
     "capacity": "Kapasiti *",
     "created": "Slot tempahan berjaya dicipta.",
     "endsAt": "Tamat Pada *",
+    "noBookableProducts": "Tiada produk yang boleh ditempah di outlet ini.",
     "optional": "Pilihan",
     "outletRequired": "Outlet *",
     "priceOverride": "Gantian Harga (RM)",
