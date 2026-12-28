@@ -38,10 +38,12 @@ describe('POST /api/vendors registration gallery', () => {
   let remove: ReturnType<typeof vi.fn>;
   let rpcArgs: Record<string, unknown> | undefined;
   let phoneVerifiedAt: string | null;
+  let ownedVendors: Array<{ id: string }>;
 
   beforeEach(() => {
     vi.clearAllMocks();
     rpcArgs = undefined;
+    ownedVendors = [];
     phoneVerifiedAt = '2026-11-01T00:00:00.000Z';
     rpc = vi.fn().mockImplementation((_name: string, args: Record<string, unknown>) => {
       rpcArgs = args;
@@ -64,6 +66,7 @@ describe('POST /api/vendors registration gallery', () => {
         return {
           select: vi.fn().mockReturnThis(),
           eq: vi.fn().mockReturnThis(),
+          limit: vi.fn().mockResolvedValue({ data: ownedVendors, error: null }),
           single: vi.fn().mockResolvedValue(result),
           maybeSingle: vi.fn().mockResolvedValue(result),
         };
@@ -132,6 +135,17 @@ describe('POST /api/vendors registration gallery', () => {
     expect(rpc).not.toHaveBeenCalled();
   });
 
+  it('refuses a second application from an account that owns a vendor, before any photo is uploaded', async () => {
+    ownedVendors = [{ id: 'rejected-vendor' }];
+
+    const response = await POST(galleryForm(3));
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe('DUPLICATE');
+    expect(upload).not.toHaveBeenCalled();
+    expect(rpc).not.toHaveBeenCalled();
+  });
+
   it('cleans the uploaded gallery objects when atomic registration fails', async () => {
     rpc.mockResolvedValueOnce({ data: null, error: { code: '23505', status: 409, message: 'vendor_exists' } });
 
@@ -160,6 +174,7 @@ describe('POST /api/vendors registration gallery', () => {
       from: vi.fn((table: string) => ({
         select: vi.fn().mockReturnThis(),
         eq: vi.fn().mockReturnThis(),
+        limit: vi.fn().mockResolvedValue({ data: ownedVendors, error: null }),
         single: vi.fn().mockResolvedValue(table === 'users'
           ? { data: { phone_verified_at: phoneVerifiedAt }, error: null }
           : { data: null, error: { message: 'transient read failure' } }),

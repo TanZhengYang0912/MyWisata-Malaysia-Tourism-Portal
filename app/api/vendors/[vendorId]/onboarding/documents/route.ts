@@ -45,7 +45,6 @@ async function applyOnboardingResubmissionTransition(
     .update({ status: 'pending', updated_at: nowIso })
     .eq('id', vendorId)
     .eq('status', 'rejected')
-    .neq('kind', 'event')
     .select('id,status')
     .maybeSingle();
   if (vendorError) throw new ResubmissionError(vendorError.message);
@@ -75,7 +74,7 @@ async function applyOnboardingResubmissionTransition(
 export async function POST(request: Request, { params }: Props) {
   const { vendorId } = await params;
   // A shop can be suspended because of missing documents, so it must be able to send them.
-  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true, allowSuspended: true });
   if (!access.ok) return access.response;
 
   let form: FormData;
@@ -197,7 +196,7 @@ export async function POST(request: Request, { params }: Props) {
 
 export async function GET(_request: Request, { params }: Props) {
   const { vendorId } = await params;
-  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowSuspended: true });
+  const access = await authorizeVendor(vendorId, ['vendor_owner'], { allowEventVendor: true, allowSuspended: true });
   if (!access.ok) return access.response;
   const [{ data, error }, { data: profile, error: profileError }] = await Promise.all([
     access.access.authDb.from('vendor_documents')

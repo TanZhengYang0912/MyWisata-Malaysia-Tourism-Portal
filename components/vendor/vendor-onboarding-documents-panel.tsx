@@ -165,7 +165,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
               id={`onboarding-doc-upload-${vendorId}`}
               type="file"
               accept=".pdf,application/pdf,image/jpeg,image/png,image/webp"
-              className="sr-only"
+              className="hidden"
               disabled={uploading}
               onChange={(event) => void handleFileSelect(event.target.files?.[0] ?? null)}
             />
@@ -173,6 +173,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
               type="button"
               size="sm"
               variant="outline"
+              className="max-lg:h-11"
               disabled={uploading}
               onClick={() => fileInputRef.current?.click()}
             >
@@ -228,7 +229,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
                   href={doc.url}
                   target="_blank"
                   rel="noreferrer"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-primary hover:bg-secondary"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs max-lg:min-h-11 font-semibold text-primary hover:bg-secondary"
                 >
                   {t('registration.documents.view')}
                   <SquareArrowRightUpIcon size={12} aria-hidden="true" />

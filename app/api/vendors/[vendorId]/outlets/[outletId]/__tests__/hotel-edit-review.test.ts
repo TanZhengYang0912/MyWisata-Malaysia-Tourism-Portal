@@ -216,6 +216,19 @@ describe("outlet detail edits", () => {
     expect((await response.json()).error.code).toBe("INVALID_BADGES");
   });
 
+  it.each([{ welcomeMessage: "Hi" }, { welcomeEnabled: false }, { operatingHours: {}, welcomeMessage: "Hi" }])("keeps the welcome message for the owner: %j", async (body) => {
+    state.isOutletManager = true;
+    const res = await patch(body);
+    expect(res.status).toBe(403);
+    expect(state.outletUpdates).toHaveLength(0);
+  });
+
+  it("lets the owner change the welcome message", async () => {
+    const res = await patch({ welcomeMessage: "Selamat datang" });
+    expect(res.status).toBe(200);
+    expect(state.outletUpdates).toEqual([{ welcome_message: "Selamat datang" }]);
+  });
+
   it("does not let an outlet manager choose badges", async () => {
     state.isOutletManager = true;
     expect((await patch({ badgeSlugs: ["hidden_gem"] })).status).toBe(403);

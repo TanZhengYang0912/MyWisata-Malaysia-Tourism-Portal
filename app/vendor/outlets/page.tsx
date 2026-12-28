@@ -224,6 +224,7 @@ export default function VendorOutletsPage() {
       <div data-vp-solid-surface="true">
         <HotelProfileEditor vendorId={vendorId} outletId={shopOutlet.id} outletName={outletShortName(shopOutlet.name)} onClose={() => router.push(getOutletManagerDestination(true, shopOutlet.id))}>
           {(builderOnClose) => <OutletPageBuilder
+            canDraftWithAi={false}
             vendorId={vendorId}
             outletId={shopOutlet.id}
             outletName={outletShortName(shopOutlet.name)}
@@ -287,6 +288,7 @@ export default function VendorOutletsPage() {
       <div data-vp-solid-surface="true">
         <HotelProfileEditor vendorId={vendorId} outletId={builderOutlet.id} outletName={outletShortName(builderOutlet.name)} onClose={() => setBuilderOutlet(null)}>
           {(builderOnClose) => <OutletPageBuilder
+            canDraftWithAi={isOwner}
             vendorId={vendorId}
             outletId={builderOutlet.id}
             outletName={outletShortName(builderOutlet.name)}
