@@ -1863,7 +1863,7 @@
       "awaitingVendorApproval": "Waiting for Vendor Owner approval.",
       "review": "Review",
       "reviewVoucher": "Review {{code}}",
-      "rejectReason": "Why is this voucher rejected? The outlet manager will see this.",
+      "rejectReason": "Reject voucher {{code}}? Say why. The outlet manager will see this.",
       "rejectedBecause": "Reason: {{reason}}",
       "approvedLive": "Voucher approved. Customers can use it now.",
       "awaitingSuperAdminReview": "Vendor Owner approved. Waiting for Super Admin review.",
@@ -2630,10 +2630,12 @@
     "discard": "Discard",
     "draftPreview": "Draft preview",
     "drafting": "Drafting…",
+    "factCheck": "AI drafts may contain mistakes. Check every fact before you apply it.",
     "generate": "Generate",
     "generateWithAi": "Generate with AI",
     "heroLabel": "AI Hero Copy",
     "listingLabel": "AI Listing Assistant",
+    "privacy": "Do not enter personal details. Sensitive details that are detected are not sent to AI.",
     "regenerate": "Regenerate",
     "suggestListing": "Suggest listing",
     "title": "AI writing assistant",
@@ -2937,7 +2939,14 @@
     "removeAccess": "Remove access",
     "removeConfirmTitle": "Remove {{name}} from {{outlet}}?",
     "removeConsequences": "They lose access to this outlet only. Their account, past orders and scan history are kept, and access to other outlets is unchanged.",
-    "inviteTitle": "Invite a manager"
+    "inviteTitle": "Invite a manager",
+    "cancelInvitation": "Cancel invitation",
+    "keepInvitation": "Keep invitation",
+    "cancelInvitationTitle": "Cancel the invitation for {{email}}?",
+    "cancelInvitationConsequences": "The link stops working and this person cannot join {{outlet}}. You can invite someone again at any time.",
+    "invitationCancelled": "Invitation cancelled.",
+    "cancelInvitationChanged": "This invitation is no longer pending.",
+    "cancelInvitationFailed": "Could not cancel the invitation. Please try again."
   },
   "pricing": {
     "amountRequired": "Enter a multiplier or a fixed amount above zero.",
@@ -3013,7 +3022,12 @@
     "outletPrice": "Outlet Price"
   },
   "productForm": {
-    "categories": { "food": "Food", "activity": "Activity", "accommodation": "Accommodation", "retail": "Retail" },
+    "categories": {
+      "food": "Food",
+      "activity": "Activity",
+      "accommodation": "Accommodation",
+      "retail": "Retail"
+    },
     "addTitle": "Add Product",
     "aiDeferred": "AI suggestions are deferred.",
     "aiCategoryUnavailable": "Not a catalogue category — choose one manually.",

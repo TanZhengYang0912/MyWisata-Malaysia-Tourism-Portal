@@ -815,5 +815,13 @@
     "twoSidesFailed": "The two crops overlap, exceed the photo, or could not be prepared. Adjust them or choose two separate photos.",
     "twoSidesLowResolution": "One of the cropped sides is small and may be hard for automatic recognition to read. Zoom in tighter, upload a clearer photo, or continue and enter details manually.",
     "dimensions": "{{width}}×{{height}} px"
+  },
+  "reviewReasons": {
+    "incomplete_information": "Incomplete information",
+    "inaccurate_information": "Inaccurate information",
+    "inappropriate_content": "Inappropriate content",
+    "duplicate_listing": "Duplicate listing",
+    "image_problem": "Image problem",
+    "other": "Other"
   }
 }

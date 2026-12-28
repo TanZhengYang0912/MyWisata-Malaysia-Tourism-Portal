@@ -50,7 +50,7 @@ const route = await import("../route");
 const VERSION = "2026-10-18T07:00:00.123456+00:00";
 const review = (action: string, note?: string, expectedVersion: string | undefined = VERSION) => route.POST(new Request("http://localhost/api/admin/catalogue/reviews", {
   method: "POST", headers: { "Content-Type": "application/json" },
-  body: JSON.stringify({ entityType: "hotel_profile", entityId: SUBMISSION, action, ...(note ? { note } : {}), ...(expectedVersion ? { expectedVersion } : {}) }),
+  body: JSON.stringify({ entityType: "hotel_profile", entityId: SUBMISSION, action, ...(note ? { note, reasonCategory: "image_problem" } : {}), ...(expectedVersion ? { expectedVersion } : {}) }),
 }));
 
 describe("admin review of hotel profiles", () => {
@@ -61,7 +61,7 @@ describe("admin review of hotel profiles", () => {
 
   it("approves by applying the submission atomically and never touches the outlet status", async () => {
     expect((await review("approve")).status).toBe(200);
-    expect(state.rpcCalls).toEqual([{ name: "review_catalogue_item", args: { p_entity_type: "hotel_profile", p_entity_id: SUBMISSION, p_expected_updated_at: VERSION, p_action: "approve", p_note: null } }]);
+    expect(state.rpcCalls).toEqual([{ name: "review_catalogue_item", args: { p_entity_type: "hotel_profile", p_entity_id: SUBMISSION, p_expected_updated_at: VERSION, p_action: "approve", p_note: null, p_reason_category: null } }]);
     expect(state.updates.some((u) => u.table === "outlets")).toBe(false);
     expect(state.inserts).toHaveLength(0);
   });
@@ -69,7 +69,7 @@ describe("admin review of hotel profiles", () => {
   it("rejects with a note and leaves the live hotel unchanged", async () => {
     expect((await review("reject", "Please add real photos of the rooms")).status).toBe(200);
     expect(state.rpcCalls).toHaveLength(1);
-    expect(state.rpcCalls[0]).toMatchObject({ name: "review_catalogue_item", args: { p_action: "reject", p_note: "Please add real photos of the rooms" } });
+    expect(state.rpcCalls[0]).toMatchObject({ name: "review_catalogue_item", args: { p_action: "reject", p_note: "Please add real photos of the rooms", p_reason_category: "image_problem" } });
     expect(state.updates).toHaveLength(0);
   });
 

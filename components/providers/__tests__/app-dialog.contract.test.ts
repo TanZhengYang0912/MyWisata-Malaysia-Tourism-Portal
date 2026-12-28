@@ -55,7 +55,7 @@ describe("application dialog contract", () => {
 
   it("keeps the shared dialog connected to the affected business flows", () => {
     expect(read("app/vendor/bookings/page.tsx")).toContain("useAppDialog");
-    expect(read("app/admin/catalogue/page.tsx")).toContain("useAppDialog");
+    expect(read("app/admin/catalogue/page.tsx")).toContain("<ReviewDecisionDialog");
     expect(read("app/customer/recommendations/page.tsx")).toContain("useAppDialog");
     expect(read("app/customer/cart/page.tsx")).toContain("useAppDialog");
     expect(read("components/vendor/variant-manager.tsx")).toContain("useAppDialog");

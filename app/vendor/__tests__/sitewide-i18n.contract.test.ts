@@ -161,6 +161,8 @@ const priorTaskFiles = new Set([
   'components/shared/route-scroll-reset.tsx',
   'components/shared/share-button.tsx',
   'components/shared/status-badge.tsx',
+  // Decorative icon only; the badge prints the translated status.
+  'components/shared/status-icon.tsx',
   'components/shared/ticket-thread.tsx',
   // Shared props-driven presentation meter; consumers pass translated labels.
   'components/shared/password-strength-meter.tsx',

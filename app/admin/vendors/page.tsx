@@ -29,6 +29,8 @@ import { Pagination } from '@/components/shared/pagination';
 import { StatusBadge } from '@/components/shared/status-badge';
 import { AiDraftEmailModal } from '@/components/admin/ai-draft-email-modal';
 import { VendorReasonModal } from '@/components/admin/vendor-reason-modal';
+import { ReviewWait } from '@/components/admin/review-wait';
+import type { ReviewReasonCategory } from '@/lib/validation/review-reasons';
 import { AdminSegmentedFilter } from '@/components/admin/segmented-filter';
 import { AdminFilterBar, adminFilterControlClassName } from '@/components/admin/filter-bar';
 import { AdminMetricGrid, AdminPageHeader, AdminPageShell } from '@/components/admin/admin-page-shell';
@@ -68,6 +70,8 @@ interface VendorData {
   /** 'event' vendors sell only at events; approval needs the owner's KYC. */
   kind?: 'shop' | 'event';
   created_at: string;
+  /** Set only while the application waits for staff. */
+  waiting_since?: string | null;
   description: string | null;
   business_type: string | null;
   business_types?: string[] | null;
@@ -79,7 +83,7 @@ interface VendorData {
   users: VendorOwner | VendorOwner[] | null;
   outlets: { count: number }[];
   products: { count: number }[];
-  vendor_onboarding_profiles?: { legal_business_name: string | null; registration_number: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; business_address: string | null; status: string; review_note: string | null } | { legal_business_name: string | null; registration_number: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; business_address: string | null; status: string; review_note: string | null }[] | null;
+  vendor_onboarding_profiles?: { legal_business_name: string | null; registration_number: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; business_address: string | null; status: string; review_note: string | null; review_reason_category?: ReviewReasonCategory | null } | { legal_business_name: string | null; registration_number: string | null; contact_name: string | null; contact_email: string | null; contact_phone: string | null; business_address: string | null; status: string; review_note: string | null; review_reason_category?: ReviewReasonCategory | null }[] | null;
   vendor_documents?: { count: number }[];
 }
 
@@ -163,7 +167,8 @@ export default function AdminVendorsPage() {
   const [selectedRec, setSelectedRec] = useState<Record<string, string>>({});
   const [approvalEmailTarget, setApprovalEmailTarget] = useState<{ id: string; name: string; defaultEmail?: string } | null>(null);
   const [eventVendorOpen, setEventVendorOpen] = useState(false);
-  const [reasonModal, setReasonModal] = useState<{ vendor: VendorData; action: 'reject' | 'suspend' | 'request_information' } | null>(null);
+  const [reasonModal, setReasonModal] = useState<{ vendors: VendorData[]; isBatch: boolean; action: 'reject' | 'suspend' | 'request_information' } | null>(null);
+  const [loadedAt, setLoadedAt] = useState(0);
 
   const loadVendors = useCallback(async (signal?: AbortSignal) => {
     if (!signal) setLoading(true);
@@ -192,6 +197,7 @@ export default function AdminVendorsPage() {
       if (!response.ok || !payload.data) throw new Error(payload.error?.message ?? t('ui.vendors.errors.load'));
 
       setVendors(payload.data.vendors);
+      setLoadedAt(Date.now());
       setTotal(payload.data.total);
       setCounts(payload.data.counts);
       if (payload.data.approvedRecommendations) setApprovedRecs(payload.data.approvedRecommendations);
@@ -241,6 +247,7 @@ export default function AdminVendorsPage() {
     action: ActionType,
     reason?: string,
     overrideMissingDocuments = false,
+    reasonCategory?: ReviewReasonCategory,
   ) {
     const endpoint = action === 'approve' || action === 'reject' || action === 'request_information'
       ? `/api/admin/vendors/${vendorId}/approve`
@@ -250,6 +257,7 @@ export default function AdminVendorsPage() {
       : {
           action,
           ...(reason ? { reason } : {}),
+          ...(reasonCategory ? { reasonCategory } : {}),
           ...(overrideMissingDocuments ? { overrideMissingDocuments: true } : {}),
         };
     const response = await fetch(endpoint, {
@@ -277,11 +285,12 @@ export default function AdminVendorsPage() {
     action: ActionType,
     reason?: string,
     overrideMissingDocuments = false,
+    reasonCategory?: ReviewReasonCategory,
   ) {
     const actionLabel = action === 'unsuspend' ? t('ui.actions.reactivate') : t(`ui.actions.${action}`);
     setBusyAction(`${action}:${vendor.id}`);
     try {
-      await requestAction(vendor.id, action, reason, overrideMissingDocuments);
+      await requestAction(vendor.id, action, reason, overrideMissingDocuments, reasonCategory);
       setNotice(t('ui.vendors.actionSuccess', { name: vendor.name, action: actionLabel }));
       setActiveVendor(null);
       await loadVendors();
@@ -314,7 +323,7 @@ export default function AdminVendorsPage() {
     if (action === 'approve' && !(await confirm(t('ui.vendors.confirm.approve', { name: vendor.name })))) return;
     if (action === 'unsuspend' && !(await confirm(t('ui.vendors.confirm.reactivate', { name: vendor.name })))) return;
     if (action === 'reject' || action === 'suspend' || action === 'request_information') {
-      setReasonModal({ vendor, action });
+      setReasonModal({ vendors: [vendor], isBatch: false, action });
       return;
     }
     await runAction(vendor, action);
@@ -331,13 +340,18 @@ export default function AdminVendorsPage() {
       setNotice(t('ui.vendors.batch.noneEligible', { action: action === 'unsuspend' ? t('ui.actions.reactivate') : t(`ui.actions.${action}`) }));
       return;
     }
+    if (action === 'reject' || action === 'suspend' || action === 'request_information') {
+      setReasonModal({ vendors: eligible, isBatch: true, action });
+      return;
+    }
     if (!(await confirm(t('ui.vendors.batch.confirm', { action: action === 'unsuspend' ? t('ui.actions.reactivate') : t(`ui.actions.${action}`), count: eligible.length })))) return;
-    const reason = action === 'reject' || action === 'suspend' || action === 'request_information' ? await prompt(t('ui.vendors.batch.reasonPrompt')) : undefined;
-    if ((action === 'reject' || action === 'suspend' || action === 'request_information') && reason === null) return;
+    await applyBatch(eligible, action);
+  }
 
+  async function applyBatch(eligible: VendorData[], action: ActionType, reason?: string, reasonCategory?: ReviewReasonCategory) {
     setBusyAction(`batch:${action}`);
     try {
-      const results = await Promise.allSettled(eligible.map((vendor) => requestAction(vendor.id, action, reason ?? undefined)));
+      const results = await Promise.allSettled(eligible.map((vendor) => requestAction(vendor.id, action, reason, false, reasonCategory)));
       const failed = results.filter((result) => result.status === 'rejected').length;
       setNotice(failed
         ? t('ui.vendors.batch.partial', { updated: eligible.length - failed, failed })
@@ -527,10 +541,10 @@ export default function AdminVendorsPage() {
                       <td className="px-3 py-4 align-top"><div className="flex gap-3 text-xs text-muted-foreground"><span className="inline-flex items-center gap-1"><MapPin size={14} /> {t('ui.vendors.outlets', { count: countOf(vendor.outlets) })}</span><span className="inline-flex items-center gap-1"><Package size={14} /> {t('ui.vendors.listings', { count: countOf(vendor.products) })}</span></div></td>
                       <td className="px-3 py-4 align-top"><span className={`inline-flex items-center gap-1.5 text-xs font-semibold ${owner.kyc_status === 'approved' ? 'text-primary' : owner.kyc_status === 'pending' ? 'text-amber-700 dark:text-amber-400' : 'text-muted-foreground'}`}><span className="h-1.5 w-1.5 rounded-full bg-current" />{t(`ui.users.status.${owner.kyc_status ?? 'unverified'}`)}</span></td>
                       <td className="px-3 py-4 align-top">
-                        <StatusBadge status={vendor.status === 'suspended' ? t('ui.vendors.status.suspended') : vendor.status} />
+                        <StatusBadge status={vendor.status} label={vendor.status === 'suspended' ? t('ui.vendors.status.suspended') : undefined} />
                         {vendor.status === 'approved' && vendor.approval_email_sent_at && <span className="ml-1.5 text-[10px] font-semibold text-teal-700 dark:text-teal-400"><span aria-hidden="true">·</span> {t('ui.vendors.status.welcomed')}</span>}
                       </td>
-                      <td className="whitespace-nowrap px-3 py-4 align-top text-xs text-muted-foreground">{format(new Date(vendor.created_at), 'd MMM yyyy')}</td>
+                      <td className="whitespace-nowrap px-3 py-4 align-top text-xs text-muted-foreground">{format(new Date(vendor.created_at), 'd MMM yyyy')}{vendor.waiting_since && <span className="mt-1 block">{t('reviewReason.waiting')}: <ReviewWait since={vendor.waiting_since} now={loadedAt} /></span>}</td>
                       <td className="px-5 py-4 align-top text-center"><button type="button" onClick={() => setActiveVendor(vendor)} className="inline-flex items-center gap-1.5 rounded-lg border border-border px-2.5 py-1.5 text-xs font-semibold text-muted-foreground opacity-70 transition hover:border-ring hover:text-primary group-hover:opacity-100">{t('ui.actions.review')} <ChevronRight size={14} /></button></td>
                     </tr>
                   );
@@ -597,12 +611,16 @@ export default function AdminVendorsPage() {
                     </div>
                     <div>
                       <dt className="text-xs font-medium text-muted-foreground">{t('ui.table.status')}</dt>
-                      <dd className="mt-1 flex flex-wrap items-center gap-1"><StatusBadge status={vendor.status === 'suspended' ? t('ui.vendors.status.suspended') : vendor.status} />{vendor.status === 'approved' && vendor.approval_email_sent_at && <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-400">{t('ui.vendors.status.welcomed')}</span>}</dd>
+                      <dd className="mt-1 flex flex-wrap items-center gap-1"><StatusBadge status={vendor.status} label={vendor.status === 'suspended' ? t('ui.vendors.status.suspended') : undefined} />{vendor.status === 'approved' && vendor.approval_email_sent_at && <span className="text-[10px] font-semibold text-teal-700 dark:text-teal-400">{t('ui.vendors.status.welcomed')}</span>}</dd>
                     </div>
                     <div>
                       <dt className="text-xs font-medium text-muted-foreground">{t('ui.table.submitted')}</dt>
                       <dd className="mt-1 text-foreground">{format(new Date(vendor.created_at), 'd MMM yyyy')}</dd>
                     </div>
+                    {vendor.waiting_since && <div>
+                      <dt className="text-xs font-medium text-muted-foreground">{t('reviewReason.waiting')}</dt>
+                      <dd className="mt-1 text-foreground"><ReviewWait since={vendor.waiting_since} now={loadedAt} /></dd>
+                    </div>}
                   </dl>
                 </AdminMobileRecordCard>
               );
@@ -642,14 +660,14 @@ export default function AdminVendorsPage() {
       <VendorReasonModal
         open={!!reasonModal}
         action={reasonModal?.action ?? null}
-        vendorId={reasonModal?.vendor.id ?? null}
-        vendorName={reasonModal?.vendor.name ?? ''}
+        vendors={reasonModal?.vendors ?? []}
         confirmLabel={reasonModal ? (reasonModal.action === 'request_information' ? t('ui.actions.requestInfo') : t(`ui.actions.${reasonModal.action}`)) : ''}
         onClose={() => setReasonModal(null)}
-        onConfirm={(reason) => {
+        onConfirm={(reason, reasonCategory) => {
           if (!reasonModal) return;
           setReasonModal(null);
-          void runAction(reasonModal.vendor, reasonModal.action, reason);
+          if (reasonModal.isBatch) void applyBatch(reasonModal.vendors, reasonModal.action, reason, reasonCategory);
+          else void runAction(reasonModal.vendors[0], reasonModal.action, reason, false, reasonCategory);
         }}
       />
     </AdminPageShell>
@@ -662,6 +680,7 @@ function BatchButton({ label, icon: Icon, onClick, disabled, tone = 'default' }:
 
 function VendorDrawer({ vendor, busyAction, onClose, onAction, onCopy, approvedRecs, selectedRecommendation, linkingRecommendation, onSelectRecommendation, onLinkRecommendation, onOpenApprovalEmail }: { vendor: VendorData; busyAction: string | null; onClose: () => void; onAction: (action: ActionType) => void; onCopy: () => void; approvedRecs: ApprovedRec[]; selectedRecommendation: string; linkingRecommendation: boolean; onSelectRecommendation: (value: string) => void; onLinkRecommendation: () => void; onOpenApprovalEmail: () => void }) {
   const { t } = useTranslation('admin');
+  const { t: tCommon } = useTranslation('common');
   const owner = ownerOf(vendor);
   const onboarding = Array.isArray(vendor.vendor_onboarding_profiles) ? vendor.vendor_onboarding_profiles[0] : vendor.vendor_onboarding_profiles;
   const actionBusy = busyAction?.endsWith(`:${vendor.id}`);
@@ -675,11 +694,11 @@ function VendorDrawer({ vendor, busyAction, onClose, onAction, onCopy, approvedR
     <aside className="flex max-h-[calc(100dvh-2rem)] w-full max-w-3xl flex-col overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card shadow-2xl sm:max-h-[calc(100dvh-3rem)]">
       <div className="sticky top-0 z-10 flex items-start justify-between gap-3 border-b border-border bg-card px-6 py-5"><div className="min-w-0"><p className="text-[11px] font-bold uppercase tracking-[0.18em] text-primary">{t('ui.vendors.drawer.profile')}</p><h2 className="mt-1 break-words text-xl font-bold tracking-[-0.03em] text-foreground">{vendor.name}</h2><p className="mt-1 break-all text-xs text-muted-foreground">/{vendor.slug}</p></div><button type="button" onClick={onClose} aria-label={t('ui.vendors.drawer.closeDetails')} className="shrink-0 rounded-lg p-2 text-muted-foreground hover:bg-muted hover:text-foreground"><X size={19} /></button></div>
       <div className="flex-1 space-y-6 px-6 py-6">
-        <div className="flex items-center justify-between"><span className="flex items-center"><StatusBadge status={vendor.status === 'suspended' ? t('ui.vendors.status.suspended') : vendor.status} />{vendor.status === 'approved' && vendor.approval_email_sent_at && <span className="ml-1.5 text-[10px] font-semibold text-teal-700 dark:text-teal-400"><span aria-hidden="true">·</span> {t('ui.vendors.status.welcomed')}</span>}</span><span className="text-xs text-muted-foreground">{t('ui.vendors.drawer.added', { date: format(new Date(vendor.created_at), 'd MMM yyyy') })}</span></div>
+        <div className="flex items-center justify-between"><span className="flex items-center"><StatusBadge status={vendor.status} label={vendor.status === 'suspended' ? t('ui.vendors.status.suspended') : undefined} />{vendor.status === 'approved' && vendor.approval_email_sent_at && <span className="ml-1.5 text-[10px] font-semibold text-teal-700 dark:text-teal-400"><span aria-hidden="true">·</span> {t('ui.vendors.status.welcomed')}</span>}</span><span className="text-xs text-muted-foreground">{t('ui.vendors.drawer.added', { date: format(new Date(vendor.created_at), 'd MMM yyyy') })}</span></div>
         <div className="min-w-0 rounded-2xl bg-muted p-4"><p className="text-[11px] font-bold uppercase tracking-[0.14em] text-muted-foreground">{t('ui.vendors.drawer.id')}</p><div className="mt-2 flex items-center justify-between gap-3"><code className="min-w-0 break-all text-xs text-foreground">{vendor.id}</code><button type="button" onClick={onCopy} className="shrink-0 rounded-lg bg-card p-2 text-primary shadow-sm hover:bg-secondary" aria-label={t('ui.vendors.drawer.copyId')}><Copy size={15} /></button></div></div>
         <div><h3 className="mb-3 text-sm font-bold text-foreground">{t('ui.vendors.drawer.ownerVerification')}</h3><div className="flex flex-wrap items-center gap-3 rounded-xl border border-border p-3"><div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-secondary text-sm font-bold text-primary">{initials(owner.full_name ?? t('ui.vendors.ownerUnnamed'))}</div><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold text-foreground">{owner.full_name ?? t('ui.vendors.ownerUnnamed')}</p><p className="break-all text-xs text-muted-foreground">{owner.email ?? t('ui.vendors.noEmail')}</p></div><span className="shrink-0 text-right text-[11px] font-semibold text-muted-foreground">{t('ui.vendors.kyc')}<br /><span className={owner.kyc_status === 'approved' ? 'text-primary' : 'text-amber-700 dark:text-amber-400'}>{t(`ui.users.status.${owner.kyc_status ?? 'unverified'}`)}</span></span></div></div>
         <div><h3 className="mb-3 text-sm font-bold text-foreground">{t('ui.vendors.drawer.footprint')}</h3><div className="grid grid-cols-2 gap-3"><Metric icon={MapPin} label={t('ui.vendors.outletLabel')} value={countOf(vendor.outlets)} /><Metric icon={Package} label={t('ui.vendors.listingLabel')} value={countOf(vendor.products)} /></div></div>
-        <div><h3 className="mb-2 text-sm font-bold text-foreground">{t('ui.vendors.drawer.businessOnboarding')}</h3><dl className="divide-y divide-slate-100 dark:divide-border rounded-xl border border-border text-sm"><DetailRow label={t('ui.vendors.details.businessType')} value={businessTypeSummary || t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.legalName')} value={onboarding?.legal_business_name ?? t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.registration')} value={onboarding?.registration_number ?? t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.contact')} value={onboarding?.contact_name ?? onboarding?.contact_email ?? t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.onboarding')} value={onboarding?.status ?? t('ui.vendors.notStarted')} /><DetailRow label={t('ui.vendors.details.documents')} value={String(countOf(vendor.vendor_documents))} /><DetailRow label={t('ui.vendors.details.approvedOn')} value={vendor.approved_at ? format(new Date(vendor.approved_at), 'd MMM yyyy') : t('ui.vendors.notApproved')} /><DetailRow label={t('ui.vendors.details.reviewNote')} value={onboarding?.review_note ?? vendor.rejection_reason ?? t('ui.vendors.noNote')} /></dl></div>
+        <div><h3 className="mb-2 text-sm font-bold text-foreground">{t('ui.vendors.drawer.businessOnboarding')}</h3><dl className="divide-y divide-slate-100 dark:divide-border rounded-xl border border-border text-sm"><DetailRow label={t('ui.vendors.details.businessType')} value={businessTypeSummary || t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.legalName')} value={onboarding?.legal_business_name ?? t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.registration')} value={onboarding?.registration_number ?? t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.contact')} value={onboarding?.contact_name ?? onboarding?.contact_email ?? t('ui.vendors.notProvided')} /><DetailRow label={t('ui.vendors.details.onboarding')} value={onboarding?.status ?? t('ui.vendors.notStarted')} /><DetailRow label={t('ui.vendors.details.documents')} value={String(countOf(vendor.vendor_documents))} /><DetailRow label={t('ui.vendors.details.approvedOn')} value={vendor.approved_at ? format(new Date(vendor.approved_at), 'd MMM yyyy') : t('ui.vendors.notApproved')} />{onboarding?.review_reason_category && <DetailRow label={t('reviewReason.category')} value={tCommon(`reviewReasons.${onboarding.review_reason_category}`)} />}<DetailRow label={t('ui.vendors.details.reviewNote')} value={onboarding?.review_note ?? vendor.rejection_reason ?? t('ui.vendors.noNote')} /></dl></div>
         <VendorDocuments vendorId={vendor.id} />
         <VendorFeeTier vendorId={vendor.id} />
         {vendor.status === 'approved' && approvedRecs.length > 0 && <div><h3 className="mb-2 text-sm font-bold text-foreground">{t('ui.vendors.recommendations.title')}</h3><p className="mb-2 text-xs leading-5 text-muted-foreground">{t('ui.vendors.recommendations.description')}</p><div className="flex gap-2"><select value={selectedRecommendation} onChange={(event) => onSelectRecommendation(event.target.value)} className="min-w-0 flex-1 rounded-xl border border-border bg-card px-3 py-2.5 text-xs text-muted-foreground"><option value="">{t('ui.vendors.recommendations.select')}</option>{approvedRecs.map((recommendation) => <option key={recommendation.id} value={recommendation.id}>{recommendation.vendor_name}</option>)}</select><button type="button" onClick={onLinkRecommendation} disabled={linkingRecommendation || !selectedRecommendation} className="rounded-xl bg-secondary px-3 py-2.5 text-xs font-semibold text-primary disabled:opacity-40">{linkingRecommendation ? t('ui.vendors.recommendations.linking') : t('ui.vendors.recommendations.link')}</button></div></div>}

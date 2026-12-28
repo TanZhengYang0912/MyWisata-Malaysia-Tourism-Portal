@@ -10,6 +10,7 @@ import { CustomerPageShell, CustomerPageTitle, CustomerPanel, CustomerStack } fr
 
 export default async function RegisterVendorPage() {
   const { t } = await getServerTranslation('customer');
+  const { t: tCommon } = await getServerTranslation('common');
   const supabase = await createClient();
   const { data: { user } } = await supabase.auth.getUser();
 
@@ -38,7 +39,7 @@ export default async function RegisterVendorPage() {
 
     // RLS lets the owner read only their own review record.
     const { data: review } = vendor.status === 'pending' || vendor.status === 'rejected'
-      ? await supabase.from('vendor_onboarding_profiles').select('status,review_note').eq('vendor_id', vendor.id).maybeSingle()
+      ? await supabase.from('vendor_onboarding_profiles').select('status,review_note,review_reason_category').eq('vendor_id', vendor.id).maybeSingle()
       : { data: null };
     const needsInformation = vendor.status === 'pending' && review?.status === 'needs_information';
     const reviewNote = needsInformation || vendor.status === 'rejected' ? review?.review_note?.trim() : null;
@@ -73,7 +74,7 @@ export default async function RegisterVendorPage() {
               </div>
               {reviewNote && (
                 <div role="status" className="mt-4 rounded-xl bg-amber-50/90 px-4 py-3 text-sm leading-relaxed text-amber-900 dark:bg-amber-500/10 dark:text-amber-200">
-                  <p className="font-semibold">{t('ui.profile.vendorReviewNote')}</p>
+                  <p className="font-semibold">{t('ui.profile.vendorReviewNote')}{review?.review_reason_category ? ` · ${tCommon(`reviewReasons.${review.review_reason_category}`)}` : ''}</p>
                   <p className="mt-1 whitespace-pre-line break-words">{reviewNote}</p>
                 </div>
               )}

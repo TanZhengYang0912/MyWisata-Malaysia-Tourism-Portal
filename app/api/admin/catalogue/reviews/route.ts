@@ -57,7 +57,7 @@ export async function POST(request: Request) {
   const { db } = auth;
   const parsed = await parseBody(request, contentReviewSchema);
   if (!parsed.ok) return parsed.response;
-  const { entityType, entityId, action, note, expectedVersion } = parsed.data;
+  const { entityType, entityId, action, note, reasonCategory, expectedVersion } = parsed.data;
 
   const { data, error } = await db.rpc('review_catalogue_item', {
     p_entity_type: entityType,
@@ -65,6 +65,7 @@ export async function POST(request: Request) {
     p_expected_updated_at: expectedVersion,
     p_action: action,
     p_note: note ?? null,
+    p_reason_category: reasonCategory ?? null,
   });
   if (error) {
     const message = error.message ?? '';

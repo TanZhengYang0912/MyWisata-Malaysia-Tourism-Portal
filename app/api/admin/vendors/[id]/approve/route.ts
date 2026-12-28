@@ -24,7 +24,7 @@ export async function POST(request: Request, { params }: Props) {
   // Parse body
   const parsed = await parseBody(request, vendorApproveSchema);
   if (!parsed.ok) return parsed.response;
-  const { action, reason, overrideMissingDocuments } = parsed.data;
+  const { action, reason, reasonCategory, overrideMissingDocuments } = parsed.data;
 
   // Fetch current vendor
   const { data: vendor, error: fetchErr } = await supabase
@@ -34,7 +34,7 @@ export async function POST(request: Request, { params }: Props) {
     .single();
 
   if (fetchErr || !vendor) return apiFail('NOT_FOUND', 'Vendor not found', 404);
-  if (!['pending', 'rejected'].includes(vendor.status) && action !== 'request_information') {
+  if (!['pending', 'rejected'].includes(vendor.status)) {
     return apiFail('INVALID_STATE', `Vendor is already ${vendor.status}`, 400);
   }
 
@@ -69,6 +69,7 @@ export async function POST(request: Request, { params }: Props) {
     p_action: action,
     p_reason: reason?.trim() || null,
     p_override_missing_documents: Boolean(overrideMissingDocuments),
+    p_reason_category: reasonCategory ?? null,
   });
   if (reviewError) {
     const message = reviewError.message ?? '';

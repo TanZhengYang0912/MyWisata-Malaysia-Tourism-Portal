@@ -1863,7 +1863,7 @@
       "awaitingVendorApproval": "Menunggu kelulusan Vendor Owner.",
       "review": "Semak",
       "reviewVoucher": "Semak {{code}}",
-      "rejectReason": "Mengapa baucar ini ditolak? Pengurus outlet akan melihatnya.",
+      "rejectReason": "Tolak baucar {{code}}? Nyatakan sebabnya. Pengurus outlet akan melihatnya.",
       "rejectedBecause": "Sebab: {{reason}}",
       "approvedLive": "Baucar diluluskan. Pelanggan boleh menggunakannya sekarang.",
       "awaitingSuperAdminReview": "Vendor Owner telah meluluskan. Menunggu semakan Super Admin.",
@@ -2630,10 +2630,12 @@
     "discard": "Buang",
     "draftPreview": "Pratonton draf",
     "drafting": "Sedang mendraf…",
+    "factCheck": "Draf AI mungkin mengandungi kesilapan. Semak setiap fakta sebelum menggunakannya.",
     "generate": "Jana",
     "generateWithAi": "Jana dengan AI",
     "heroLabel": "Salinan hero AI",
     "listingLabel": "Pembantu penyenaraian AI",
+    "privacy": "Jangan masukkan butiran peribadi. Butiran sensitif yang dikesan tidak dihantar kepada AI.",
     "regenerate": "Jana semula",
     "suggestListing": "Cadangkan penyenaraian",
     "title": "Pembantu penulisan AI",
@@ -2937,7 +2939,14 @@
     "removeAccess": "Buang akses",
     "removeConfirmTitle": "Buang {{name}} daripada {{outlet}}?",
     "removeConsequences": "Mereka hanya kehilangan akses ke cawangan ini. Akaun, pesanan lalu dan sejarah imbasan dikekalkan, dan akses ke cawangan lain tidak berubah.",
-    "inviteTitle": "Jemput pengurus"
+    "inviteTitle": "Jemput pengurus",
+    "cancelInvitation": "Batalkan jemputan",
+    "keepInvitation": "Kekalkan jemputan",
+    "cancelInvitationTitle": "Batalkan jemputan untuk {{email}}?",
+    "cancelInvitationConsequences": "Pautan tidak lagi berfungsi dan orang ini tidak boleh menyertai {{outlet}}. Anda boleh menjemput semula pada bila-bila masa.",
+    "invitationCancelled": "Jemputan dibatalkan.",
+    "cancelInvitationChanged": "Jemputan ini tidak lagi menunggu.",
+    "cancelInvitationFailed": "Jemputan tidak dapat dibatalkan. Sila cuba lagi."
   },
   "pricing": {
     "amountRequired": "Masukkan pengganda atau jumlah tetap melebihi sifar.",
@@ -3013,7 +3022,12 @@
     "outletPrice": "Harga outlet"
   },
   "productForm": {
-    "categories": { "food": "Makanan", "activity": "Aktiviti", "accommodation": "Penginapan", "retail": "Runcit" },
+    "categories": {
+      "food": "Makanan",
+      "activity": "Aktiviti",
+      "accommodation": "Penginapan",
+      "retail": "Runcit"
+    },
     "addTitle": "Tambah Produk",
     "aiDeferred": "Cadangan AI ditangguhkan.",
     "aiCategoryUnavailable": "Bukan kategori katalog — pilih secara manual.",

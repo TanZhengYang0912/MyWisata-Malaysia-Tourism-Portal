@@ -62,7 +62,7 @@ describe("POST /api/admin/catalogue/reviews", () => {
         entityId: state.entity.id,
         action,
         expectedVersion: state.entity.updated_at,
-        ...(action === "approve" ? {} : { note: "Please update the submitted listing." }),
+        ...(action === "approve" ? {} : { note: "Please update the submitted listing.", reasonCategory: "incomplete_information" }),
       }),
     }));
 
@@ -80,6 +80,7 @@ describe("POST /api/admin/catalogue/reviews", () => {
         p_expected_updated_at: state.entity.updated_at,
         p_action: action,
         p_note: action === "approve" ? null : "Please update the submitted listing.",
+        p_reason_category: action === "approve" ? null : "incomplete_information",
       },
     }]);
     expect(state.revalidateTag).toHaveBeenCalledWith("activities", { expire: 0 });

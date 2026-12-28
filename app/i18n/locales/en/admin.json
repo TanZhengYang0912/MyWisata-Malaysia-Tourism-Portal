@@ -1291,7 +1291,6 @@
       "batchFailed": "One or more catalogue reviews failed",
       "batchReviewFailed": "Batch review failed",
       "loadQueue": "Unable to load review queue",
-      "reasonLength": "A reason of at least 10 characters is required.",
       "reviewConflict": "This item changed while you were reviewing it. Check the current version before deciding.",
       "reviewActionFailed": "Review action failed"
     },
@@ -1329,11 +1328,22 @@
     },
     "title": "Catalogue review",
     "waiting": "Waiting",
-    "prompts": {
-      "rejectReason": "Reason for rejection (at least 10 characters):",
-      "changeReason": "What needs to be changed? (at least 10 characters)",
-      "batchRejectReason": "Reason for rejecting all selected items (at least 10 characters):",
-      "batchChangeReason": "What needs to be changed for all selected items? (at least 10 characters)"
+    "decision": {
+      "liveVoucherImpact": "Customers can no longer use this voucher until it is approved again. The vendor is told why.",
+      "reject": {
+        "title": "Reject “{{name}}”?",
+        "batchTitle": "Reject {{count}} selected items?",
+        "batchTitle_one": "Reject {{count}} selected item?",
+        "batchTitle_other": "Reject {{count}} selected items?",
+        "impact": "This submission will not go live. The vendor is told why."
+      },
+      "change_requested": {
+        "title": "Request changes to “{{name}}”?",
+        "batchTitle": "Request changes to {{count}} selected items?",
+        "batchTitle_one": "Request changes to {{count}} selected item?",
+        "batchTitle_other": "Request changes to {{count}} selected items?",
+        "impact": "The vendor can edit it and submit it again."
+      }
     },
     "hotelDiff": {
       "title": "Proposed changes (current → new). The hotel stays live until you approve.",
@@ -2658,7 +2668,6 @@
         "confirm": "{{action}} {{count}} selected vendors?",
         "noneEligible": "No selected vendors are eligible for {{action}} right now.",
         "partial": "{{updated}} updated. {{failed}} could not be updated.",
-        "reasonPrompt": "Enter one reason for this batch action:",
         "success": "{{count}} vendors updated successfully.",
         "confirm_one": "{{action}} {{count}} selected vendor?",
         "confirm_other": "{{action}} {{count}} selected vendors?",
@@ -4809,5 +4818,12 @@
     "rateLimited": "Too many attempts. Wait 15 minutes before trying again.",
     "retryRequired": "The details changed. Reload the page and try again.",
     "unavailable": "Verification is unavailable. Try again shortly."
+  },
+  "reviewReason": {
+    "category": "Reason category",
+    "select": "Choose a category",
+    "explanation": "Reason",
+    "hint": "At least 10 characters. The vendor sees this reason.",
+    "waiting": "Waiting"
   }
 }

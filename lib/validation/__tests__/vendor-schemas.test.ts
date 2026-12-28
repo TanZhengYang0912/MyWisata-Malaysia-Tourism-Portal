@@ -11,6 +11,7 @@ import {
   productUpdateSchema,
   outletCreateSchema,
   outletUpdateSchema,
+  vendorApproveSchema,
   vendorRegisterSchema,
   vendorUpdateSchema,
   voucherCreateSchema,
@@ -96,16 +97,18 @@ describe('taxonomy-only update schemas', () => {
 });
 
 describe('contentReviewSchema', () => {
-  it('accepts request changes with a meaningful note', () => {
-    const result = contentReviewSchema.safeParse({
+  it('accepts request changes with a category and a meaningful note', () => {
+    const decision = {
       entityType: 'product',
       entityId: validId,
       expectedVersion: '2026-10-22T00:00:00.000Z',
       action: 'change_requested',
       note: 'Please add a clearer product image and update the availability details.',
-    });
+    };
 
-    expect(result.success).toBe(true);
+    expect(contentReviewSchema.safeParse(decision).success).toBe(false);
+    expect(contentReviewSchema.safeParse({ ...decision, reasonCategory: 'wrong' }).success).toBe(false);
+    expect(contentReviewSchema.safeParse({ ...decision, reasonCategory: 'image_problem' }).success).toBe(true);
   });
 
   it('requires the version the reviewer opened for every entity type', () => {
@@ -131,11 +134,29 @@ describe('contentReviewSchema', () => {
         entityId: validId,
         expectedVersion: '2026-10-22T00:00:00.000Z',
         action,
+        reasonCategory: 'other',
         note: 'no',
       });
 
       expect(result.success).toBe(false);
     }
+  });
+});
+
+describe('vendorApproveSchema', () => {
+  it('requires a category and ten characters to reject or ask for information', () => {
+    for (const action of ['reject', 'request_information'] as const) {
+      const decision = { action, reason: 'Licence expired', reasonCategory: 'inaccurate_information' };
+      expect(vendorApproveSchema.safeParse(decision).success).toBe(true);
+      expect(vendorApproveSchema.safeParse({ ...decision, reason: 'too short' }).success).toBe(false);
+      expect(vendorApproveSchema.safeParse({ ...decision, reasonCategory: undefined }).success).toBe(false);
+    }
+  });
+
+  it('approves without a reason, but not past missing documents', () => {
+    expect(vendorApproveSchema.safeParse({ action: 'approve' }).success).toBe(true);
+    expect(vendorApproveSchema.safeParse({ action: 'approve', overrideMissingDocuments: true }).success).toBe(false);
+    expect(vendorApproveSchema.safeParse({ action: 'approve', overrideMissingDocuments: true, reason: 'Seen on site' }).success).toBe(true);
   });
 });
 

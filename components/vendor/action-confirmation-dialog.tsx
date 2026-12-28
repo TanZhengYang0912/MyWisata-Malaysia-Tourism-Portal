@@ -16,6 +16,8 @@ export interface ActionConfirmationDialogProps {
   title: string;
   description: string;
   confirmLabel: string;
+  /** When "Cancel" could be read as the action itself. */
+  cancelLabel?: string;
   tone?: 'primary' | 'danger';
   busy?: boolean;
   onCancel: () => void;
@@ -27,6 +29,7 @@ export default function ActionConfirmationDialog({
   title,
   description,
   confirmLabel,
+  cancelLabel,
   tone = 'primary',
   busy = false,
   onCancel,
@@ -41,7 +44,7 @@ export default function ActionConfirmationDialog({
           <DialogDescription className="leading-6 text-gray-600 dark:text-muted-foreground">{description}</DialogDescription>
         </DialogHeader>
         <DialogFooter className="mt-2">
-          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>{t('actions.cancel')}</Button>
+          <Button type="button" variant="outline" onClick={onCancel} disabled={busy}>{cancelLabel ?? t('actions.cancel')}</Button>
           <Button type="button" variant={tone === 'danger' ? 'destructive' : 'default'} onClick={onConfirm} disabled={busy}>
             {busy ? t('actions.working') : confirmLabel}
           </Button>

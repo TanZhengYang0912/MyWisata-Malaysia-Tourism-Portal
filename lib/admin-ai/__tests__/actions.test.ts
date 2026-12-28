@@ -53,9 +53,9 @@ describe('admin AI action proposals', () => {
 
 describe('Group B proposals', () => {
   it('only asks a vendor for information, never approves them', async () => {
-    const card = await proposeAction(fakeDb({ id: TICKET, name: 'Kopi Co', status: 'pending' }), 'vendor_request_information', JSON.stringify({ id: TICKET, reason: 'Upload your SSM certificate' }));
-    expect(card).toMatchObject({ request: { url: `/api/admin/vendors/${TICKET}/approve`, body: { action: 'request_information' } }, link: '/admin/vendors' });
-    expect(await proposeAction(fakeDb({ id: TICKET, name: 'Kopi Co', status: 'approved' }), 'vendor_request_information', JSON.stringify({ id: TICKET, reason: 'Upload your SSM certificate' }))).toEqual({ error: 'pending vendor not found' });
+    const card = await proposeAction(fakeDb({ id: TICKET, name: 'Kopi Co', status: 'pending' }), 'vendor_request_information', JSON.stringify({ id: TICKET, reason: 'Upload your SSM certificate', reasonCategory: 'incomplete_information' }));
+    expect(card).toMatchObject({ request: { url: `/api/admin/vendors/${TICKET}/approve`, body: { action: 'request_information', reasonCategory: 'incomplete_information' } }, link: '/admin/vendors' });
+    expect(await proposeAction(fakeDb({ id: TICKET, name: 'Kopi Co', status: 'approved' }), 'vendor_request_information', JSON.stringify({ id: TICKET, reason: 'Upload your SSM certificate', reasonCategory: 'incomplete_information' }))).toEqual({ error: 'pending vendor not found' });
   });
 
   it('sends the item version with a catalogue decision and needs a note unless approving', async () => {
@@ -63,7 +63,7 @@ describe('Group B proposals', () => {
     expect(await proposeAction(fakeDb(item), 'review_catalogue_item', JSON.stringify({ type: 'product', id: TICKET, decision: 'approve' })))
       .toMatchObject({ request: { body: { entityType: 'product', action: 'approve', expectedVersion: item.updated_at } }, link: '/admin/catalogue' });
     expect(await proposeAction(fakeDb(item), 'review_catalogue_item', JSON.stringify({ type: 'product', id: TICKET, decision: 'reject' })))
-      .toEqual({ error: 'a note of at least 10 characters is required unless approving' });
+      .toEqual({ error: 'a reason category and a note of at least 10 characters are required unless approving' });
   });
 
   it('sends the recommendation version with a change request', async () => {
