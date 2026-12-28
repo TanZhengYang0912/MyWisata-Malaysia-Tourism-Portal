@@ -43,6 +43,7 @@ export default function AiWritingAssistant({
             </span>
             <span className="truncate">{resolvedLabel}</span>
           </p>
+          <p className="mt-1 text-xs text-muted-foreground">{t("assistant.privacy")}</p>
         </div>
         <button
           type="button"
@@ -59,6 +60,7 @@ export default function AiWritingAssistant({
         <div className="mt-3 rounded-xl border border-border bg-card p-3.5">
           <p className="text-[11px] font-semibold uppercase tracking-[0.08em] text-primary">{t("assistant.draftPreview")}</p>
           <div className="mt-2 text-sm leading-6 text-foreground">{draft}</div>
+          <p className="mt-2 text-xs font-medium text-amber-800 dark:text-amber-300">{t("assistant.factCheck")}</p>
           {(onApply || onDiscard) && <div className="mt-3 flex flex-wrap gap-2">
             {onApply && <button type="button" onClick={onApply} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-primary px-3.5 text-xs font-semibold text-primary-foreground transition-[background-color,transform] duration-150 hover:bg-primary/90 active:scale-[0.97] motion-reduce:transform-none"><CheckIcon size={13} /> {t("assistant.applyDraft")}</button>}
             {onDiscard && <button type="button" onClick={onDiscard} className="inline-flex h-8 cursor-pointer items-center gap-1.5 rounded-full bg-muted px-3.5 text-xs font-semibold text-muted-foreground transition-[background-color,color,transform] duration-150 hover:bg-muted/80 hover:text-foreground active:scale-[0.97] motion-reduce:transform-none"><CloseIcon size={13} /> {t("assistant.discard")}</button>}

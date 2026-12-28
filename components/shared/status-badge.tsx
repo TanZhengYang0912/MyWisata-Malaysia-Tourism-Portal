@@ -1,6 +1,7 @@
 "use client";
 
 import { cn } from "@/components/utils";
+import { StatusIcon } from "@/components/shared/status-icon";
 import { useTranslation } from "react-i18next";
 
 const STYLES: Record<string, string> = {
@@ -16,8 +17,8 @@ const STYLES: Record<string, string> = {
   pending_second_approval: "bg-accent/25 text-amber-800 dark:text-amber-400",
   pending_review:  "bg-accent/25 text-amber-800 dark:text-amber-400",
   pending_approval:"bg-accent/25 text-amber-800 dark:text-amber-400",
-  change_requested:"bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
-  changes_requested:"bg-orange-100 text-orange-700 dark:bg-orange-900/30 dark:text-orange-400",
+  change_requested:"bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
+  changes_requested:"bg-blue-100 text-blue-700 dark:bg-blue-900/30 dark:text-blue-400",
   approved:        "bg-primary/15 text-primary",
   active:          "bg-emerald-500/12 text-emerald-700 dark:text-emerald-300",
   inactive:        "bg-muted text-muted-foreground",
@@ -126,7 +127,8 @@ export function StatusBadge({ status, label, className }: { status: string; labe
   const { t } = useTranslation("common");
   const labelKey = ownString(STATUS_LABEL_KEYS, status);
   return (
-    <span className={cn("text-[0.625rem] font-bold px-2.5 py-1 rounded-full whitespace-nowrap", ownString(STYLES, status) ?? "bg-muted text-muted-foreground", className)}>
+    <span className={cn("inline-flex items-center gap-1 text-[0.625rem] font-bold px-2.5 py-1 rounded-full whitespace-nowrap", ownString(STYLES, status) ?? "bg-muted text-muted-foreground", className)}>
+      <StatusIcon status={status} className="shrink-0" />
       {label ?? (labelKey ? t(labelKey) : (ownString(LABELS, status) ?? status))}
     </span>
   );

@@ -3,6 +3,7 @@ import { Slot } from "@radix-ui/react-slot";
 import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "@/components/utils";
+import { StatusIcon } from "@/components/shared/status-icon";
 
 const badgeVariants = cva(
   "inline-flex items-center justify-center rounded-md border px-2 py-0.5 text-xs font-medium w-fit whitespace-nowrap shrink-0 [&>svg]:size-3 gap-1 [&>svg]:pointer-events-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] aria-invalid:ring-destructive/20 dark:aria-invalid:ring-destructive/40 aria-invalid:border-destructive transition-[color,box-shadow] overflow-hidden",
@@ -105,9 +106,9 @@ const COLOURS: Record<string, string> = {
   rejected:
     "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   change_requested:
-    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+    "bg-blue-50 text-blue-700 border-transparent dark:bg-blue-500/15 dark:text-blue-300",
   changes_requested:
-    "bg-amber-50 text-amber-800 border-transparent dark:bg-amber-500/15 dark:text-amber-300",
+    "bg-blue-50 text-blue-700 border-transparent dark:bg-blue-500/15 dark:text-blue-300",
   cancelled:
     "bg-rose-50 text-rose-700 border-transparent dark:bg-rose-500/15 dark:text-rose-300",
   failed:
@@ -142,8 +143,8 @@ const TONES: Record<string, StatusTone> = {
   processing: "amber",
   upcoming: "amber",
   open: "amber",
-  change_requested: "amber",
-  changes_requested: "amber",
+  change_requested: "primary",
+  changes_requested: "primary",
   rejected: "rose",
   cancelled: "rose",
   failed: "rose",
@@ -174,11 +175,7 @@ export function StatusBadge({ status, label: translatedLabel, className }: { sta
       data-status-tone={tone}
       className={cn(colorClass, className)}
     >
-      <span
-        data-status-dot="true"
-        aria-hidden="true"
-        className="hidden size-1.5 shrink-0 rounded-full bg-current [.vendor-portal_&]:inline-block"
-      />
+      <StatusIcon status={status} className="shrink-0" />
       <span>{label}</span>
     </Badge>
   );

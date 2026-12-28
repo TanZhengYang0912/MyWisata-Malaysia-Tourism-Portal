@@ -1291,7 +1291,6 @@
       "batchFailed": "一个或多个目录审核失败",
       "batchReviewFailed": "批量审核失败",
       "loadQueue": "无法加载审核队列",
-      "reasonLength": "必须填写至少 10 个字符的原因。",
       "reviewConflict": "你审核期间，此项目已发生变化。请检查最新版本后再决定。",
       "reviewActionFailed": "审核操作失败"
     },
@@ -1329,11 +1328,22 @@
     },
     "title": "目录审核",
     "waiting": "等待中",
-    "prompts": {
-      "rejectReason": "请输入拒绝原因（至少 10 个字符）：",
-      "changeReason": "请输入需要修改的内容（至少 10 个字符）：",
-      "batchRejectReason": "请输入拒绝所有已选项目的原因（至少 10 个字符）：",
-      "batchChangeReason": "请输入所有已选项目需要修改的内容（至少 10 个字符）："
+    "decision": {
+      "liveVoucherImpact": "顾客将不能再使用这张优惠券，直到重新批准。商家会收到原因。",
+      "reject": {
+        "title": "拒绝“{{name}}”？",
+        "batchTitle": "拒绝所选的 {{count}} 个项目？",
+        "batchTitle_one": "拒绝所选的 {{count}} 个项目？",
+        "batchTitle_other": "拒绝所选的 {{count}} 个项目？",
+        "impact": "这次提交不会上线。商家会收到原因。"
+      },
+      "change_requested": {
+        "title": "要求修改“{{name}}”？",
+        "batchTitle": "要求修改所选的 {{count}} 个项目？",
+        "batchTitle_one": "要求修改所选的 {{count}} 个项目？",
+        "batchTitle_other": "要求修改所选的 {{count}} 个项目？",
+        "impact": "商家可以修改后再次提交。"
+      }
     },
     "hotelDiff": {
       "title": "提议的修改（目前 → 新）。批准之前，酒店会继续上线显示。",
@@ -2658,7 +2668,6 @@
         "confirm": "要对选中的 {{count}} 个商家执行“{{action}}”吗？",
         "noneEligible": "当前没有选中的商家符合“{{action}}”条件。",
         "partial": "已更新 {{updated}} 个，{{failed}} 个无法更新。",
-        "reasonPrompt": "请输入此批量操作的统一理由：",
         "success": "已成功更新 {{count}} 个商家。",
         "confirm_one": "要对选中的 {{count}} 个商家执行“{{action}}”吗？",
         "confirm_other": "要对选中的 {{count}} 个商家执行“{{action}}”吗？",
@@ -4809,5 +4818,12 @@
     "rateLimited": "尝试次数过多。请等待 15 分钟后再试。",
     "retryRequired": "详情已更改。请刷新页面后重试。",
     "unavailable": "暂时无法验证，请稍后再试。"
+  },
+  "reviewReason": {
+    "category": "原因类别",
+    "select": "选择类别",
+    "explanation": "原因",
+    "hint": "至少 10 个字符。商家会看到这个原因。",
+    "waiting": "等待时间"
   }
 }

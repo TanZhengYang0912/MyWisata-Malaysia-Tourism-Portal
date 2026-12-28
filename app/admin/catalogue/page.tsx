@@ -9,7 +9,8 @@ import { Check, ChevronLeft, ChevronRight, ClipboardCheck, Eye, MessageSquare, R
 import { StatusBadge } from '@/components/shared/status-badge';
 import { HotelProfileDiff } from '@/components/admin/hotel-profile-diff';
 import { useActionFeedback } from '@/components/providers/action-feedback';
-import { useAppDialog } from '@/components/providers/app-dialog';
+import { ReviewDecisionDialog, type ReviewDecisionDraft } from '@/components/admin/review-decision-dialog';
+import { ReviewWait } from '@/components/admin/review-wait';
 import { AdminBatchActionBar } from '@/components/admin/batch-action-bar';
 import { AdminSegmentedFilter } from '@/components/admin/segmented-filter';
 import { AdminFilterBar } from '@/components/admin/filter-bar';
@@ -45,11 +46,15 @@ const labelKeys: Record<ReviewItem['entityType'], string> = {
   hotel_profile: 'catalogue.entity.hotelProfile',
 };
 
+// A cancelled reason comes back only for the same record or the same batch.
+// Includes the version, so an item that changed after it was ticked has to be ticked again.
+const selectionKey = (item: ReviewItem) => `${item.entityType}:${item.id}:${item.updated_at}`;
+const draftKey = (items: ReviewItem[]) => items.map((item) => `${item.entityType}:${item.id}`).join(',');
+
 export default function CatalogueReviewPage() {
   const { t, i18n } = useTranslation('admin');
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const { showFeedback } = useActionFeedback();
-  const { prompt } = useAppDialog();
   const [items, setItems] = useState<ReviewItem[]>([]);
   const [filter, setFilter] = useState<'all' | ReviewItem['entityType']>('all');
   const [loading, setLoading] = useState(true);
@@ -57,11 +62,14 @@ export default function CatalogueReviewPage() {
   const [busy, setBusy] = useState<string | null>(null);
   const [active, setActive] = useState<ReviewItem | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
-  const [draftNotes, setDraftNotes] = useState<Record<string, string>>({});
+  const [drafts, setDrafts] = useState<Record<string, ReviewDecisionDraft>>({});
+  const [loadedAt, setLoadedAt] = useState(0);
   const [voucherCode, setVoucherCode] = useState('');
   const [approvedVoucher, setApprovedVoucher] = useState<ReviewItem | null>(null);
   const [lookingUpVoucher, setLookingUpVoucher] = useState(false);
-  const [batchDraftNote, setBatchDraftNote] = useState('');
+  // A rejection or change request waits here until the reviewer confirms it. It keeps the items
+  // as the reviewer saw them, so a refresh behind the dialog can't swap in an unseen version.
+  const [decision, setDecision] = useState<{ action: 'change_requested' | 'reject'; items: ReviewItem[] } | null>(null);
   const [page, setPage] = useState(1);
   const [pageSize, setPageSize] = useState<10 | 25 | 50>(10);
   const [total, setTotal] = useState(0);
@@ -90,7 +98,8 @@ export default function CatalogueReviewPage() {
         return [];
       }
       setItems(nextItems);
-      const currentKeys = new Set(nextItems.map((item: ReviewItem) => `${item.entityType}:${item.id}`));
+      setLoadedAt(Date.now());
+      const currentKeys = new Set(nextItems.map(selectionKey));
       setSelectedIds((current) => new Set([...current].filter((key) => currentKeys.has(key))));
       setTotal(nextTotal);
       setTotalPages(nextTotalPages);
@@ -139,20 +148,13 @@ export default function CatalogueReviewPage() {
     }
   }
 
-  async function performReview(item: ReviewItem, action: 'approve' | 'change_requested' | 'reject', note?: string) {
-    const trimmedNote = note?.trim();
-    if (action !== 'approve' && (!trimmedNote || trimmedNote.length < 10)) {
-      const message = t('catalogue.errors.reasonLength');
-      setError(message);
-      showFeedback('error', message);
-      return;
-    }
+  async function performReview(item: ReviewItem, action: 'approve' | 'change_requested' | 'reject', reason?: ReviewDecisionDraft) {
     setBusy(`${action}:${item.id}`);
     try {
       const response = await fetch('/api/admin/catalogue/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entityType: item.entityType, entityId: item.id, action, note: trimmedNote, expectedVersion: item.updated_at }),
+        body: JSON.stringify({ entityType: item.entityType, entityId: item.id, action, note: reason?.note, reasonCategory: reason?.category, expectedVersion: item.updated_at }),
       });
       const payload = await response.json();
       if (response.status === 409) {
@@ -168,7 +170,7 @@ export default function CatalogueReviewPage() {
       if (!response.ok) throw new Error(payload.error?.message || t('catalogue.errors.actionFailed'));
       if (approvedVoucher?.id === item.id && item.entityType === 'voucher') setApprovedVoucher(null);
       showFeedback('success', t(`catalogue.success.${action}`, { entity: t(labelKeys[item.entityType]) }));
-      setDraftNotes((current) => {
+      setDrafts((current) => {
         const next = { ...current };
         delete next[`${item.entityType}:${item.id}`];
         return next;
@@ -189,33 +191,31 @@ export default function CatalogueReviewPage() {
     }
   }
 
-  async function review(item: ReviewItem, action: 'approve' | 'change_requested' | 'reject') {
-    const key = `${item.entityType}:${item.id}`;
-    const note = action === 'approve' ? undefined : await prompt(action === 'reject' ? t('catalogue.prompts.rejectReason') : t('catalogue.prompts.changeReason'), draftNotes[key] ?? '');
-    if (action !== 'approve' && note === null) return;
-    if (typeof note === 'string') setDraftNotes((current) => ({ ...current, [key]: note }));
-    await performReview(item, action, note ?? undefined);
+  function review(item: ReviewItem, action: 'approve' | 'change_requested' | 'reject') {
+    if (action === 'approve') void performReview(item, action);
+    else setDecision({ action, items: [item] });
   }
 
-  async function applyBatch(action: 'approve' | 'change_requested' | 'reject') {
-    const selected = visible.filter((item) => selectedIds.has(`${item.entityType}:${item.id}`));
+  function saveDecisionDraft(draft: ReviewDecisionDraft) {
+    if (decision) setDrafts((current) => ({ ...current, [draftKey(decision.items)]: draft }));
+  }
+
+  async function confirmDecision(draft: ReviewDecisionDraft) {
+    if (!decision) return;
+    saveDecisionDraft(draft);
+    setDecision(null);
+    if (decision.items.length === 1) await performReview(decision.items[0], decision.action, draft);
+    else await applyBatch(decision.items, decision.action, draft);
+  }
+
+  async function applyBatch(selected: ReviewItem[], action: 'approve' | 'change_requested' | 'reject', reason?: ReviewDecisionDraft) {
     if (!selected.length) return;
-    const note = action === 'approve' ? undefined : await prompt(action === 'reject' ? t('catalogue.prompts.batchRejectReason') : t('catalogue.prompts.batchChangeReason'), batchDraftNote);
-    if (action !== 'approve' && note === null) return;
-    const trimmedNote = note?.trim();
-    if (typeof note === 'string') setBatchDraftNote(note);
-    if (action !== 'approve' && (!trimmedNote || trimmedNote.length < 10)) {
-      const message = t('catalogue.errors.reasonLength');
-      setError(message);
-      showFeedback('error', message);
-      return;
-    }
     setBusy(`batch:${action}`);
     try {
       const results = await Promise.all(selected.map((item) => fetch('/api/admin/catalogue/reviews', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ entityType: item.entityType, entityId: item.id, action, note: trimmedNote, expectedVersion: item.updated_at }),
+        body: JSON.stringify({ entityType: item.entityType, entityId: item.id, action, note: reason?.note, reasonCategory: reason?.category, expectedVersion: item.updated_at }),
       })));
       const failed = results.find((response) => !response.ok);
       if (failed) {
@@ -231,7 +231,6 @@ export default function CatalogueReviewPage() {
       }
       showFeedback('success', t('catalogue.success.batchProcessed', { count: selected.length }));
       setSelectedIds(new Set());
-      setBatchDraftNote('');
       await load();
     } catch (reason) {
       const message = reason instanceof Error ? reason.message : t('catalogue.errors.batchReviewFailed');
@@ -243,10 +242,13 @@ export default function CatalogueReviewPage() {
   }
 
   const visible = items;
-  const selectedVisibleCount = useMemo(
-    () => visible.filter((item) => selectedIds.has(`${item.entityType}:${item.id}`)).length,
+  // The waiting time counts from the last change, so the date next to it does too.
+  const submittedDate = (item: ReviewItem) => new Date(item.updated_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' });
+  const selectedItems = useMemo(
+    () => visible.filter((item) => selectedIds.has(selectionKey(item))),
     [visible, selectedIds]
   );
+  const selectedVisibleCount = selectedItems.length;
   const activeIndex = active ? visible.findIndex((item) => item.id === active.id && item.entityType === active.entityType) : -1;
   const isActiveStale = active !== null && !items.some((item) => item.id === active.id && item.entityType === active.entityType && item.updated_at === active.updated_at);
   const hasPrevious = activeIndex > 0;
@@ -261,7 +263,7 @@ export default function CatalogueReviewPage() {
   }
 
   useEffect(() => {
-    if (!active) return;
+    if (!active || decision) return;
     function handleKeyDown(event: KeyboardEvent) {
       if (event.key === 'ArrowLeft' && hasPrevious) {
         event.preventDefault();
@@ -273,7 +275,7 @@ export default function CatalogueReviewPage() {
     }
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [active, hasPrevious, hasNext, visible, activeIndex]);
+  }, [active, decision, hasPrevious, hasNext, visible, activeIndex]);
 
   return (
     <AdminPageShell>
@@ -327,33 +329,34 @@ export default function CatalogueReviewPage() {
             </form>
             {approvedVoucher && <div className="flex flex-wrap items-center gap-2" aria-live="polite">
               <span className="break-all text-sm font-medium">{approvedVoucher.entityLabel}</span>
-              <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => void review(approvedVoucher, 'change_requested')}>{t('batchActions.request_changes')}</Button>
-              <Button type="button" size="sm" variant="destructive" disabled={!!busy} onClick={() => void review(approvedVoucher, 'reject')}>{t('batchActions.reject')}</Button>
+              <Button type="button" size="sm" variant="outline" disabled={!!busy} onClick={() => review(approvedVoucher, 'change_requested')}>{t('batchActions.request_changes')}</Button>
+              <Button type="button" size="sm" variant="destructive" disabled={!!busy} onClick={() => review(approvedVoucher, 'reject')}>{t('batchActions.reject')}</Button>
             </div>}
           </AdminFilterBar>
         )}
 
         {error && <div className="rounded-xl border border-destructive/30 bg-destructive/10 px-4 py-3 text-sm text-destructive">{error}</div>}
         <section className="overflow-hidden rounded-2xl border border-border bg-card shadow-sm">
-          <div className="border-b border-border bg-muted/50 px-5 py-3"><AdminBatchActionBar selectedCount={selectedVisibleCount} onClear={() => setSelectedIds(new Set())} onApply={(action) => void applyBatch(action as 'approve' | 'change_requested' | 'reject')} actions={[{ value: 'approve', label: t('batchActions.approve') }, { value: 'change_requested', label: t('batchActions.request_changes') }, { value: 'reject', label: t('batchActions.reject') }]} busy={Boolean(busy?.startsWith('batch:'))} /></div>
+          <div className="border-b border-border bg-muted/50 px-5 py-3"><AdminBatchActionBar selectedCount={selectedVisibleCount} onClear={() => setSelectedIds(new Set())} onApply={(action) => { if (action === 'approve') void applyBatch(selectedItems, action); else if (selectedItems.length > 0) setDecision({ action: action as 'change_requested' | 'reject', items: selectedItems }); }} actions={[{ value: 'approve', label: t('batchActions.approve') }, { value: 'change_requested', label: t('batchActions.request_changes') }, { value: 'reject', label: t('batchActions.reject') }]} busy={Boolean(busy?.startsWith('batch:'))} /></div>
           <div className="hidden lg:block">
-            <div className="grid grid-cols-[36px_110px_minmax(220px,1.5fr)_minmax(150px,1fr)_150px_90px] gap-4 border-b border-border bg-muted/50 px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
-              <span><input type="checkbox" aria-label={t('catalogue.accessibility.selectAll')} checked={visible.length > 0 && selectedVisibleCount === visible.length} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); visible.forEach((item) => { const key = `${item.entityType}:${item.id}`; if (event.target.checked) next.add(key); else next.delete(key); }); return next; })} /></span>
+            <div className="grid grid-cols-[36px_110px_minmax(180px,1.5fr)_minmax(140px,1fr)_110px_150px_90px] gap-4 border-b border-border bg-muted/50 px-5 py-3 text-xs font-semibold uppercase tracking-[0.12em] text-muted-foreground">
+              <span><input type="checkbox" aria-label={t('catalogue.accessibility.selectAll')} checked={visible.length > 0 && selectedVisibleCount === visible.length} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); visible.forEach((item) => { const key = selectionKey(item); if (event.target.checked) next.add(key); else next.delete(key); }); return next; })} /></span>
               <span>{t('catalogue.columns.type')}</span>
               <span>{t('catalogue.columns.submission')}</span>
               <span>{t('catalogue.columns.vendorLocation')}</span>
               <span>{t('catalogue.columns.submitted')}</span>
+              <span>{t('reviewReason.waiting')}</span>
               <span className="text-right">{t('catalogue.columns.action')}</span>
             </div>
-            {loading ? <div className="space-y-3 p-5">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-xl bg-muted" />)}</div> : visible.length === 0 ? <div className="px-6 py-20 text-center text-sm text-muted-foreground"><ClipboardCheck className="mx-auto mb-3 opacity-30" size={36} /><p>{t('catalogue.empty')}</p></div> : <div className="divide-y divide-border">{visible.map((item) => { const key = `${item.entityType}:${item.id}`; return <article key={key} className="grid gap-3 px-4 py-4 lg:grid-cols-[36px_110px_minmax(220px,1.5fr)_minmax(150px,1fr)_150px_90px] lg:items-center lg:gap-4 lg:px-5"><div><input type="checkbox" aria-label={t('catalogue.accessibility.selectItem', { item: item.entityLabel })} checked={selectedIds.has(key)} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); if (event.target.checked) next.add(key); else next.delete(key); return next; })} /></div><div><StatusBadge status={t(labelKeys[item.entityType])} /></div><div className="min-w-0"><p className="truncate font-semibold text-foreground">{item.entityLabel}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.display_id || item.id} · {item.context || t('catalogue.fallback.noLocation')}</p></div><div className="min-w-0"><p className="truncate text-sm font-medium text-foreground">{item.vendors?.name || t('catalogue.fallback.unknownVendor')}</p><p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{t('catalogue.status.pendingReview')}</p></div><div className="text-sm text-muted-foreground">{new Date(item.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}</div><div className="flex justify-end gap-1"><button type="button" title={t('catalogue.actions.openReview')} onClick={() => setActive(item)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-primary"><Eye size={16} /></button><button type="button" title={t('batchActions.approve')} disabled={!!busy} onClick={() => void review(item, 'approve')} className="rounded-lg p-2 text-primary hover:bg-secondary disabled:opacity-40"><Check size={16} /></button></div></article>; })}</div>}
+            {loading ? <div className="space-y-3 p-5">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-16 animate-pulse rounded-xl bg-muted" />)}</div> : visible.length === 0 ? <div className="px-6 py-20 text-center text-sm text-muted-foreground"><ClipboardCheck className="mx-auto mb-3 opacity-30" size={36} /><p>{t('catalogue.empty')}</p></div> : <div className="divide-y divide-border">{visible.map((item) => { const key = selectionKey(item); return <article key={key} className="grid gap-3 px-4 py-4 lg:grid-cols-[36px_110px_minmax(180px,1.5fr)_minmax(140px,1fr)_110px_150px_90px] lg:items-center lg:gap-4 lg:px-5"><div><input type="checkbox" aria-label={t('catalogue.accessibility.selectItem', { item: item.entityLabel })} checked={selectedIds.has(key)} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); if (event.target.checked) next.add(key); else next.delete(key); return next; })} /></div><div><StatusBadge status={t(labelKeys[item.entityType])} /></div><div className="min-w-0"><p className="truncate font-semibold text-foreground">{item.entityLabel}</p><p className="mt-1 truncate text-xs text-muted-foreground">{item.display_id || item.id} · {item.context || t('catalogue.fallback.noLocation')}</p></div><div className="min-w-0"><p className="truncate text-sm font-medium text-foreground">{item.vendors?.name || t('catalogue.fallback.unknownVendor')}</p><p className="mt-1 text-xs text-amber-700 dark:text-amber-400">{t('catalogue.status.pendingReview')}</p></div><div className="text-sm text-muted-foreground">{submittedDate(item)}</div><div className="text-sm text-muted-foreground"><ReviewWait since={item.updated_at} now={loadedAt} /></div><div className="flex justify-end gap-1"><button type="button" title={t('catalogue.actions.openReview')} onClick={() => setActive(item)} className="rounded-lg p-2 text-muted-foreground hover:bg-secondary hover:text-primary"><Eye size={16} /></button><button type="button" title={t('batchActions.approve')} disabled={!!busy} onClick={() => review(item, 'approve')} className="rounded-lg p-2 text-primary hover:bg-secondary disabled:opacity-40"><Check size={16} /></button></div></article>; })}</div>}
           </div>
           <div className="space-y-3 p-3 lg:hidden">
             <label className="flex min-h-11 items-center gap-3 rounded-xl border border-border bg-background px-3 text-sm font-medium text-foreground">
-              <input type="checkbox" aria-label={t('catalogue.accessibility.selectAll')} checked={visible.length > 0 && selectedVisibleCount === visible.length} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); visible.forEach((item) => { const key = `${item.entityType}:${item.id}`; if (event.target.checked) next.add(key); else next.delete(key); }); return next; })} />
+              <input type="checkbox" aria-label={t('catalogue.accessibility.selectAll')} checked={visible.length > 0 && selectedVisibleCount === visible.length} onChange={(event) => setSelectedIds((previous) => { const next = new Set(previous); visible.forEach((item) => { const key = selectionKey(item); if (event.target.checked) next.add(key); else next.delete(key); }); return next; })} />
               {t('catalogue.accessibility.selectAll')}
             </label>
             {loading ? <div className="space-y-3">{Array.from({ length: 5 }).map((_, index) => <div key={index} className="h-40 animate-pulse rounded-xl bg-muted" />)}</div> : visible.length === 0 ? <div className="px-3 py-10 text-center text-sm text-muted-foreground"><ClipboardCheck className="mx-auto mb-3 opacity-30" size={36} /><p>{t('catalogue.empty')}</p></div> : visible.map((item) => {
-              const key = `${item.entityType}:${item.id}`;
+              const key = selectionKey(item);
               return (
                 <AdminMobileRecordCard
                   key={key}
@@ -375,7 +378,7 @@ export default function CatalogueReviewPage() {
                       <button type="button" onClick={() => setActive(item)} className="inline-flex min-h-11 items-center gap-2 rounded-xl border border-border px-3 text-sm font-semibold text-foreground hover:bg-secondary">
                         <Eye size={16} aria-hidden="true" /> {t('catalogue.actions.openReview')}
                       </button>
-                      <button type="button" disabled={!!busy} onClick={() => void review(item, 'approve')} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
+                      <button type="button" disabled={!!busy} onClick={() => review(item, 'approve')} className="inline-flex min-h-11 items-center gap-2 rounded-xl bg-primary px-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">
                         <Check size={16} aria-hidden="true" /> {t('batchActions.approve')}
                       </button>
                     </div>
@@ -388,7 +391,11 @@ export default function CatalogueReviewPage() {
                     </div>
                     <div>
                       <dt className="text-xs font-medium text-muted-foreground">{t('catalogue.columns.submitted')}</dt>
-                      <dd className="mt-1 text-foreground">{new Date(item.created_at).toLocaleDateString(locale, { day: '2-digit', month: 'short', year: 'numeric' })}</dd>
+                      <dd className="mt-1 text-foreground">{submittedDate(item)}</dd>
+                    </div>
+                    <div>
+                      <dt className="text-xs font-medium text-muted-foreground">{t('reviewReason.waiting')}</dt>
+                      <dd className="mt-1 text-foreground"><ReviewWait since={item.updated_at} now={loadedAt} /></dd>
                     </div>
                   </dl>
                 </AdminMobileRecordCard>
@@ -453,12 +460,22 @@ export default function CatalogueReviewPage() {
               </div>
             </div>
             <div className="mt-8 grid gap-2 sm:grid-cols-3">
-              <button type="button" disabled={!!busy || isActiveStale} onClick={() => void review(active, 'approve')} className="rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{t('batchActions.approve')}</button>
-              <button type="button" disabled={!!busy || isActiveStale} onClick={() => void review(active, 'change_requested')} className="rounded-xl border border-amber-300/60 dark:border-amber-500/30 px-4 py-3 text-sm font-semibold text-amber-700 disabled:opacity-50 dark:border-amber-500/40 dark:text-amber-400">{t('batchActions.request_changes')}</button>
-              <button type="button" disabled={!!busy || isActiveStale} onClick={() => void review(active, 'reject')} className="rounded-xl border border-destructive/30 px-4 py-3 text-sm font-semibold text-destructive disabled:opacity-50">{t('batchActions.reject')}</button>
+              <button type="button" disabled={!!busy || isActiveStale} onClick={() => review(active, 'approve')} className="rounded-xl bg-primary px-4 py-3 text-sm font-semibold text-primary-foreground disabled:opacity-50">{t('batchActions.approve')}</button>
+              <button type="button" disabled={!!busy || isActiveStale} onClick={() => review(active, 'change_requested')} className="rounded-xl border border-amber-300/60 dark:border-amber-500/30 px-4 py-3 text-sm font-semibold text-amber-700 disabled:opacity-50 dark:border-amber-500/40 dark:text-amber-400">{t('batchActions.request_changes')}</button>
+              <button type="button" disabled={!!busy || isActiveStale} onClick={() => review(active, 'reject')} className="rounded-xl border border-destructive/30 px-4 py-3 text-sm font-semibold text-destructive disabled:opacity-50">{t('batchActions.reject')}</button>
             </div>
           </aside>
         </div>
+      )}
+      {decision && (
+        <ReviewDecisionDialog
+          action={decision.action}
+          names={decision.items.map((item) => item.entityLabel)}
+          isLiveVoucher={decision.items.some((item) => item.id === approvedVoucher?.id)}
+          initialDraft={drafts[draftKey(decision.items)]}
+          onCancel={(draft) => { saveDecisionDraft(draft); setDecision(null); }}
+          onConfirm={(draft) => void confirmDecision(draft)}
+        />
       )}
     </AdminPageShell>
   );

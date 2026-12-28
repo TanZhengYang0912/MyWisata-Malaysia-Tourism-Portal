@@ -16,6 +16,7 @@ import { prepareStaffQuestionText } from '@/lib/chatbot/pii';
 import { createKbDocumentSchema, createTicketReplySchema, updateTicketStatusSchema } from '@/lib/validation/chatbot-schemas';
 import { addCustomWordSchema } from '@/lib/validation/moderation-schemas';
 import { createHotelAmenitySchema, toggleHotelAmenitySchema } from '@/lib/validation/hotel-amenity-schemas';
+import { REVIEW_NOTE_MIN_LENGTH, REVIEW_REASON_CATEGORIES, reviewReasonCategorySchema } from '@/lib/validation/review-reasons';
 import { contentReviewSchema } from '@/lib/validation/vendor-schemas';
 import { vendorAnnouncementCreateSchema } from '@/lib/validation/schemas';
 import { databaseUuidSchema } from '@/lib/validation/uuid';
@@ -334,14 +335,14 @@ export const ACTION_SPECS = {
     },
   },
   vendor_request_information: {
-    description: 'Ask a pending vendor applicant for more information. Args: {"id": vendor id from list_records pending_vendors, "reason": what is needed, 5 to 500 characters}. Approving or rejecting is not available here.',
-    args: z.object({ id: uuid, reason: z.string().trim().min(5).max(500) }).strict(),
-    async build(service, args: { id: string; reason: string }) {
+    description: 'Ask a pending vendor applicant for more information. Args: {"id": vendor id from list_records pending_vendors, "reason": what is needed, 10 to 500 characters, "reasonCategory": "' + REVIEW_REASON_CATEGORIES.join('"|"') + '"}. Approving or rejecting is not available here.',
+    args: z.object({ id: uuid, reason: z.string().trim().min(REVIEW_NOTE_MIN_LENGTH).max(500), reasonCategory: reviewReasonCategorySchema }).strict(),
+    async build(service, args: { id: string; reason: string; reasonCategory: string }) {
       const vendor = await exists(service, 'vendors', 'id', args.id, 'id, name, status');
       if (!vendor || vendor.status !== 'pending') return { error: 'pending vendor not found' };
       return {
         details: [{ field: 'vendor', value: String(vendor.name) }, { field: 'reason', value: args.reason }],
-        request: { method: 'POST', url: `/api/admin/vendors/${args.id}/approve`, body: { action: 'request_information', reason: args.reason } },
+        request: { method: 'POST', url: `/api/admin/vendors/${args.id}/approve`, body: { action: 'request_information', reason: args.reason, reasonCategory: args.reasonCategory } },
         link: '/admin/vendors',
       };
     },
@@ -374,14 +375,14 @@ export const ACTION_SPECS = {
     },
   },
   review_catalogue_item: {
-    description: 'Approve, request changes to, or reject a pending outlet, product or voucher. Args: {"type": "outlet"|"product"|"voucher", "id": item id from list_records catalogue_queue, "decision": "approve"|"change_requested"|"reject", "note"?: required (10 to 500 characters) unless approving}. Only propose a decision the admin stated.',
-    args: z.object({ type: z.enum(['outlet', 'product', 'voucher']), id: uuid, decision: z.enum(['approve', 'change_requested', 'reject']), note: z.string().trim().max(500).optional() }).strict(),
-    async build(service, args: { type: 'outlet' | 'product' | 'voucher'; id: string; decision: string; note?: string }) {
+    description: 'Approve, request changes to, or reject a pending outlet, product or voucher. Args: {"type": "outlet"|"product"|"voucher", "id": item id from list_records catalogue_queue, "decision": "approve"|"change_requested"|"reject", "note"?: required (10 to 500 characters) unless approving, "reasonCategory"?: "' + REVIEW_REASON_CATEGORIES.join('"|"') + '", required unless approving}. Only propose a decision the admin stated.',
+    args: z.object({ type: z.enum(['outlet', 'product', 'voucher']), id: uuid, decision: z.enum(['approve', 'change_requested', 'reject']), note: z.string().trim().max(500).optional(), reasonCategory: reviewReasonCategorySchema.optional() }).strict(),
+    async build(service, args: { type: 'outlet' | 'product' | 'voucher'; id: string; decision: string; note?: string; reasonCategory?: string }) {
       const table = { outlet: 'outlets', product: 'products', voucher: 'vouchers' }[args.type];
       const item = await exists(service, table, 'id', args.id, 'id, name, review_status, updated_at');
       if (!item || item.review_status !== 'pending_review') return { error: 'pending item not found' };
-      const body = { entityType: args.type, entityId: args.id, action: args.decision, ...(args.note ? { note: args.note } : {}), expectedVersion: item.updated_at };
-      if (!contentReviewSchema.safeParse(body).success) return { error: 'a note of at least 10 characters is required unless approving' };
+      const body = { entityType: args.type, entityId: args.id, action: args.decision, ...(args.note ? { note: args.note } : {}), ...(args.reasonCategory ? { reasonCategory: args.reasonCategory } : {}), expectedVersion: item.updated_at };
+      if (!contentReviewSchema.safeParse(body).success) return { error: 'a reason category and a note of at least 10 characters are required unless approving' };
       return {
         details: [
           { field: 'item', value: `${item.name} (${args.type})` },

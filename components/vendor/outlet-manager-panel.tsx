@@ -44,6 +44,7 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
     onInvitationChanged?.(invitation);
   }
   const [removeConfirmationOpen, setRemoveConfirmationOpen] = useState(false);
+  const [cancelling, setCancelling] = useState<PendingOutletManagerInvitation | null>(null);
 
   async function remove() {
     if (!manager || busy) return;
@@ -54,6 +55,30 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
     setBusy(false);
     if (!response.ok) { const failure = payload.error?.message || t('outletManager.removeFailed'); setMessage(failure); setRemoveConfirmationOpen(false); showFeedback('error', failure); return; }
     setMessage(t('outletManager.removed')); setRemoveConfirmationOpen(false); showFeedback('success', t('outletManager.removed')); onChanged();
+  }
+
+  async function cancelInvitation() {
+    if (!cancelling || busy) return;
+    setBusy(true); setMessage('');
+    try {
+      const response = await fetch(`/api/vendors/${vendorId}/outlet-manager-invitations/${cancelling.id}`, { method: 'DELETE' });
+      if (response.ok) {
+        updateInvitation(null);
+        setInviteLink('');
+        showFeedback('success', t('outletManager.invitationCancelled'));
+      } else if (response.status === 409) {
+        // Accepted or replaced in the meantime: reload what is true now.
+        showFeedback('info', t('outletManager.cancelInvitationChanged'));
+        onChanged();
+      } else {
+        setMessage(t('outletManager.cancelInvitationFailed'));
+      }
+    } catch {
+      setMessage(t('outletManager.cancelInvitationFailed'));
+    } finally {
+      setBusy(false);
+      setCancelling(null);
+    }
   }
 
   async function invite(confirmedReplacement?: { id: string; email: string }) {
@@ -145,6 +170,7 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
                   unconfirmed: inviteLink ? 'outletManager.emailUnconfirmed' : 'outletManager.emailUnconfirmedNoLink',
                 }[currentPendingInvitation.emailDeliveryStatus])}</p>
               )}
+              <button type="button" disabled={busy || inviteBusy} onClick={() => setCancelling(currentPendingInvitation)} className="vp-btn-danger mt-2 inline-flex min-h-11 cursor-pointer items-center px-3 text-xs font-semibold outline-none disabled:opacity-50">{t('outletManager.cancelInvitation')}</button>
             </div>
           )}
           <form className="mt-2 flex gap-2" onSubmit={(event) => { event.preventDefault(); void invite(); }}>
@@ -164,6 +190,17 @@ export default function OutletManagerPanel({ vendorId, outletId, outletName, man
         busy={inviteBusy}
         onCancel={() => setReplacement(null)}
         onConfirm={() => { if (replacement) void invite(replacement); }}
+      />
+      <ActionConfirmationDialog
+        open={cancelling !== null}
+        title={t('outletManager.cancelInvitationTitle', { email: cancelling?.email ?? '' })}
+        description={t('outletManager.cancelInvitationConsequences', { outlet: outletName ?? '' })}
+        confirmLabel={t('outletManager.cancelInvitation')}
+        cancelLabel={t('outletManager.keepInvitation')}
+        tone="danger"
+        busy={busy}
+        onCancel={() => { if (!busy) setCancelling(null); }}
+        onConfirm={() => void cancelInvitation()}
       />
       {message && <p role="status" className="text-xs text-muted-foreground">{message}</p>}
       <ActionConfirmationDialog

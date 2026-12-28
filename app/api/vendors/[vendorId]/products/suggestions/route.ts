@@ -2,6 +2,7 @@ import { apiFail, apiOk, databaseUuidSchema, parseBody } from '@/lib/validation/
 import { z } from 'zod';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { generateListingSuggestion } from '@/lib/ai/listing-suggestions';
+import { reserveAiQuota } from '@/lib/rate-limit/ai';
 
 interface Props { params: Promise<{ vendorId: string }> }
 
@@ -50,6 +51,10 @@ export async function POST(request: Request, { params }: Props) {
   const scopedOutletIds = access.access.outletIds;
   if (requestedOutletId && !scopedOutletIds.includes(requestedOutletId)) {
     return apiFail('FORBIDDEN', 'This outlet is outside your assigned scope', 403);
+  }
+  // One counter for every vendor writing surface (see ai/content/route.ts).
+  if (!await reserveAiQuota(request, 'vendor-content', access.access.userId)) {
+    return apiFail('AI_RATE_LIMITED', 'You have used AI drafting many times in a short period. Please try again in a few minutes, or write the listing manually.', 429);
   }
   // A manager with a single outlet has an unambiguous context even before the form picks one.
   const outletId = requestedOutletId ?? (scopedOutletIds.length === 1 ? scopedOutletIds[0] : undefined);

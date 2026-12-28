@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode, type RefObject } from "react";
 import { AlertTriangle, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { Button } from "@/components/ui/button";
@@ -28,10 +28,19 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const resetKey = `${open}:${title}:${confirmationPhrase ?? ""}:${String(confirmationResetKey ?? "")}`;
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const opener = document.activeElement;
+    cancelRef.current?.focus();
+    return () => { if (opener instanceof HTMLElement) opener.focus(); };
+  }, [open]);
   useEffect(() => {
     if (!open) return;
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && !busy) onCancel();
+      if (event.key === "Tab") keepFocusInside(event, dialogRef.current);
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
@@ -44,6 +53,7 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4" role="presentation">
       <div
+        ref={dialogRef}
         data-align={align}
         className={`max-h-[calc(100dvh-2rem)] w-full overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card shadow-2xl ${centered ? "max-w-lg p-6 text-center" : "max-w-md p-5"}`}
         role="alertdialog"
@@ -53,7 +63,7 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
       >
         {centered ? (
           <div className="relative">
-            <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="absolute right-0 top-0 rounded-md p-1 text-muted-foreground hover:bg-secondary disabled:opacity-50">
+            <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="absolute right-0 top-0 inline-flex items-center justify-center rounded-md p-1 max-lg:size-11 text-muted-foreground hover:bg-secondary disabled:opacity-50">
               <X size={17} />
             </button>
             <div className="mx-auto mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-amber-50 dark:bg-amber-500/10 text-amber-700 dark:text-amber-200">
@@ -73,7 +83,7 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
             <div className="min-w-0 flex-1">
               <div className="flex min-w-0 items-start justify-between gap-3">
                 <h2 id="admin-confirm-title" className="break-words text-base font-semibold text-foreground">{titleIsTranslated ? title : tAdmin(title)}</h2>
-                <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="rounded-md p-1 text-muted-foreground hover:bg-secondary disabled:opacity-50">
+                <button type="button" aria-label={tCommon("accessibility.closeConfirmation")} onClick={onCancel} disabled={busy} className="inline-flex shrink-0 items-center justify-center rounded-md p-1 max-lg:-mr-2 max-lg:-mt-2 max-lg:size-11 text-muted-foreground hover:bg-secondary disabled:opacity-50">
                   <X size={17} />
                 </button>
               </div>
@@ -86,6 +96,7 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
         )}
         <ConfirmationActions
           key={resetKey}
+          cancelRef={cancelRef}
           align={align}
           phrase={confirmationPhrase}
           confirmLabel={confirmLabel}
@@ -101,7 +112,18 @@ export function AdminConfirmDialog({ open, title, titleIsTranslated = false, des
   );
 }
 
-function ConfirmationActions({ align, phrase, confirmLabel, confirmVariant, busy, confirmDisabled, onCancel, onConfirm, confirmControl }: Pick<Props, "confirmLabel" | "confirmVariant" | "busy" | "confirmDisabled" | "onCancel" | "onConfirm" | "confirmControl"> & { align: "default" | "center"; phrase?: string }) {
+/** The page behind stays in the DOM, so Tab must wrap inside the dialog. */
+export function keepFocusInside(event: KeyboardEvent, dialog: HTMLElement | null) {
+  const targets = [...(dialog?.querySelectorAll<HTMLElement>("a[href], button, input, select, textarea, [tabindex]") ?? [])]
+    .filter((element) => !element.matches(":disabled, [tabindex='-1']") && element.getClientRects().length > 0);
+  if (!dialog || !targets.length) return;
+  const edge = event.shiftKey ? targets[0] : targets[targets.length - 1];
+  if (document.activeElement !== edge && dialog.contains(document.activeElement)) return;
+  event.preventDefault();
+  (event.shiftKey ? targets[targets.length - 1] : targets[0]).focus();
+}
+
+function ConfirmationActions({ cancelRef, align, phrase, confirmLabel, confirmVariant, busy, confirmDisabled, onCancel, onConfirm, confirmControl }: Pick<Props, "confirmLabel" | "confirmVariant" | "busy" | "confirmDisabled" | "onCancel" | "onConfirm" | "confirmControl"> & { cancelRef: RefObject<HTMLButtonElement | null>; align: "default" | "center"; phrase?: string }) {
   const { t: tAdmin } = useTranslation("admin");
   const { t: tCommon } = useTranslation("common");
   const [typedConfirmation, setTypedConfirmation] = useState("");
@@ -120,8 +142,8 @@ function ConfirmationActions({ align, phrase, confirmLabel, confirmVariant, busy
       />
     </label>}
     <div data-confirm-actions="true" className={`mt-5 flex flex-col gap-2 sm:flex-row ${centered ? "sm:justify-center" : "sm:justify-end"}`}>
-      <Button autoFocus variant="outline" onClick={onCancel} disabled={busy}>{tCommon("actions.cancel")}</Button>
-      {confirmControl ?? <Button variant={confirmVariant} onClick={onConfirm} disabled={busy || confirmDisabled || Boolean(phrase && typedConfirmation !== phrase)}>{busy ? tCommon("states.processingEllipsis") : tAdmin(confirmLabel)}</Button>}
+      <Button ref={cancelRef} variant="outline" className="max-lg:min-h-11" onClick={onCancel} disabled={busy}>{tCommon("actions.cancel")}</Button>
+      {confirmControl ?? <Button variant={confirmVariant} className="max-lg:min-h-11" onClick={onConfirm} disabled={busy || confirmDisabled || Boolean(phrase && typedConfirmation !== phrase)}>{busy ? tCommon("states.processingEllipsis") : tAdmin(confirmLabel)}</Button>}
     </div>
   </>;
 }

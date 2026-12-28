@@ -148,6 +148,7 @@ describe('POST /api/admin/vendors/:id/approve', () => {
       p_action: 'approve',
       p_reason: null,
       p_override_missing_documents: false,
+      p_reason_category: null,
     });
     expect(mocks.vendorUpdate).not.toHaveBeenCalled();
     expect(mocks.onboardingUpsert).not.toHaveBeenCalled();
@@ -222,6 +223,7 @@ describe('POST /api/admin/vendors/:id/approve', () => {
       p_action: 'approve',
       p_reason: null,
       p_override_missing_documents: false,
+      p_reason_category: null,
     });
   });
 
@@ -446,6 +448,7 @@ describe('POST /api/admin/vendors/:id/approve', () => {
       p_action: 'approve',
       p_reason: 'Verified physical SSM certificate during site visit',
       p_override_missing_documents: true,
+      p_reason_category: null,
     });
   });
 
@@ -475,9 +478,9 @@ describe('POST /api/admin/vendors/:id/approve', () => {
     mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'rejected' }, error: null });
     const now = vi.spyOn(Date, 'now');
     now.mockReturnValue(1_000);
-    await POST(request('reject', { reason: 'The licence has expired.' }), context);
+    await POST(request('reject', { reason: 'The licence has expired.', reasonCategory: 'inaccurate_information' }), context);
     now.mockReturnValue(2_000);
-    await POST(request('reject', { reason: 'The licence is still expired.' }), context);
+    await POST(request('reject', { reason: 'The licence is still expired.', reasonCategory: 'inaccurate_information' }), context);
     now.mockRestore();
 
     const keys = mocks.emitVendorNotification.mock.calls.map(([input]) => input.eventKey);
@@ -488,7 +491,7 @@ describe('POST /api/admin/vendors/:id/approve', () => {
   it('emails the owner when the reviewer asks for more information', async () => {
     mocks.rpc.mockResolvedValue({ data: { vendor_id: VENDOR_ID, status: 'pending' }, error: null });
 
-    const response = await POST(request('request_information', { reason: 'Please upload the premise licence.' }), context);
+    const response = await POST(request('request_information', { reason: 'Please upload the premise licence.', reasonCategory: 'incomplete_information' }), context);
 
     expect(response.status).toBe(200);
     expect(mocks.emitVendorNotification).toHaveBeenCalledWith(expect.objectContaining({

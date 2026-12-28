@@ -28,7 +28,7 @@ export async function notifyOutletManagersOfReview(db: SupabaseClient, receipt: 
     reviewedOutletIds(db, receipt),
   ]);
   if (ownerNotice.error) throw ownerNotice.error;
-  const notice = ownerNotice.data as { type: string; title: string; body: string; link: string; metadata: { entityName?: string | null; note?: string | null } | null } | null;
+  const notice = ownerNotice.data as { type: string; title: string; body: string; link: string; metadata: { entityName?: string | null; note?: string | null; reasonCategory?: string | null } | null } | null;
   if (!notice) return;
   for (const outletId of outletIds) {
     await emitVendorNotification({
@@ -43,7 +43,7 @@ export async function notifyOutletManagersOfReview(db: SupabaseClient, receipt: 
       link: notice.link,
       email: receipt.status !== 'approved',
       reference: receipt.entityId,
-      metadata: { status: receipt.status, reviewId: receipt.reviewId, entityType: receipt.entityType, vendorName: vendor.data?.name ?? null, entityName: notice.metadata?.entityName ?? null, note: notice.metadata?.note ?? null },
+      metadata: { status: receipt.status, reviewId: receipt.reviewId, entityType: receipt.entityType, vendorName: vendor.data?.name ?? null, entityName: notice.metadata?.entityName ?? null, note: notice.metadata?.note ?? null, reasonCategory: notice.metadata?.reasonCategory ?? null },
       serviceDb: db,
     });
   }

@@ -1,4 +1,5 @@
 import { KYC_SECURITY_KINDS, type KycSecurityKind } from '@/lib/kyc/types';
+import { REVIEW_REASON_CATEGORIES } from '@/lib/validation/review-reasons';
 import { localizeStoredText } from '@/lib/notifications/stored-text';
 
 export type NotificationMetadata = Record<string, unknown>;
@@ -163,7 +164,8 @@ export function localizeNotification(
     const values = safeMetadata(notification.metadata);
     const named = feed.needs ? values[feed.needs] : true;
     if (!named) return { title: notification.title, body: notification.body };
-    const note = typeof values.note === 'string' ? ` ${values.note}` : '';
+    const category = REVIEW_REASON_CATEGORIES.find((value) => value === values.reasonCategory);
+    const note = `${category ? ` ${translate(`reviewReasons.${category}`)}:` : ''}${typeof values.note === 'string' ? ` ${values.note}` : ''}`;
     return {
       title: translate(`notifications.events.vendorFeed.${feed.key}.title`, values),
       body: translate(`notifications.events.vendorFeed.${feed.key}.body`, values) + note,

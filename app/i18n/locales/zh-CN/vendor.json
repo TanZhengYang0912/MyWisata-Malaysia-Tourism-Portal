@@ -1863,7 +1863,7 @@
       "awaitingVendorApproval": "正在等待 Vendor Owner 审核。",
       "review": "审核",
       "reviewVoucher": "审核 {{code}}",
-      "rejectReason": "为什么拒绝这张优惠券？分店经理会看到。",
+      "rejectReason": "拒绝优惠券 {{code}}？请写原因，分店经理会看到。",
       "rejectedBecause": "原因：{{reason}}",
       "approvedLive": "优惠券已批准，顾客现在可以使用。",
       "awaitingSuperAdminReview": "Vendor Owner 已批准，正在等待 Super Admin 审核。",
@@ -2630,10 +2630,12 @@
     "discard": "舍弃",
     "draftPreview": "草稿预览",
     "drafting": "正在起草…",
+    "factCheck": "AI 草稿可能有错误。应用前请核对每一项内容。",
     "generate": "生成",
     "generateWithAi": "使用 AI 生成",
     "heroLabel": "AI 主视觉文案",
     "listingLabel": "AI 商品文案助手",
+    "privacy": "请勿填写个人资料。系统检测到的敏感资料不会发送给 AI。",
     "regenerate": "重新生成",
     "suggestListing": "生成商品建议",
     "title": "AI 写作助手",
@@ -2937,7 +2939,14 @@
     "removeAccess": "移除权限",
     "removeConfirmTitle": "将 {{name}} 从 {{outlet}} 移除？",
     "removeConsequences": "仅移除其对此门店的权限。其账号、历史订单与扫码记录都会保留，其他门店的权限不受影响。",
-    "inviteTitle": "邀请经理"
+    "inviteTitle": "邀请经理",
+    "cancelInvitation": "取消邀请",
+    "keepInvitation": "保留邀请",
+    "cancelInvitationTitle": "取消发给 {{email}} 的邀请？",
+    "cancelInvitationConsequences": "链接会失效，对方无法加入 {{outlet}}。你可以随时重新邀请。",
+    "invitationCancelled": "邀请已取消。",
+    "cancelInvitationChanged": "这个邀请已不在等待中。",
+    "cancelInvitationFailed": "无法取消邀请，请再试一次。"
   },
   "pricing": {
     "amountRequired": "请输入倍数或大于 0 的固定金额。",
@@ -3013,7 +3022,12 @@
     "outletPrice": "门店价格"
   },
   "productForm": {
-    "categories": { "food": "美食", "activity": "活动", "accommodation": "住宿", "retail": "零售" },
+    "categories": {
+      "food": "美食",
+      "activity": "活动",
+      "accommodation": "住宿",
+      "retail": "零售"
+    },
     "addTitle": "添加商品",
     "aiDeferred": "AI 建议已延后。",
     "aiCategoryUnavailable": "不是目录中的类别，请手动选择。",

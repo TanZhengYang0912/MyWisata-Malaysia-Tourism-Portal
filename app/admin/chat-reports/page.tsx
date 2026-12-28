@@ -398,7 +398,7 @@ export default function AdminChatReportsPage() {
                       <div className="min-w-0 flex-1">
                         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-sm font-semibold text-foreground">
                           <span className="break-words">{reasonLabel(report.reason, REASON_LABEL[report.reason] ?? report.reason)} · {outletName}</span>
-                          <StatusBadge status={reportStatusLabel(report.status)} />
+                          <StatusBadge status={report.status} label={reportStatusLabel(report.status)} />
                           {report.sameThreadReportCount > 1 && <Badge variant="outline" className="text-[10px]">{t("chatReports.threadReportCount", { count: report.sameThreadReportCount })}</Badge>}
                         </p>
                         <p className="mt-1 break-words text-xs text-muted-foreground">
@@ -437,7 +437,7 @@ export default function AdminChatReportsPage() {
                   <div className="flex-1 min-w-0">
                     <p className="text-sm font-semibold text-foreground flex items-center gap-2 flex-wrap">
                       {reasonLabel(r.reason, REASON_LABEL[r.reason] ?? r.reason)} · {outletName}
-                      <StatusBadge status={reportStatusLabel(r.status)} />
+                      <StatusBadge status={r.status} label={reportStatusLabel(r.status)} />
                       {r.sameThreadReportCount > 1 && (
                         <Badge variant="outline" className="text-[10px]">{t("chatReports.threadReportCount", { count: r.sameThreadReportCount })}</Badge>
                       )}
@@ -476,7 +476,7 @@ export default function AdminChatReportsPage() {
               <div className="shrink-0 space-y-3">
                 <div className="grid grid-cols-1 gap-3 text-xs sm:grid-cols-2">
                   <div className="min-w-0"><p className="text-muted-foreground">{t("chatReports.fields.reason")}</p><p className="break-words font-semibold text-foreground">{reasonLabel(viewReport.reason, REASON_LABEL[viewReport.reason] ?? viewReport.reason)}</p></div>
-                  <div><p className="text-muted-foreground">{t("chatReports.fields.status")}</p><StatusBadge status={reportStatusLabel(viewReport.status)} /></div>
+                  <div><p className="text-muted-foreground">{t("chatReports.fields.status")}</p><StatusBadge status={viewReport.status} label={reportStatusLabel(viewReport.status)} /></div>
                   <div>
                     <p className="text-muted-foreground">{t("chatReports.fields.reportedBy")}</p>
                     <p className="break-words font-semibold text-foreground">

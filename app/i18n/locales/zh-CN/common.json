@@ -815,5 +815,13 @@
     "twoSidesFailed": "两块区域有重叠、超出照片范围或无法生成。请调整选区，或分别上传两张照片。",
     "twoSidesLowResolution": "其中一面裁剪后的分辨率偏低，可能影响自动识别。建议放大后重裁、改传更清晰的照片，或直接确认后手动填写资料。",
     "dimensions": "{{width}}×{{height}} px"
+  },
+  "reviewReasons": {
+    "incomplete_information": "资料不完整",
+    "inaccurate_information": "资料不准确",
+    "inappropriate_content": "内容不当",
+    "duplicate_listing": "重复商品",
+    "image_problem": "图片问题",
+    "other": "其他"
   }
 }

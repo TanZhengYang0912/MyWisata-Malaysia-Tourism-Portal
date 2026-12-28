@@ -1291,7 +1291,6 @@
       "batchFailed": "Satu atau lebih semakan katalog gagal",
       "batchReviewFailed": "Semakan pukal gagal",
       "loadQueue": "Tidak dapat memuatkan barisan semakan",
-      "reasonLength": "Sebab sekurang-kurangnya 10 aksara diperlukan.",
       "reviewConflict": "Item ini berubah semasa anda menyemaknya. Semak versi terkini sebelum membuat keputusan.",
       "reviewActionFailed": "Tindakan semakan gagal"
     },
@@ -1329,11 +1328,22 @@
     },
     "title": "Semakan katalog",
     "waiting": "Menunggu",
-    "prompts": {
-      "rejectReason": "Masukkan sebab penolakan (sekurang-kurangnya 10 aksara):",
-      "changeReason": "Nyatakan perkara yang perlu diubah (sekurang-kurangnya 10 aksara):",
-      "batchRejectReason": "Masukkan sebab menolak semua item dipilih (sekurang-kurangnya 10 aksara):",
-      "batchChangeReason": "Nyatakan perubahan untuk semua item dipilih (sekurang-kurangnya 10 aksara):"
+    "decision": {
+      "liveVoucherImpact": "Pelanggan tidak boleh lagi menggunakan baucar ini sehingga diluluskan semula. Vendor akan dimaklumkan sebabnya.",
+      "reject": {
+        "title": "Tolak “{{name}}”?",
+        "batchTitle": "Tolak {{count}} item dipilih?",
+        "batchTitle_one": "Tolak {{count}} item dipilih?",
+        "batchTitle_other": "Tolak {{count}} item dipilih?",
+        "impact": "Penyerahan ini tidak akan disiarkan. Vendor akan dimaklumkan sebabnya."
+      },
+      "change_requested": {
+        "title": "Minta perubahan untuk “{{name}}”?",
+        "batchTitle": "Minta perubahan untuk {{count}} item dipilih?",
+        "batchTitle_one": "Minta perubahan untuk {{count}} item dipilih?",
+        "batchTitle_other": "Minta perubahan untuk {{count}} item dipilih?",
+        "impact": "Vendor boleh menyuntingnya dan menghantarnya semula."
+      }
     },
     "hotelDiff": {
       "title": "Perubahan dicadangkan (semasa → baharu). Hotel kekal dipaparkan sehingga anda meluluskan.",
@@ -2658,7 +2668,6 @@
         "confirm": "{{action}} {{count}} vendor yang dipilih?",
         "noneEligible": "Tiada vendor yang dipilih layak untuk {{action}} sekarang.",
         "partial": "{{updated}} dikemas kini. {{failed}} tidak dapat dikemas kini.",
-        "reasonPrompt": "Masukkan satu sebab untuk tindakan pukal ini:",
         "success": "{{count}} vendor berjaya dikemas kini.",
         "confirm_one": "{{action}} {{count}} vendor yang dipilih?",
         "confirm_other": "{{action}} {{count}} vendor yang dipilih?",
@@ -4809,5 +4818,12 @@
     "rateLimited": "Terlalu banyak percubaan. Tunggu 15 minit sebelum mencuba lagi.",
     "retryRequired": "Butiran telah berubah. Muat semula halaman dan cuba lagi.",
     "unavailable": "Pengesahan tidak tersedia. Cuba lagi sebentar lagi."
+  },
+  "reviewReason": {
+    "category": "Kategori sebab",
+    "select": "Pilih kategori",
+    "explanation": "Sebab",
+    "hint": "Sekurang-kurangnya 10 aksara. Vendor akan melihat sebab ini.",
+    "waiting": "Menunggu"
   }
 }

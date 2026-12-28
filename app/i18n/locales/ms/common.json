@@ -815,5 +815,13 @@
     "twoSidesFailed": "Potongan bertindih, melebihi foto atau tidak dapat disediakan. Laraskan potongan atau pilih dua foto berasingan.",
     "twoSidesLowResolution": "Salah satu bahagian yang dipotong agak kecil dan mungkin sukar dibaca oleh pengecaman automatik. Zum lebih rapat, muat naik foto lebih jelas, atau teruskan dan isi butiran secara manual.",
     "dimensions": "{{width}}×{{height}} px"
+  },
+  "reviewReasons": {
+    "incomplete_information": "Maklumat tidak lengkap",
+    "inaccurate_information": "Maklumat tidak tepat",
+    "inappropriate_content": "Kandungan tidak sesuai",
+    "duplicate_listing": "Penyenaraian pendua",
+    "image_problem": "Masalah imej",
+    "other": "Lain-lain"
   }
 }

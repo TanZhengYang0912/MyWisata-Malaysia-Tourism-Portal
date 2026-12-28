@@ -2,6 +2,7 @@
 // EVERY API route in this domain MUST pass request body through .parse() or .safeParse()
 
 import { z } from 'zod';
+import { REVIEW_NOTE_MIN_LENGTH, reviewReasonCategorySchema } from '@/lib/validation/review-reasons';
 import { getMalaysiaTodayDate } from '@/lib/datetime/malaysia';
 import { databaseUuidSchema } from '@/lib/validation/schemas';
 import { TICKET_ENTRY_POLICIES } from '@/lib/tickets/product-ticket-policy';
@@ -287,11 +288,21 @@ export const vendorUpdateSchema = vendorRegisterBaseSchema.omit({ vendorKind: tr
 export const vendorApproveSchema = z.object({
   action: z.enum(['approve', 'reject', 'request_information']),
   reason: z.string().max(500).optional(),
+  reasonCategory: reviewReasonCategorySchema.optional(),
   overrideMissingDocuments: z.boolean().optional(),
-}).strict().refine(
-  (data) => (data.action === 'approve' && !data.overrideMissingDocuments) || (Boolean(data.reason?.trim()) && data.reason!.trim().length >= 5),
-  { message: 'This action requires a reason of at least 5 characters', path: ['reason'] },
-);
+}).strict().superRefine((data, context) => {
+  const length = data.reason?.trim().length ?? 0;
+  if (data.action === 'approve') {
+    if (data.overrideMissingDocuments && length < 5) {
+      context.addIssue({ code: 'custom', path: ['reason'], message: 'This action requires a reason of at least 5 characters' });
+    }
+    return;
+  }
+  if (length < REVIEW_NOTE_MIN_LENGTH) {
+    context.addIssue({ code: 'custom', path: ['reason'], message: `This action requires a reason of at least ${REVIEW_NOTE_MIN_LENGTH} characters` });
+  }
+  if (!data.reasonCategory) context.addIssue({ code: 'custom', path: ['reasonCategory'], message: 'Choose a reason category' });
+});
 
 export const vendorSuspendSchema = z.object({
   action: z.enum(['suspend', 'unsuspend']),
@@ -626,10 +637,13 @@ export const contentReviewSchema = z.object({
   entityId: uuid,
   action: z.enum(['approve', 'change_requested', 'reject']),
   note: z.string().trim().max(500).optional(),
+  reasonCategory: reviewReasonCategorySchema.optional(),
   /** Snapshot version the reviewer saw; all catalogue entities are guarded by this token. */
   expectedVersion: z.string().trim().datetime({ offset: true }).max(64),
 }).strict().superRefine((data, context) => {
-  if (data.action !== 'approve' && (!data.note || data.note.length < 10)) {
+  if (data.action === 'approve') return;
+  if (!data.reasonCategory) context.addIssue({ code: 'custom', path: ['reasonCategory'], message: 'Choose a reason category' });
+  if (!data.note || data.note.length < REVIEW_NOTE_MIN_LENGTH) {
     context.addIssue({
       code: z.ZodIssueCode.custom,
       path: ['note'],

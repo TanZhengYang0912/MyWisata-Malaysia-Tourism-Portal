@@ -209,80 +209,80 @@
     color: #065f46;
   }
 
-  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] [data-status-dot="true"] {
-    background-color: #10b981;
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] [data-status-icon="true"] {
+    color: #10b981;
   }
 
   body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] {
     color: #1e40af;
   }
 
-  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] [data-status-dot="true"] {
-    background-color: #3b82f6;
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] [data-status-icon="true"] {
+    color: #3b82f6;
   }
 
   body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] {
     color: #92400e;
   }
 
-  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] [data-status-dot="true"] {
-    background-color: #d97706;
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] [data-status-icon="true"] {
+    color: #d97706;
   }
 
   body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] {
     color: #9f1239;
   }
 
-  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] [data-status-dot="true"] {
-    background-color: #e11d48;
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] [data-status-icon="true"] {
+    color: #e11d48;
   }
 
   body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] {
     color: var(--muted-foreground);
   }
 
-  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] [data-status-dot="true"] {
-    background-color: #9ca3af;
+  body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] [data-status-icon="true"] {
+    color: #9ca3af;
   }
 
   .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] {
     color: #6ee7b7;
   }
 
-  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] [data-status-dot="true"] {
-    background-color: #34d399;
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="emerald"] [data-status-icon="true"] {
+    color: #34d399;
   }
 
   .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] {
     color: #a5b4fc;
   }
 
-  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] [data-status-dot="true"] {
-    background-color: #818cf8;
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="primary"] [data-status-icon="true"] {
+    color: #818cf8;
   }
 
   .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] {
     color: #fcd34d;
   }
 
-  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] [data-status-dot="true"] {
-    background-color: #fbbf24;
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="amber"] [data-status-icon="true"] {
+    color: #fbbf24;
   }
 
   .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] {
     color: #fda4af;
   }
 
-  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] [data-status-dot="true"] {
-    background-color: #fb7185;
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="rose"] [data-status-icon="true"] {
+    color: #fb7185;
   }
 
   .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] {
     color: var(--muted-foreground);
   }
 
-  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] [data-status-dot="true"] {
-    background-color: #6b7280;
+  .dark body:has(.vendor-portal) [data-status-badge="true"][data-status-tone="neutral"] [data-status-icon="true"] {
+    color: #6b7280;
   }
 
   body:has(.vendor-portal) [data-slot="button"]:not(.studio-workbench *) {
@@ -2498,8 +2498,8 @@ input[type="checkbox"]:disabled {
 [data-vp-inspector] [data-booking-status="confirmed"] [data-status-badge] { color: #1e40af; }
 .dark [data-vp-reservation="confirmed"] [data-status-badge],
 .dark [data-vp-inspector] [data-booking-status="confirmed"] [data-status-badge] { color: #a5b4fc; }
-[data-vp-reservation="confirmed"] [data-status-dot],
-[data-vp-inspector] [data-booking-status="confirmed"] [data-status-dot] { background: #3b82f6; }
+[data-vp-reservation="confirmed"] [data-status-icon],
+[data-vp-inspector] [data-booking-status="confirmed"] [data-status-icon] { color: #3b82f6; }
 @media (min-width: 1280px) {
   [data-vp-reservation] > div:nth-last-child(3), .vp-booking-tabs span.text-right:nth-last-child(3) { padding-right: 14px; }
   [data-vp-reservation] { min-height: 82px; }

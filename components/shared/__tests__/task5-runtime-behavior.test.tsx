@@ -23,6 +23,7 @@ vi.mock("lucide-react", () => {
     ChevronLeft: Icon, ChevronRight: Icon, ChevronsLeft: Icon, ChevronsRight: Icon, FileText: Icon, Flag: Icon, HelpCircle: Icon, Languages: Icon, Maximize2: Icon,
     MessageCircle: Icon, Mic: Icon, MicOff: Icon, Minimize2: Icon, Paperclip: Icon, Reply: Icon,
     Search: Icon, Send: Icon, SlidersHorizontal: Icon, Tag: Icon, Plus: Icon, X: Icon,
+    Ban: Icon, Clock: Icon, Minus: Icon, Pause: Icon, PencilLine: Icon,
   };
 });
 vi.mock("@/components/ui/button", () => ({ Button: (props: React.ComponentProps<"button">) => <button {...props} /> }));

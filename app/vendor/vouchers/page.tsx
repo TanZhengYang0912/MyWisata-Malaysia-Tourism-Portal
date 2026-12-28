@@ -243,7 +243,7 @@ export default function VendorVouchersPage() {
     if (!vendorId || reviewBusy) return;
     let note: string | undefined;
     if (action === 'reject') {
-      const reason = await prompt(t('ui.vouchers.rejectReason'));
+      const reason = await prompt(t('ui.vouchers.rejectReason', { code: voucher.code }));
       if (reason === null) return;
       note = reason.trim().slice(0, 500);
       if (!note) {
