@@ -14,6 +14,7 @@ vi.mock('@/lib/supabase/server', () => ({
         eq: () => ({
           eq: () => ({
             single: mocks.single,
+            maybeSingle: mocks.single,
           }),
         }),
       }),

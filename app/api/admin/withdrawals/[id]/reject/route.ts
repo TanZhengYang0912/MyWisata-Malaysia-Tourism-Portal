@@ -73,7 +73,10 @@ export async function POST(
     const rawMessage = error.message ?? '';
     if (rawMessage.includes('approver_required')) return apiFail('FORBIDDEN', 'Approver or Super Admin access required', 403);
     if (rawMessage.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot reject your own withdrawal', 403);
-    if (rawMessage.includes('withdrawal_not_rejectable')) return apiFail('INVALID_STATE', 'Withdrawal cannot be rejected in its current state', 409);
+    if (rawMessage.includes('withdrawal_not_found')) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
+    if (rawMessage.includes('withdrawal_not_rejectable') || rawMessage.includes('payout_execution_in_progress')) {
+      return apiFail('INVALID_STATE', 'Withdrawal cannot be rejected in its current state', 409);
+    }
     console.error('[withdrawal-reject] reject_wallet_withdrawal_server failed:', error);
     return apiFail('REJECTION_FAILED', 'Unable to reject withdrawal', 500);
   }

@@ -9,6 +9,14 @@ export type WithdrawalAvailableAction =
   | 'resume'
   | 'fraud-override';
 
+const RECONCILE_CLAIM_COOLDOWN_MS = 15 * 60_000;
+
+export function isReconcileClaimReady(claimedAt?: string | null): boolean {
+  if (!claimedAt) return false;
+  const parsed = new Date(claimedAt).getTime();
+  return Number.isFinite(parsed) && Date.now() - parsed >= RECONCILE_CLAIM_COOLDOWN_MS;
+}
+
 export function deriveWithdrawalAvailableActions(input: {
   status: string;
   riskLevel: WithdrawalRiskLevel;
@@ -17,6 +25,7 @@ export function deriveWithdrawalAvailableActions(input: {
   hasPayoutFailure?: boolean;
   payoutFailureRetryable?: boolean | null;
   payoutExecutionLocked?: boolean;
+  payoutExecutionClaimedAt?: string | null;
 }): WithdrawalAvailableAction[] {
   const actions: WithdrawalAvailableAction[] = [];
   if (['pending', 'pending_second_approval', 'overdue'].includes(input.status)) actions.push('approve');
@@ -28,10 +37,10 @@ export function deriveWithdrawalAvailableActions(input: {
   ) {
     actions.push('retry-payout');
   }
-  if (
-    input.isSuperAdmin
-    && (input.status === 'processing' || (input.status === 'approved' && input.payoutExecutionLocked === true))
-  ) {
+  const canReconcileApproved = input.status === 'approved'
+    && input.payoutExecutionLocked === true
+    && (input.payoutExecutionClaimedAt === undefined || isReconcileClaimReady(input.payoutExecutionClaimedAt));
+  if (input.isSuperAdmin && (input.status === 'processing' || canReconcileApproved)) {
     actions.push('reconcile-payout');
   }
   if (

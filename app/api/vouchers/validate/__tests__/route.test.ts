@@ -21,7 +21,7 @@ function query(data: unknown) {
 const voucherBase = {
   id: "voucher-a", vendor_id: "vendor-a", outlet_id: null, product_id: null,
   code: "SAVE10", is_active: true, review_status: "approved", vendor_review_status: "approved", redemption_mode: "online",
-  valid_from: null, valid_until: "2026-12-31", max_uses: null, uses_count: 0, reserved_uses: 0,
+  valid_from: null, valid_until: "2099-12-31", max_uses: null, uses_count: 0, reserved_uses: 0,
   per_customer_limit: null, min_spend: 0, voucher_type: "percent", discount_value: 10,
 };
 

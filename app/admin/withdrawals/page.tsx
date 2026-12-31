@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { RefreshCw, Search, ShieldCheck } from "lucide-react";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
@@ -49,20 +49,54 @@ export default function AdminWithdrawalsPage() {
   const [status, setStatus] = useState("review");
   const [risk, setRisk] = useState("");
   const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [loading, setLoading] = useState(false);
+
+  useEffect(() => {
+    const trimmed = search.trim();
+    const timer = window.setTimeout(() => setDebouncedSearch(trimmed), trimmed ? 300 : 0);
+    return () => window.clearTimeout(timer);
+  }, [search]);
   const [referenceNow, setReferenceNow] = useState<number | null>(null);
   const [summary, setSummary] = useState<WithdrawalListSummary | null>(null);
+  const listEpochRef = useRef(0);
+  const manualLoadEpochRef = useRef(0);
+  const isActiveRef = useRef(true);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
 
   const loadList = useCallback(async (signal?: AbortSignal) => {
-    if (!signal) setLoading(true);
+    const requestEpoch = ++listEpochRef.current;
+    const isManual = !signal;
+    if (isManual) {
+      manualLoadEpochRef.current = requestEpoch;
+      setLoading(true);
+    }
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8_000);
+    const onExternalAbort = () => controller.abort();
+    signal?.addEventListener("abort", onExternalAbort);
     try {
       const params = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
       if (status) params.set("status", status);
       if (risk) params.set("risk", risk);
-      if (search.trim()) params.set("search", search.trim());
-      const response = await fetch(`/api/admin/withdrawals?${params.toString()}`, { cache: "no-store", signal });
-      if (response.status === 401 || response.status === 403) { setItems([]); setSummary(null); throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status }); }
-      const body = await response.json() as { data?: { items: WithdrawalListItem[]; total: number; page?: number; totalPages: number; summary?: WithdrawalListSummary }; error?: { message?: string } };
+      if (debouncedSearch) params.set("search", debouncedSearch);
+      const response = await fetch(`/api/admin/withdrawals?${params.toString()}`, { cache: "no-store", signal: controller.signal });
+      if (!isActiveRef.current || requestEpoch !== listEpochRef.current) return;
+      if (response.status === 401 || response.status === 403) {
+        setItems([]);
+        setTotal(0);
+        setTotalPages(0);
+        setSummary(null);
+        throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status });
+      }
+      const body = await response.json().catch(() => ({})) as { data?: { items: WithdrawalListItem[]; total: number; page?: number; totalPages: number; summary?: WithdrawalListSummary }; error?: { message?: string } };
+      if (!isActiveRef.current || requestEpoch !== listEpochRef.current) return;
       if (!response.ok || !body.data) throw new Error(body.error?.message ?? t("withdrawals.errors.loadRequests"));
       setItems(body.data.items);
       setTotal(body.data.total);
@@ -73,12 +107,24 @@ export default function AdminWithdrawalsPage() {
       }
       setReferenceNow(Date.now());
     } catch (loadError) {
+      if (!isActiveRef.current || requestEpoch !== listEpochRef.current) return;
       if (signal) throw loadError;
-      showFeedback("error", loadError instanceof Error ? loadError.message : t("withdrawals.errors.loadRequests"));
+      const message = loadError instanceof Error && loadError.name !== "AbortError"
+        ? loadError.message
+        : t("withdrawals.errors.loadRequests");
+      showFeedback("error", message);
     } finally {
-      if (!signal) setLoading(false);
+      signal?.removeEventListener("abort", onExternalAbort);
+      window.clearTimeout(timeout);
+      // Clear loading when either the latest manual load finishes or a newer background refresh supersedes it.
+      if (isActiveRef.current && (
+        (isManual && requestEpoch >= manualLoadEpochRef.current)
+        || (!isManual && requestEpoch === listEpochRef.current)
+      )) {
+        setLoading(false);
+      }
     }
-  }, [page, pageSize, risk, search, showFeedback, status, t]);
+  }, [debouncedSearch, page, pageSize, risk, showFeedback, status, t]);
 
   const reviewRefresh = useVisibleReviewRefresh({ enabled: true, onRefresh: loadList });
 
@@ -122,7 +168,7 @@ export default function AdminWithdrawalsPage() {
       </div>
 
       <AdminFilterBar>
-        <div className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { setPage(1); void loadList(); } }} placeholder={t("withdrawals.filters.searchCustomerOrEmail")} className={`${adminFilterControlClassName} w-full pl-9`} /></div>
+        <div className="relative min-w-[220px] flex-1"><Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted-foreground" /><input value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} onKeyDown={(event) => { if (event.key === "Enter") { event.preventDefault(); setPage(1); setDebouncedSearch(search.trim()); } }} placeholder={t("withdrawals.filters.searchCustomerOrEmail")} className={`${adminFilterControlClassName} w-full pl-9`} /></div>
         <select value={status} onChange={(event) => { setStatus(event.target.value); setPage(1); }} className={adminFilterControlClassName}><option value="">{t("withdrawals.filters.allStatuses")}</option>{STATUS_OPTIONS.map((item) => <option key={item.value} value={item.value}>{t(item.labelKey)}</option>)}</select>
         <select value={risk} onChange={(event) => { setRisk(event.target.value); setPage(1); }} className={adminFilterControlClassName}><option value="">{t("withdrawals.filters.allRiskLevels")}</option><option value="low">{t("withdrawals.risk.low")}</option><option value="review">{t("withdrawals.risk.review")}</option><option value="high">{t("withdrawals.risk.high")}</option></select>
         <select value={pageSize} onChange={(event) => { setPageSize(Number(event.target.value) as (typeof PAGE_SIZES)[number]); setPage(1); }} className={adminFilterControlClassName}>{PAGE_SIZES.map((size) => <option key={size} value={size}>{t("withdrawals.filters.perPage", { count: size })}</option>)}</select>

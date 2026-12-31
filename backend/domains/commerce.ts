@@ -8,6 +8,7 @@ import { CartMutationError } from "@/lib/customer/guest-cart";
 import { emit } from "@/backend/core/events";
 import type { Booking, CartItem, LegacyStayBookingDetails, Order, OrderItem, StayBookingDetails, WalletTransaction, WithdrawalRequest } from "@/backend/core/types";
 import { buildCustomerHistoryQuery, type CustomerHistoryFilters } from "@/lib/wallet/customer-transaction-filters";
+import type { TransactionFilter } from "@/lib/wallet/transaction-display";
 
 /**
  * CartProvider imports this module on every page, so the stay schema is loaded
@@ -658,6 +659,65 @@ export async function getWalletTransactions(userId: string, limit = 100): Promis
   return (data as unknown as WalletTransactionRow[]).map(mapWalletTransaction);
 }
 
+export type VendorWalletTransactionPage = {
+  transactions: WalletTransaction[];
+  pageSize: 25;
+  totalCount: number | null;
+  hasMore: boolean;
+  nextCursor: WithdrawalHistoryCursor | null;
+};
+
+const VENDOR_WALLET_TRANSACTION_PAGE_SIZE = 25;
+const WITHDRAWAL_TRANSACTION_TYPES = ["withdrawal_reserve", "withdrawal_complete", "withdrawal_cancel"] as const;
+const WALLET_HISTORY_CURSOR_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/;
+const WALLET_HISTORY_CURSOR_UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+export async function getVendorWalletTransactionPage(
+  userId: string,
+  filter: TransactionFilter,
+  cursor: WithdrawalHistoryCursor | null,
+  signal?: AbortSignal,
+): Promise<VendorWalletTransactionPage> {
+  if (!userId.trim()) throw new Error("Invalid wallet history owner");
+  if (cursor && (!WALLET_HISTORY_CURSOR_DATE_RE.test(cursor.createdAt)
+    || !Number.isFinite(Date.parse(cursor.createdAt))
+    || !WALLET_HISTORY_CURSOR_UUID_RE.test(cursor.id))) {
+    throw new Error("Invalid wallet history cursor");
+  }
+
+  let request = supabase.from("wallet_transactions")
+    .select(WALLET_TRANSACTION_SELECT, cursor ? {} : { count: "exact" })
+    .eq("user_id", userId);
+  if (filter === "withdrawals") request = request.in("type", [...WITHDRAWAL_TRANSACTION_TYPES]);
+  if (filter === "earnings") {
+    request = request.not("type", "in", `(${WITHDRAWAL_TRANSACTION_TYPES.join(",")})`);
+  }
+  if (cursor) {
+    request = request.or(
+      `created_at.lt.${cursor.createdAt},and(created_at.eq.${cursor.createdAt},id.lt.${cursor.id})`,
+    );
+  }
+  if (signal) request = request.abortSignal(signal);
+  request = request
+    .order("created_at", { ascending: false })
+    .order("id", { ascending: false })
+    .limit(VENDOR_WALLET_TRANSACTION_PAGE_SIZE + 1);
+
+  const { data, error, count } = await request;
+  if (error) throw error;
+  const rows = (data ?? []) as unknown as WalletTransactionRow[];
+  const hasMore = rows.length > VENDOR_WALLET_TRANSACTION_PAGE_SIZE;
+  const pageRows = rows.slice(0, VENDOR_WALLET_TRANSACTION_PAGE_SIZE);
+  const lastRow = pageRows.at(-1);
+  return {
+    transactions: pageRows.map(mapWalletTransaction),
+    pageSize: VENDOR_WALLET_TRANSACTION_PAGE_SIZE,
+    totalCount: cursor ? null : count ?? 0,
+    hasMore,
+    nextCursor: hasMore && lastRow ? { createdAt: lastRow.created_at, id: lastRow.id } : null,
+  };
+}
+
 export async function getCustomerWalletTransactionPage(
   userId: string,
   filters: CustomerHistoryFilters,
@@ -778,12 +838,14 @@ export async function requestWithdrawal(userId: string, amount: number): Promise
   return mapWithdrawal(data as unknown as WithdrawalRow);
 }
 
-export async function getWalletBuckets(userId: string): Promise<{ topup: number; earnings: number; pendingEarnings: number }> {
-  const { data } = await supabase
+export async function getWalletBuckets(userId: string, signal?: AbortSignal): Promise<{ topup: number; earnings: number; pendingEarnings: number }> {
+  let query = supabase
     .from("wallets")
     .select("topup_sen,earnings_sen,pending_earnings_sen")
-    .eq("user_id", userId)
-    .maybeSingle();
+    .eq("user_id", userId);
+  if (signal) query = query.abortSignal(signal);
+  const { data, error } = await query.maybeSingle();
+  if (error) throw error;
   if (!data) return { topup: 0, earnings: 0, pendingEarnings: 0 };
   const row = data as { topup_sen: number; earnings_sen: number; pending_earnings_sen?: number | null };
   return { topup: row.topup_sen / 100, earnings: row.earnings_sen / 100, pendingEarnings: (row.pending_earnings_sen ?? 0) / 100 };

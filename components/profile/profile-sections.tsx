@@ -32,6 +32,7 @@ import { PersonalTravelDetailsPanel } from "@/components/profile/personal-travel
 import { SavedTravellers } from "@/components/profile/saved-travellers";
 import { requestErrorMessage } from "@/lib/request-error-message";
 import { CloseAccountSection } from "@/components/profile/close-account-section";
+import { EmailChangeForm } from "@/components/customer/account-security-card";
 
 type SectionId = "personal" | "contact";
 
@@ -81,6 +82,7 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
   const [passwordNotice, setPasswordNotice] = useState<string | null>(null);
   const [passwordBusy, setPasswordBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
+  const [changingEmail, setChangingEmail] = useState(false);
 
   async function changePassword(event: FormEvent) {
     event.preventDefault();
@@ -323,7 +325,72 @@ export function ProfileSections({ shellClassName, showHeader = true, wide = fals
       </>}
 
       <SectionCard title={tCustomer("ui.profileSections.contact")}>
-        <div className="space-y-3 text-sm"><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.profileSections.email")}</p><p className="mt-1 font-medium text-foreground">{summary.email}</p><p className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.profileSections.emailChangeHint")}</p></div><div><p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.profileSections.phone")}</p>{editing === "contact" ? <div className="mt-2 space-y-3"><HumanVerification {...human} />{resend.seconds > 0 && <p role="status" className="text-xs text-muted-foreground">{tAuth("humanVerification.resendIn", { seconds: resend.seconds })}</p>}{phonePhase === "enter" ? <><InternationalPhoneInput id="settings-phone" value={phone} onChange={(value) => { setPhone(value); setError(null); }} disabled={busy} error={Boolean(error)} /><Button onClick={sendPhoneOtp} disabled={busy || resend.seconds > 0}>{tCustomer("ui.profileWizard.sendOtp")}</Button></> : <><p className="font-medium text-green-600">{tCustomer("ui.profileSections.otpSent")}</p><p className="text-muted-foreground">{tCustomer("ui.profileSections.otpInstruction")}</p><div className="flex gap-2">{Array.from({ length: 6 }, (_, index) => <input key={index} ref={(element) => { otpRefs.current[index] = element; }} value={phoneCode[index] ?? ""} onChange={(event) => updateOtpDigit(index, event.target.value)} onKeyDown={(event) => handleOtpKeyDown(index, event)} inputMode="numeric" maxLength={1} aria-label={tCustomer("ui.profileSections.otpDigit", { number: index + 1 })} className="h-12 w-11 rounded-xl border border-border bg-background text-center text-lg font-semibold text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-primary/10" />)}</div><div className="flex items-center gap-3"><Button onClick={verifyPhone} disabled={busy || phoneCode.length !== 6}>{busy ? <Loader2 className="animate-spin" /> : tCustomer("ui.profileSections.verifyOtp")}</Button><button type="button" onClick={() => void sendPhoneOtp()} disabled={busy || resend.seconds > 0} className="cursor-pointer text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{tCustomer("ui.profileSections.resendOtp")}</button></div></>}</div> : <div className="mt-1 flex items-center gap-2"><span className="font-medium text-foreground">{summary.maskedPhone || tCustomer("ui.profileSections.notSet")}</span><StatusBadge label={summary.phoneVerified ? tCustomer("ui.profileSections.verified") : tCustomer("ui.profileSections.unverified")} good={summary.phoneVerified} /></div>}</div>{editing !== "contact" && <Button variant="outline" size="sm" className="cursor-pointer" onClick={() => setEditing("contact")}>{tCustomer("ui.profileSections.changePhone")}</Button>}</div>
+        <div className="divide-y divide-border/70 text-sm">
+          <div className="pb-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.profileSections.email")}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="break-all font-medium text-foreground">{summary.email}</span>
+                  <StatusBadge label={tCustomer(summary.emailVerified ? "ui.profileSections.verified" : "ui.profileSections.unverified")} good={summary.emailVerified} />
+                </div>
+                <p className="mt-1 text-xs text-muted-foreground">{tCustomer("ui.profileSections.emailChangeHint")}</p>
+              </div>
+              {!changingEmail && (
+                <Button variant="outline" size="sm" className="min-w-[8.5rem] shrink-0 justify-center cursor-pointer" onClick={() => setChangingEmail(true)}>
+                  {tCustomer("ui.profileSections.changeEmail")}
+                </Button>
+              )}
+            </div>
+            {changingEmail && (
+              <div className="mt-3 max-w-md border-t border-dashed border-border/80 pt-3">
+                <EmailChangeForm currentEmail={summary.email} showCurrentEmail={false} idPrefix="settings" onCancel={() => setChangingEmail(false)} />
+              </div>
+            )}
+          </div>
+          <div className="pt-4">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{tCustomer("ui.profileSections.phone")}</p>
+                <div className="mt-1 flex flex-wrap items-center gap-2">
+                  <span className="font-medium tabular-nums text-foreground">{summary.maskedPhone || tCustomer("ui.profileSections.notSet")}</span>
+                  <StatusBadge label={summary.phoneVerified ? tCustomer("ui.profileSections.verified") : tCustomer("ui.profileSections.unverified")} good={summary.phoneVerified} />
+                </div>
+              </div>
+              {editing !== "contact" && (
+                <Button variant="outline" size="sm" className="min-w-[8.5rem] shrink-0 justify-center cursor-pointer" onClick={() => setEditing("contact")}>
+                  {tCustomer("ui.profileSections.changePhone")}
+                </Button>
+              )}
+            </div>
+            {editing === "contact" && (
+              <div className="mt-3 max-w-md space-y-3 border-t border-dashed border-border/80 pt-3">
+                <HumanVerification {...human} />
+                {resend.seconds > 0 && <p role="status" className="text-xs text-muted-foreground">{tAuth("humanVerification.resendIn", { seconds: resend.seconds })}</p>}
+                {phonePhase === "enter" ? (
+                  <>
+                    <InternationalPhoneInput id="settings-phone" value={phone} onChange={(value) => { setPhone(value); setError(null); }} disabled={busy} error={Boolean(error)} />
+                    <div className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" onClick={sendPhoneOtp} disabled={busy || resend.seconds > 0}>{tCustomer("ui.profileWizard.sendOtp")}</Button>
+                      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setEditing(null); setError(null); }}>{tCommon("actions.cancel")}</Button>
+                    </div>
+                  </>
+                ) : (
+                  <>
+                    <p className="font-medium text-green-600">{tCustomer("ui.profileSections.otpSent")}</p>
+                    <p className="text-muted-foreground">{tCustomer("ui.profileSections.otpInstruction")}</p>
+                    <div className="flex gap-2">{Array.from({ length: 6 }, (_, index) => <input key={index} ref={(element) => { otpRefs.current[index] = element; }} value={phoneCode[index] ?? ""} onChange={(event) => updateOtpDigit(index, event.target.value)} onKeyDown={(event) => handleOtpKeyDown(index, event)} inputMode="numeric" maxLength={1} aria-label={tCustomer("ui.profileSections.otpDigit", { number: index + 1 })} className="h-12 w-11 rounded-xl border border-border bg-background text-center text-lg font-semibold tabular-nums text-foreground outline-none focus:border-primary focus:ring-4 focus:ring-primary/10" />)}</div>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <Button size="sm" onClick={verifyPhone} disabled={busy || phoneCode.length !== 6}>{busy ? <Loader2 className="animate-spin" /> : tCustomer("ui.profileSections.verifyOtp")}</Button>
+                      <button type="button" onClick={() => void sendPhoneOtp()} disabled={busy || resend.seconds > 0} className="cursor-pointer text-sm font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:opacity-50">{tCustomer("ui.profileSections.resendOtp")}</button>
+                      <Button type="button" variant="outline" size="sm" disabled={busy} onClick={() => { setEditing(null); setPhonePhase("enter"); setPhoneCode(""); setError(null); }}>{tCommon("actions.cancel")}</Button>
+                    </div>
+                  </>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
       </SectionCard>
 
       <SectionCard title={tCustomer("ui.profileSections.identityVerification")} description={tCustomer("ui.kyc.description")}>

@@ -10,6 +10,13 @@ import { prepareExplicitCheckoutCancel, stampProviderSessionExpired } from '@/li
 
 export const dynamic = 'force-dynamic';
 
+const TRANSIENT_CHECKOUT_ERROR_CODES = new Set([
+  'CHECKOUT_FAILED',
+  'CHECKOUT_SERVICE_UNAVAILABLE',
+  'PAYMENT_SERVICE_UNAVAILABLE',
+  'CHECKOUT_CONNECTION_FAILED',
+]);
+
 export async function POST(request: Request) {
   if (!isSameOriginMutation(request)) {
     return privateCheckoutJson({ error: 'Forbidden' }, { status: 403 });
@@ -49,8 +56,13 @@ export async function POST(request: Request) {
     }
     if (!error) {
       await stampProviderSessionExpired(service, cancelGuard.closedStripePaymentId ?? cancelGuard.closedToyyibPayPaymentId);
+      return privateCheckoutJson({ data, error: null }, { status: 200 });
     }
-    return privateCheckoutJson({ data: error ? null : data, error: error ? { code: 'CHECKOUT_FAILED', message: 'Unable to cancel checkout.' } : null }, { status: error ? 409 : 200 });
+    const guestCode = getCheckoutErrorCode(error.message);
+    return privateCheckoutJson(
+      { data: null, error: { code: guestCode, message: guestCode === 'CHECKOUT_FAILED' ? 'Unable to cancel checkout.' : getCheckoutErrorMessage(error.message) } },
+      { status: TRANSIENT_CHECKOUT_ERROR_CODES.has(guestCode) ? 503 : 409 },
+    );
   }
   const { data, error } = await db.rpc('finalize_customer_wallet_checkout', {
     p_checkout_session_id: parsed.data.checkoutSessionId,
@@ -69,7 +81,7 @@ export async function POST(request: Request) {
     const code = getCheckoutErrorCode(error.message);
     return privateCheckoutJson(
       { data: null, error: { code, message: getCheckoutErrorMessage(error.message) } },
-      { status: 409 },
+      { status: TRANSIENT_CHECKOUT_ERROR_CODES.has(code) ? 503 : 409 },
     );
   }
   const orderId = data && typeof data === 'object' && 'order_id' in data && typeof data.order_id === 'string' ? data.order_id : null;

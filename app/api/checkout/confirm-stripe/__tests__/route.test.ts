@@ -32,7 +32,7 @@ import { POST } from '../route';
 function request() {
   return new Request('http://localhost/api/checkout/confirm-stripe', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
     body: JSON.stringify({ stripeSessionId: 'cs_test_order_001' }),
   });
 }
@@ -113,7 +113,7 @@ describe('POST /api/checkout/confirm-stripe', () => {
   it('rejects invalid Stripe session IDs before calling Stripe', async () => {
     const response = await POST(new Request('http://localhost/api/checkout/confirm-stripe', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ stripeSessionId: 'not_a_stripe_session' }),
     }));
     expect(response.status).toBe(400);
@@ -134,10 +134,47 @@ describe('POST /api/checkout/confirm-stripe', () => {
         : { data: null, error: null }
     ));
     const response = await POST(request());
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(503);
     const body = await response.json();
     expect(JSON.stringify(body)).not.toContain('app_private.ledger');
     expect(body.error.code).toBeDefined();
+  });
+
+  it('records an audit alert and marks refund_sweep_pending when exception refund sweep fails', async () => {
+    const insert = vi.fn().mockResolvedValue({ error: null });
+    (mocks.service as { from?: unknown }).from = vi.fn((table: string) => {
+      if (table === 'audit_logs') return { insert };
+      throw new Error(`unexpected table ${table}`);
+    });
+    mocks.service.rpc.mockResolvedValue({
+      data: { order_id: ORDER_ID, status: 'payment_exception', idempotent: false },
+      error: null,
+    });
+    mocks.processQueuedEventRefunds.mockResolvedValueOnce({
+      processed: 0,
+      awaitingProvider: 0,
+      handedToAdmin: 0,
+      error: 'refund queue db timeout',
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { order_id: ORDER_ID, status: 'payment_exception', refund_sweep_pending: true },
+      error: null,
+    });
+    expect(insert).toHaveBeenCalledWith(expect.objectContaining({
+      action: 'payment.exception_refund_sweep_failed',
+      entity_type: 'order',
+      entity_id: ORDER_ID,
+      after_data: expect.objectContaining({
+        session_id: 'cs_test_order_001',
+        error: 'refund queue db timeout',
+      }),
+    }));
+    errorSpy.mockRestore();
   });
 
   it('rejects a live-mode Stripe session on a test-mode deployment', async () => {

@@ -10,7 +10,7 @@ import { mapStripeRefundStatusToOutcome } from '@/lib/refunds/stripe-refund-stat
 
 export type ProcessRefundResult =
   | { ok: true; data: unknown }
-  | { ok: false; code: string; message: string; status: number };
+  | { ok: false; code: string; message: string; status: number; preserveReviewClaim?: boolean };
 
 type RefundRow = {
   id: string;
@@ -41,7 +41,11 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
   if (approvalError) return { ok: false, code: 'REFUND_REVIEW_REQUIRED', message: 'Review current pickup evidence before issuing the refund', status: 409 };
   const { error: fundingError } = await service.rpc('snapshot_order_refund_funding', { p_refund_id: refundId });
   if (fundingError) return { ok: false, code: 'REFUND_FUNDING_INVALID', message: 'The original funds could not be verified', status: 409 };
-  const { data } = await service.from('refunds').select('id,order_id,payment_id,amount,status,wallet_topup_sen,wallet_earnings_sen,external_amount_sen,payments(method,provider,provider_payment_id)').eq('id', refundId).maybeSingle();
+  const { data, error: refundLookupError } = await service.from('refunds').select('id,order_id,payment_id,amount,status,wallet_topup_sen,wallet_earnings_sen,external_amount_sen,payments(method,provider,provider_payment_id)').eq('id', refundId).maybeSingle();
+  if (refundLookupError) {
+    console.error('[process-refund] refund lookup failed', { refundId, error: refundLookupError.message });
+    return { ok: false, code: 'DB_ERROR', message: 'Unable to load refund request', status: 503 };
+  }
   const refund = data as RefundRow | null;
   if (!refund) return { ok: false, code: 'NOT_FOUND', message: 'Refund request not found', status: 404 };
   if (refund.status !== 'pending') return { ok: false, code: 'INVALID_STATE', message: 'Refund is already processed', status: 409 };
@@ -49,11 +53,7 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
   const payment = Array.isArray(refund.payments) ? refund.payments[0] : refund.payments;
   const externalRefundSen = Math.max(0, Math.round(Number(refund.external_amount_sen ?? Number(refund.amount) * 100)));
   const isPureWalletFunded = payment?.method === 'wallet'
-    || (
-      payment?.method === 'wallet_split'
-      && externalRefundSen === 0
-      && (payment.provider === 'platform' || payment.provider === 'platform_wallet' || !payment.provider_payment_id)
-    );
+    || (payment?.method === 'wallet_split' && externalRefundSen === 0);
   if (isPureWalletFunded) {
     const { data: walletResult, error } = await service.rpc('process_wallet_refund', {
       p_refund_id: refundId,
@@ -109,18 +109,26 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
       }
       return { ok: true, data: walletResult };
     }
+    let refundCallStarted = false;
     try {
       const { stripe } = await import('@/lib/stripe');
       const session = await stripe.checkout.sessions.retrieve(payment.provider_payment_id, { expand: ['payment_intent'] });
       const paymentIntent = typeof session.payment_intent === 'string' ? session.payment_intent : session.payment_intent?.id;
       if (!paymentIntent) return { ok: false, code: 'INVALID_STATE', message: 'Stripe payment intent is not available yet', status: 409 };
+      refundCallStarted = true;
       const providerRefund = await stripe.refunds.create(
         { payment_intent: paymentIntent, amount: externalAmountSen, metadata: { mylawatan_refund_id: refundId } },
         { idempotencyKey: `refund:${refundId}` },
       );
       const mappedStatus = mapStripeRefundStatusToOutcome(providerRefund.status);
       if (providerRefund.amount !== externalAmountSen || providerRefund.currency?.toUpperCase() !== 'MYR') {
-        return { ok: false, code: 'PROVIDER_REFUND_MISMATCH', message: 'Stripe returned a different refund amount or currency', status: 502 };
+        return {
+          ok: false,
+          code: 'PROVIDER_REFUND_MISMATCH',
+          message: 'Stripe returned a different refund amount or currency',
+          status: 502,
+          preserveReviewClaim: true,
+        };
       }
       const { data: outcome, error: outcomeError } = await service.rpc('record_order_refund_provider_outcome', {
         p_refund_id: refundId,
@@ -137,15 +145,29 @@ export async function processRefund({ service, walletDb, refundId, actorId, note
       if (outcomeError) {
         const rawMessage = outcomeError.message ?? '';
         if (rawMessage.includes('super_admin_required')) {
-          return { ok: false, code: 'FORBIDDEN', message: 'Super Admin access required', status: 403 };
+          return { ok: false, code: 'FORBIDDEN', message: 'Super Admin access required', status: 403, preserveReviewClaim: true };
         }
         console.error('[process-refund] record_order_refund_provider_outcome failed:', outcomeError);
-        return { ok: false, code: 'REFUND_FAILED', message: 'Unable to record Stripe refund outcome', status: 409 };
+        return {
+          ok: false,
+          code: 'REFUND_FAILED',
+          message: 'Unable to record Stripe refund outcome',
+          status: 409,
+          preserveReviewClaim: true,
+        };
       }
       return { ok: true, data: outcome };
     } catch (error) {
       console.error('[process-refund] stripe refund failed:', error);
-      return { ok: false, code: 'REFUND_FAILED', message: 'Stripe refund failed', status: 502 };
+      // Once stripe.refunds.create() has been invoked, keep the review claim so another admin
+      // cannot reject an order that Stripe may already have refunded.
+      return {
+        ok: false,
+        code: 'REFUND_FAILED',
+        message: 'Stripe refund failed',
+        status: 502,
+        ...(refundCallStarted ? { preserveReviewClaim: true } : {}),
+      };
     }
   }
   if (providerRefundOnly) {

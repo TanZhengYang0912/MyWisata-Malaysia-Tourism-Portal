@@ -82,6 +82,7 @@ export default function CheckoutPage() {
   const [toyyibPayReturned, setToyyibPayReturned] = useState(false);
   const [walletSummary, setWalletSummary] = useState<WalletSummary | null>(null);
   const [walletSummaryState, setWalletSummaryState] = useState<"idle" | "loaded" | "error">("idle");
+  const walletSummaryCleanupRef = useRef<(() => void) | null>(null);
   const walletSummaryLoaded = walletSummaryState !== "idle";
   const { outlets, status: outletsLoadState, retry: retryLoadOutlets } = useOutletsByIds(cartOutletIds(selectedItems, activities));
   const [slotsById, setSlotsById] = useState<Map<string, BookingSlot>>(new Map());
@@ -92,6 +93,24 @@ export default function CheckoutPage() {
   const [typedEmail, setContactEmail] = useState<string | null>(null);
   const [typedName, setContactName] = useState<string | null>(null);
   const [typedPhone, setContactPhone] = useState<string | null>(null);
+  const [trackedUserId, setTrackedUserId] = useState<string | null>(currentUser?.id ?? null);
+  const currentUserId = currentUser?.id ?? null;
+  if (trackedUserId !== currentUserId) {
+    setTrackedUserId(currentUserId);
+    setContactEmail(null);
+    setContactName(null);
+    setContactPhone(null);
+    setFoodModeByOutlet({});
+    setActiveOrderId(null);
+    setRefusals({ key: "", codes: [] });
+    setPriceChangedNotice(null);
+    setCheckoutError(null);
+    setWalletSummary(null);
+    setWalletSummaryState("idle");
+    if (!currentUserId && ["wallet", "wallet_split"].includes(methodId)) {
+      setMethodId(defaultPaymentChoiceId(METHODS));
+    }
+  }
   const contactEmail = typedEmail ?? currentUser?.email ?? "";
   const contactName = typedName ?? currentUser?.name ?? "";
   const contactPhone = typedPhone ?? currentUser?.phone ?? "";
@@ -129,7 +148,7 @@ export default function CheckoutPage() {
     return ()=>{active=false;};
   },[bookingActivityKey,bookingSlotKey,bookingRequestToken]);
 
-  const findActiveCheckoutOrder = useCallback(async () => {
+  const findActiveCheckoutOrder = useCallback(async (options?: { clearKeyWhenIdle?: boolean }) => {
     try {
       const endpoint = currentUser
         ? "/api/customer/orders?status=PENDING_PAYMENT"
@@ -142,7 +161,11 @@ export default function CheckoutPage() {
         : payload.data?.status === "pending_payment"
           ? payload.data?.orderId
           : undefined;
-      if (orderId && /^[0-9a-f-]{36}$/i.test(orderId)) setActiveOrderId(orderId);
+      if (orderId && /^[0-9a-f-]{36}$/i.test(orderId)) {
+        setActiveOrderId(orderId);
+      } else if (options?.clearKeyWhenIdle) {
+        clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
+      }
     } catch {
       // Keep the safe email-based recovery action available when session lookup is unavailable.
     }
@@ -157,15 +180,12 @@ export default function CheckoutPage() {
     } catch {
       hadPendingAttempt = false;
     }
-    if (stripeCancelled) {
-      clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
-    }
     // The query string initializes checkout state after the client can read the current URL.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setToyyibPayReturned(params.get("toyyibpay_return") === "1");
     setChoiceReadFor(currentUser?.id ?? null);
     if (!stripeCancelled && !currentUser && !hadPendingAttempt) return;
-    const timer = window.setTimeout(() => { void findActiveCheckoutOrder(); }, 0);
+    const timer = window.setTimeout(() => { void findActiveCheckoutOrder({ clearKeyWhenIdle: stripeCancelled }); }, 0);
     return () => window.clearTimeout(timer);
   }, [currentUser, findActiveCheckoutOrder]);
 
@@ -184,8 +204,12 @@ export default function CheckoutPage() {
   }, [voucherLookupKey]);
 
   const fetchWalletSummary = useCallback(() => {
+    walletSummaryCleanupRef.current?.();
+    walletSummaryCleanupRef.current = null;
     if (!currentUser || !checkoutAllowed) return () => undefined;
     let cancelled = false;
+    const cleanup = () => { cancelled = true; };
+    walletSummaryCleanupRef.current = cleanup;
     fetch("/api/wallet/summary")
       .then(async (response) => response.ok ? response.json() : Promise.reject(new Error("wallet_summary_failed")))
       .then((body: { data?: WalletSummary }) => {
@@ -200,12 +224,17 @@ export default function CheckoutPage() {
           setWalletSummaryState("error");
         }
       });
-    return () => { cancelled = true; };
+    return () => {
+      cleanup();
+      if (walletSummaryCleanupRef.current === cleanup) {
+        walletSummaryCleanupRef.current = null;
+      }
+    };
   }, [checkoutAllowed, currentUser]);
 
   const retryLoadWalletSummary = useCallback(() => {
     setWalletSummaryState("idle");
-    void fetchWalletSummary();
+    fetchWalletSummary();
   }, [fetchWalletSummary]);
 
   useEffect(() => fetchWalletSummary(), [fetchWalletSummary]);
@@ -281,10 +310,15 @@ export default function CheckoutPage() {
   const walletSpendableSen = (walletSummary?.topupSen ?? 0) + (walletSummary?.earningsSen ?? 0);
   const walletSummaryFailed = Boolean(currentUser && checkoutAllowed && walletSummaryState === "error");
   const walletInsufficient = !isFreeReservation && walletSummaryState === "loaded" && walletSpendableSen < totalSen;
-  const walletSplitUnavailable = !isFreeReservation && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0);
   const walletSplitCoverSen = Math.min(walletSpendableSen, totalSen);
   const walletSplitRemainderSen = Math.max(0, totalSen - walletSplitCoverSen);
+  const walletSplitBelowMinimum = !isFreeReservation && walletSummaryState === "loaded" && walletSplitRemainderSen > 0 && walletSplitRemainderSen < 200;
+  const walletSplitUnavailable = !isFreeReservation && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0 || walletSplitBelowMinimum);
   const selectedMethod = availableMethods.find((choice) => choice.id === methodId) ?? availableMethods[0]!;
+  const selectedExternalMinimumBlocked = !isFreeReservation && (
+    (selectedMethod.paymentProvider === "toyyibpay" && totalSen > 0 && totalSen < 100)
+    || (selectedMethod.paymentMethod === "stripe_card" && totalSen > 0 && totalSen < 200)
+  );
   const foodOutletGroups = useMemo(() => {
     const ids = new Set<string>();
     for (const item of selectedItems) {
@@ -517,35 +551,60 @@ export default function CheckoutPage() {
       const fingerprint = JSON.stringify({ subjectId: currentUser?.id ?? "guest", ...checkoutRequest, lineSnapshots });
       let idempotencyKey = getOrCreateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
 
+      const fetchWithTimeout = async (url: string, init: RequestInit) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 15_000);
+        try {
+          return await fetch(url, { ...init, signal: controller.signal });
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      };
+
       if (!currentUser) {
-        const ready = await fetch("/api/guest/session", { method: "POST" });
+        const ready = await fetchWithTimeout("/api/guest/session", { method: "POST" });
         if (!ready.ok) {
           reportCheckoutError(ready.status === 429 ? 'CHECKOUT_RATE_LIMITED' : 'GUEST_SESSION_UNAVAILABLE');
           return;
         }
       }
-      const submitPrepare = (key: string) => fetch("/api/checkout/prepare", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-        body: JSON.stringify({ ...checkoutRequest, idempotencyKey: key }),
-      });
-      let prepareResponse = await submitPrepare(idempotencyKey);
-      if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
-        return;
-      }
+      const submitPrepare = async (key: string) => {
+        const controller = new AbortController();
+        const timeout = window.setTimeout(() => controller.abort(), 30_000);
+        try {
+          const response = await fetch("/api/checkout/prepare", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+            signal: controller.signal,
+            body: JSON.stringify({ ...checkoutRequest, idempotencyKey: key }),
+          });
+          if (await gate.handleResponse(response, "/customer/checkout")) {
+            return { gated: true as const, response, payload: {} as PreparedBody };
+          }
+          const payload = (await response.json().catch(() => null)) as PreparedBody | null;
+          if (!payload && response.status >= 500) {
+            return { gated: false as const, response, payload: { error: { code: "PAYMENT_STATUS_UNCERTAIN", message: "Payment status could not be confirmed." } } as PreparedBody };
+          }
+          return { gated: false as const, response, payload: payload ?? {} as PreparedBody };
+        } finally {
+          window.clearTimeout(timeout);
+        }
+      };
       type PreparedBody = {
         data?: { checkout_session_id?: string; order_id?: string; stripeUrl?: string; simulatorUrl?: string; toyyibpayUrl?: string; externalAmountSen?: number };
         error?: CheckoutErrorPayload;
       };
-      let prepared = await prepareResponse.json() as PreparedBody;
+      let prepareAttempt = await submitPrepare(idempotencyKey);
+      if (prepareAttempt.gated) return;
+      let prepareResponse = prepareAttempt.response;
+      let prepared = prepareAttempt.payload;
       // If the stored idempotency key belongs to a cancelled/expired session, rotate once and retry cleanly.
       if (!prepareResponse.ok && prepareResponse.status === 409 && getCheckoutErrorCode(prepared.error) === 'CHECKOUT_CLOSED') {
         idempotencyKey = rotateClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, fingerprint);
-        prepareResponse = await submitPrepare(idempotencyKey);
-        if (await gate.handleResponse(prepareResponse, "/customer/checkout")) {
-          return;
-        }
-        prepared = await prepareResponse.json() as PreparedBody;
+        prepareAttempt = await submitPrepare(idempotencyKey);
+        if (prepareAttempt.gated) return;
+        prepareResponse = prepareAttempt.response;
+        prepared = prepareAttempt.payload;
       }
       if (!prepareResponse.ok && prepareResponse.status === 409 && getCheckoutErrorCode(prepared.error) === 'CHECKOUT_PRICE_CHANGED') {
         const authoritativeTotalRm = typeof prepared.error === 'object' && prepared.error !== null && 'authoritativeTotalRm' in prepared.error && typeof prepared.error.authoritativeTotalRm === 'number'
@@ -604,17 +663,33 @@ export default function CheckoutPage() {
         reportCheckoutError('PAYMENT_STATUS_UNCERTAIN');
         return;
       }
-      const finalizeResponse = await fetch("/api/checkout/finalize", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ checkoutSessionId: prepared.data.checkout_session_id, outcome: "succeeded" }),
-      });
-      if (await gate.handleResponse(finalizeResponse, "/customer/checkout")) {
-        return;
+      const finalizeController = new AbortController();
+      const finalizeTimeout = window.setTimeout(() => finalizeController.abort(), 20_000);
+      let finalizeResponse: Response;
+      let finalized: { data?: { order_id?: string }; error?: CheckoutErrorPayload };
+      try {
+        finalizeResponse = await fetch("/api/checkout/finalize", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          signal: finalizeController.signal,
+          body: JSON.stringify({ checkoutSessionId: prepared.data.checkout_session_id, outcome: "succeeded" }),
+        });
+        if (await gate.handleResponse(finalizeResponse, "/customer/checkout")) {
+          return;
+        }
+        finalized = (await finalizeResponse.json().catch(() => null)) as { data?: { order_id?: string }; error?: CheckoutErrorPayload } | null ?? {};
+      } finally {
+        window.clearTimeout(finalizeTimeout);
       }
-      const finalized = await finalizeResponse.json() as { data?: { order_id?: string }; error?: CheckoutErrorPayload };
       if (!finalizeResponse.ok || !finalized.data?.order_id) {
-        reportCheckoutError(finalized.error);
+        if (prepared.data.order_id && /^[0-9a-f-]{36}$/i.test(prepared.data.order_id)) {
+          setActiveOrderId(prepared.data.order_id);
+        }
+        reportCheckoutError(
+          finalizeResponse.status >= 500 && !finalized.error
+            ? 'PAYMENT_STATUS_UNCERTAIN'
+            : finalized.error,
+        );
         return;
       }
       clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
@@ -622,7 +697,14 @@ export default function CheckoutPage() {
       armNavigationLock();
       router.push(`/customer/orders/${finalized.data.order_id}`, { transitionTypes: [NAV_FORWARD] });
     } catch (err) {
-      reportCheckoutError(err instanceof TypeError ? 'CHECKOUT_CONNECTION_FAILED' : 'CHECKOUT_FAILED');
+      const isAbortError = err instanceof Error && err.name === 'AbortError';
+      reportCheckoutError(
+        isAbortError
+          ? 'PAYMENT_STATUS_UNCERTAIN'
+          : err instanceof TypeError
+            ? 'CHECKOUT_CONNECTION_FAILED'
+            : 'CHECKOUT_FAILED',
+      );
       await findActiveCheckoutOrder();
     } finally {
       if (!redirecting) {
@@ -1031,7 +1113,7 @@ export default function CheckoutPage() {
 
                 <div role="radiogroup" aria-label={tCustomer("ui.checkout.paymentMethod")} className="divide-y divide-slate-100 dark:divide-border/60">
                   {availableMethods.map((m) => {
-                    const selected = methodId === m.id;
+                    const selected = selectedMethod.id === m.id;
                     const disabled = (m.id === "wallet" && (walletSummaryFailed || walletInsufficient))
                       || (m.id === "wallet_split" && walletSplitUnavailable);
                     return (
@@ -1073,6 +1155,8 @@ export default function CheckoutPage() {
                             <span className="mt-0.5 block text-xs text-muted-foreground">
                               {walletSpendableSen <= 0
                                 ? tCustomer("ui.checkout.walletSplitUnavailable")
+                                : walletSplitBelowMinimum
+                                  ? tCustomer("ui.checkout.walletSplitMinimumCard", "Remaining card payment must be at least RM2.00.")
                                 : walletSplitRemainderSen === 0
                                   ? tCustomer("ui.checkout.walletSplitFull", { wallet: formatMYRFromSen(walletSplitCoverSen) })
                                   : tCustomer("ui.checkout.walletSplitBreakdown", {
@@ -1105,6 +1189,13 @@ export default function CheckoutPage() {
                   {!walletSummaryFailed && walletInsufficient && (
                     <p className="text-xs text-muted-foreground">
                       {tCustomer("ui.checkout.walletInsufficient")}
+                    </p>
+                  )}
+                  {selectedExternalMinimumBlocked && (
+                    <p role="alert" className="text-xs font-medium text-destructive">
+                      {selectedMethod.paymentProvider === "toyyibpay"
+                        ? tCustomer("ui.checkout.toyyibpayMinimumAmount", "Online banking payments must be at least RM1.00.")
+                        : tCustomer("ui.checkout.stripeMinimumAmount", "Card payments must be at least RM2.00.")}
                     </p>
                   )}
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1247,6 +1338,7 @@ export default function CheckoutPage() {
                 || voucherLookupStatus !== "ready"
                 || (!isFreeReservation && selectedMethod.paymentMethod === "wallet" && (!walletSummaryLoaded || walletSummaryFailed || walletInsufficient))
                 || (!isFreeReservation && selectedMethod.paymentMethod === "wallet_split" && (!walletSummaryLoaded || walletSplitUnavailable))
+                || selectedExternalMinimumBlocked
               }
               onClick={() => void handlePay()}
             >

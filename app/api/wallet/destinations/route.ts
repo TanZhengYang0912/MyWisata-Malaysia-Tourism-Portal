@@ -87,14 +87,19 @@ export async function GET() {
       return mapDestination(row, unavailable ? 'disabled' : undefined);
     });
 
-  return apiOk({
+  const res = apiOk({
     destinations,
     capabilities,
     tngIdentity: tngIdentity ? { maskedPhone: tngIdentity.maskedReference } : null,
   });
+  res.headers.set('Cache-Control', 'private, no-store');
+  return res;
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
@@ -170,13 +175,17 @@ export async function POST(request: Request) {
 
   let shouldBeDefault = parsed.data.isDefault;
   if (shouldBeDefault === undefined) {
-    const { data: existingDefault } = await service
+    const { data: existingDefault, error: defaultLookupError } = await service
       .from('payout_destinations')
       .select('id')
       .eq('user_id', user.id)
       .eq('verification_status', 'verified')
       .eq('is_default', true)
       .maybeSingle();
+    if (defaultLookupError) {
+      console.error('[wallet-destinations] default lookup failed:', defaultLookupError.message);
+      return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to verify existing default payout destination', 503);
+    }
     shouldBeDefault = !existingDefault;
   }
 

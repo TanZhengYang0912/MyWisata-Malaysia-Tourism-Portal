@@ -70,6 +70,24 @@ describe('getVendorSettlements', () => {
     expect(result.settlements).toHaveLength(2300);
     expect(result.totals.pendingSen).toBe(230_000);
   });
+
+  it('uses DB aggregate totals and caps detail fetch at 200 rows when RPC succeeds', async () => {
+    const limit = vi.fn(async (n: number) => ({ data: [row({ id: 'latest-1' })].slice(0, n), error: null }));
+    const range = vi.fn();
+    const order = vi.fn(() => ({ order, limit, range }));
+    const eq = vi.fn(() => ({ order }));
+    const select = vi.fn(() => ({ eq }));
+    const rpc = vi.fn(async () => ({
+      data: { pendingSen: 99_000, clearedSen: 250_000, lifetimePlatformFeesSen: 15_000 },
+      error: null,
+    }));
+    const result = await getVendorSettlements({ from: vi.fn(() => ({ select })), rpc } as never, 'vendor-1');
+    expect(rpc).toHaveBeenCalledWith('get_vendor_settlement_totals', { p_vendor_id: 'vendor-1' });
+    expect(limit).toHaveBeenCalledWith(200);
+    expect(range).not.toHaveBeenCalled();
+    expect(result.totals).toEqual({ pendingSen: 99_000, clearedSen: 250_000, lifetimePlatformFeesSen: 15_000 });
+    expect(result.settlements).toHaveLength(1);
+  });
 });
 
 it('reports a failed settlement instead of claiming it succeeded', async () => {

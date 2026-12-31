@@ -1,6 +1,6 @@
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { createServiceClient } from '@/lib/supabase/service';
-import { apiFail, apiOk } from '@/lib/validation/schemas';
+import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import { countCurrentCycleApprovals, type WithdrawalReviewDetail } from '@/lib/wallet/withdrawal-review';
 import { deriveWithdrawalAvailableActions } from '@/lib/wallet/withdrawal-capabilities';
 
@@ -20,10 +20,16 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: withdrawalId } = await params;
+  if (!databaseUuidSchema.safeParse(withdrawalId).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
   const { db, user, response } = await requireStaffPermission('admin.withdrawal.approve');
   if (response) return response;
   const service = createServiceClient();
-  const { data: isSuperAdmin } = await db.rpc('is_super_admin', { uid: user.id });
+  const { data: isSuperAdmin, error: isSuperAdminError } = await db.rpc('is_super_admin', { uid: user.id });
+  if (isSuperAdminError) {
+    return apiFail('AUTHORIZATION_UNAVAILABLE', 'Unable to verify staff authorization right now', 503);
+  }
 
   // Fetch withdrawal with safe joined fields only. Explicitly excludes KYC document paths,
   // IC/passport numbers, raw bank account details and Stripe secrets.
@@ -176,6 +182,7 @@ export async function GET(
       hasPayoutFailure: Boolean(r.payout_failure_code || r.payout_failure_message || r.payout_failure_category || r.payout_failure_at),
       payoutFailureRetryable: (r.payout_failure_retryable as boolean | null) ?? null,
       payoutExecutionLocked: Boolean(r.payout_execution_claim_token),
+      payoutExecutionClaimedAt: (r.payout_execution_claimed_at as string | null) ?? null,
     }),
   };
 
@@ -190,5 +197,7 @@ export async function GET(
   if (authorizationError?.message?.includes('withdrawal_changed')) return apiFail('WITHDRAWAL_CHANGED', 'Withdrawal details changed; reload the page', 409);
   if (authorizationError || typeof authorizationVersion !== 'string') return apiFail('AUTHORIZATION_UNAVAILABLE', 'Unable to confirm the current withdrawal details', 503);
   detail.authorizationVersion = authorizationVersion;
-  return apiOk(detail);
+  const res = apiOk(detail);
+  res.headers.set('Cache-Control', 'private, no-store');
+  return res;
 }

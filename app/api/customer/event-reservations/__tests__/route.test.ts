@@ -150,7 +150,7 @@ describe('POST /api/customer/event-reservations', () => {
 
     const response = await POST(request({}));
 
-    expect(response.status).toBe(409);
+    expect(response.status).toBe(code === 'CHECKOUT_FAILED' ? 503 : 409);
     await expect(response.json()).resolves.toMatchObject({ error: { code } });
     expect(mocks.stripeCreate).not.toHaveBeenCalled();
   });

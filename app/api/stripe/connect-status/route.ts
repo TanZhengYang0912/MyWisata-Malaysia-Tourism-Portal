@@ -19,7 +19,7 @@ export async function GET() {
 
   if (userError) {
     console.error('[stripe-connect-status] user lookup failed:', userError.message);
-    return apiFail('USER_LOOKUP_FAILED', 'Unable to load your payout account status', 404);
+    return apiFail('USER_LOOKUP_FAILED', 'Unable to load your payout account status', 503);
   }
   if (!row) return apiFail('USER_NOT_FOUND', 'User profile not found', 404);
 

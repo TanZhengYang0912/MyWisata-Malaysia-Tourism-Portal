@@ -17,6 +17,9 @@ export async function POST(request: Request, { params }: { params: Promise<{ cas
     p_case: caseId, p_actor: user.id, p_version: parsed.data.version, p_action: parsed.data.action,
     p_due: parsed.data.dueAt ?? null, p_note: parsed.data.note ?? null,
   });
+  if (error?.message?.includes('super_admin_required')) {
+    return apiFail('FORBIDDEN', 'Reconciliation permission required', 403);
+  }
   if (error) return apiFail('CASE_CONFLICT', 'This case changed or its refund is not complete. Refresh and review it.', 409);
   return apiOk(data);
 }

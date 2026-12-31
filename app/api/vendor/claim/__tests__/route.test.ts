@@ -114,6 +114,7 @@ describe('POST /api/vendor/claim', () => {
       p_business_address: validBody.businessAddress,
       p_latitude: validBody.latitude,
       p_longitude: validBody.longitude,
+      p_business_type: null,
     });
     await expect(response.json()).resolves.toMatchObject({
       data: {

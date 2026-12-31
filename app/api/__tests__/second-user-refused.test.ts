@@ -109,7 +109,11 @@ const CASES: [string, () => Promise<unknown>, 'GET' | 'POST', Record<string, str
 async function call(userId: string, [, load, method, params, { query = '', body }]: (typeof CASES)[number]) {
   state.userId = userId;
   const handler = (await load() as Record<string, Handler>)[method];
-  const request = new Request(`http://localhost/api${query}`, { method, body: body ? JSON.stringify(body) : undefined });
+  const request = new Request(`http://localhost/api${query}`, {
+    method,
+    headers: method === 'POST' ? { 'content-type': 'application/json', origin: 'http://localhost' } : undefined,
+    body: body ? JSON.stringify(body) : undefined,
+  });
   const response = (await handler(request, { params: Promise.resolve(params as never) }))!;
   return { status: response.status, text: await response.text() };
 }

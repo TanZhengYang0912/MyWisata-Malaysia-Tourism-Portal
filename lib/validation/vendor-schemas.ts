@@ -37,6 +37,37 @@ export const VENDOR_BUSINESS_TYPES = [
 export type VendorBusinessType = typeof VENDOR_BUSINESS_TYPES[number];
 export const MAX_VENDOR_BUSINESS_TYPES = 3;
 
+export const VENDOR_BUSINESS_TYPE_OPTION_KEYS: Record<VendorBusinessType, string> = {
+  restaurant: 'registration.options.restaurant',
+  tour_operator: 'registration.options.tourOperator',
+  accommodation: 'registration.options.accommodation',
+  retail: 'registration.options.retail',
+  wellness: 'registration.options.wellness',
+  adventure: 'registration.options.adventure',
+  other: 'registration.options.other',
+};
+
+export const BUSINESS_TYPE_TO_CATEGORY_SLUG: Record<VendorBusinessType, 'food' | 'activity' | 'accommodation' | 'retail'> = {
+  restaurant: 'food',
+  tour_operator: 'activity',
+  accommodation: 'accommodation',
+  retail: 'retail',
+  wellness: 'activity',
+  adventure: 'activity',
+  other: 'activity',
+};
+
+export const CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE: Record<'food' | 'activity' | 'accommodation' | 'retail', VendorBusinessType> = {
+  food: 'restaurant',
+  activity: 'tour_operator',
+  accommodation: 'accommodation',
+  retail: 'retail',
+};
+
+export function isVendorBusinessType(value: string | null | undefined): value is VendorBusinessType {
+  return typeof value === 'string' && VENDOR_BUSINESS_TYPE_SET.has(value);
+}
+
 const VENDOR_BUSINESS_TYPE_SET = new Set<string>(VENDOR_BUSINESS_TYPES);
 const LEGACY_BUSINESS_TYPE_MAP: Record<string, VendorBusinessType> = {
   food: 'restaurant',

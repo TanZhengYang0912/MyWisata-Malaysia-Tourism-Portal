@@ -23,7 +23,16 @@ function failure(message: string) {
 
 async function refundNow() {
   // Best effort: a failure here leaves the refunds queued for the cron sweep.
-  return processQueuedEventRefunds(createServiceClient()).catch(() => null);
+  const result = await processQueuedEventRefunds(createServiceClient()).catch((error) => ({
+    processed: 0,
+    awaitingProvider: 0,
+    handedToAdmin: 0,
+    error: error instanceof Error ? error.message : String(error),
+  }));
+  if (result?.error) {
+    console.error('[event-cancellations] queued refund sweep failed', { error: result.error });
+  }
+  return result ?? { processed: 0, awaitingProvider: 0, handedToAdmin: 0, error: null };
 }
 
 export async function cancelLocation(db: SupabaseClient, locationId: string, reason: string) {
@@ -34,7 +43,7 @@ export async function cancelLocation(db: SupabaseClient, locationId: string, rea
   revalidatePublicCatalogue({ promotions: true });
   const refunds = await refundNow();
   await notifyEventRegistrationOutcome(service, stalls, 'cancelled', reason);
-  return apiOk({ ok: true, refundsProcessed: refunds?.processed ?? 0 });
+  return apiOk({ ok: true, refundsProcessed: refunds.processed, ...(refunds.error ? { refundSweepError: refunds.error } : {}) });
 }
 
 export async function closeRegistration(db: SupabaseClient, registrationId: string, action: 'withdraw' | 'remove', reason: string) {
@@ -46,7 +55,7 @@ export async function closeRegistration(db: SupabaseClient, registrationId: stri
   revalidatePublicCatalogue({ promotions: true });
   const refunds = await refundNow();
   await notifyEventRegistrationOutcome(service, stalls, 'removed', reason);
-  return apiOk({ ok: true, refundsProcessed: refunds?.processed ?? 0 });
+  return apiOk({ ok: true, refundsProcessed: refunds.processed, ...(refunds.error ? { refundSweepError: refunds.error } : {}) });
 }
 
 /** After an event is archived (which cancels its reservations in SQL). */

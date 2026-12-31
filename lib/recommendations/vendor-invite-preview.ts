@@ -1,3 +1,5 @@
+import { isVendorBusinessType } from '@/lib/validation/vendor-schemas';
+
 export type VendorInvitePreviewInput = {
   /** 'event' invites create an event vendor: no category, outlet or map pin. */
   vendorKind?: 'shop' | 'event';
@@ -13,6 +15,7 @@ export type VendorInvitePreviewInput = {
     whyRecommend: string | null;
     categoryId: string | null;
     categoryName: string | null;
+    businessType?: string | null;
     locationName: string | null;
     formattedAddress: string | null;
     fallbackAddress: string | null;
@@ -47,6 +50,7 @@ export type VendorInvitePreview = {
     categoryId: string | null;
     categoryName: string | null;
     category: string | null;
+    businessType?: string | null;
     locationName: string | null;
     formattedAddress: string | null;
     resolvedPlaceName: string | null;
@@ -107,6 +111,7 @@ export function buildVendorInvitePreview(input: VendorInvitePreviewInput): Vendo
       categoryId: recommendation.categoryId,
       categoryName: recommendation.categoryName,
       category: recommendation.categoryName,
+      businessType: recommendation.businessType ?? null,
       locationName: recommendation.locationName,
       formattedAddress: recommendation.formattedAddress ?? recommendation.fallbackAddress,
       resolvedPlaceName: recommendation.resolvedPlaceName ?? null,
@@ -124,7 +129,7 @@ export function buildVendorInvitePreview(input: VendorInvitePreviewInput): Vendo
       description: recommendation.description ?? '',
       categoryId: recommendation.categoryId ?? '',
       outletName: recommendation.locationName ?? recommendation.vendorName,
-      businessType: recommendation.categoryName ?? '',
+      businessType: isVendorBusinessType(recommendation.businessType) ? recommendation.businessType : '',
       contactEmail: revealContact ? recommendation.contactEmail : null,
       contactPhone: revealContact ? recommendation.contactPhone : null,
       businessAddress: recommendation.formattedAddress ?? recommendation.fallbackAddress ?? '',

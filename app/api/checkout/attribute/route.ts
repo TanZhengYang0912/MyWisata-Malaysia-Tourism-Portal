@@ -17,6 +17,7 @@
 // server-side (the real httpOnly cookie, not anything the client could
 // forge) before validating it against affiliate_clicks.
 
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { parseBody, apiOk, apiFail } from '@/lib/validation/schemas';
@@ -29,6 +30,9 @@ import { runPaidOrderEffects } from '@/lib/orders/paid-order-effects';
 // effects for every paid order, including guests, events and redirect payments
 // whose buyer never comes back here. Both are idempotent, so overlap is harmless.
 export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
   const authClient = await createClient();
   const { data: { user } } = await authClient.auth.getUser();
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
@@ -38,7 +42,8 @@ export async function POST(request: Request) {
   const { orderId } = parsed.data;
 
   // Ownership check: don't let user A attribute (or probe the existence of) user B's order.
-  const { data: order } = await authClient.from('orders').select('id,user_id').eq('id', orderId).maybeSingle();
+  const { data: order, error: orderError } = await authClient.from('orders').select('id,user_id').eq('id', orderId).maybeSingle();
+  if (orderError) return apiFail('DB_ERROR', 'Unable to load order', 503);
   if (!order || order.user_id !== user.id) return apiFail('NOT_FOUND', 'Order not found', 404);
 
   const service = createServiceClient();

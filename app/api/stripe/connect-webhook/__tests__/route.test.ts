@@ -100,10 +100,11 @@ describe('POST /api/stripe/connect-webhook', () => {
     process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY = 'anon-test';
     mocks.constructEvent.mockReturnValue({
       type: 'payout.paid',
-      data: { object: { id: 'po_test' } },
+      account: 'acct_1',
+      data: { object: { id: 'po_test', amount: 10000, currency: 'myr' } },
     });
     mocks.rpc.mockResolvedValue({ data: { status: 'paid' }, error: null });
-    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', reversed: false });
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', amount: 10000, currency: 'myr', destination: 'acct_1', reversed: false });
     mocks.transfersCreateReversal.mockResolvedValue({ id: 'trr_1' });
     mocks.emitVendorNotification.mockResolvedValue(undefined);
     const maybeSingle = vi.fn().mockResolvedValue({
@@ -115,6 +116,11 @@ describe('POST /api/stripe/connect-webhook', () => {
   });
 
   it('settles paid payouts through the guarded completion RPC', async () => {
+    mocks.constructEvent.mockReturnValue({
+      type: 'payout.paid',
+      account: 'acct_1',
+      data: { object: { id: 'po_test', amount: 10000, currency: 'myr' } },
+    });
     const response = await POST(request());
 
     expect(response.status).toBe(200);
@@ -128,6 +134,23 @@ describe('POST /api/stripe/connect-webhook', () => {
       p_provider_payout_id: 'po_test',
       p_status: 'paid',
     }));
+  });
+
+  it('rejects payout events missing required amount, currency, or account fields (M1)', async () => {
+    for (const [eventObj, account] of [
+      [{ id: 'po_test', currency: 'myr' }, 'acct_1'],
+      [{ id: 'po_test', amount: 10000 }, 'acct_1'],
+      [{ id: 'po_test', amount: 10000, currency: 'myr' }, undefined],
+    ] as const) {
+      mocks.constructEvent.mockReturnValue({
+        type: 'payout.paid',
+        ...(account ? { account } : {}),
+        data: { object: eventObj },
+      });
+      const response = await POST(request());
+      expect(response.status).toBe(409);
+    }
+    expect(mocks.rpc).not.toHaveBeenCalled();
   });
 
   it('reverses transfer before settling failed or canceled payouts and returns 500 on DB lookup failures', async () => {
@@ -254,7 +277,7 @@ describe('POST /api/stripe/connect-webhook', () => {
     ['partly', { amount_reversed: 3000, reversed: false }],
     ['fully', { amount_reversed: 10000, reversed: true }],
   ])('queues a paid payout whose transfer was %s taken back instead of settling it', async (_label, override) => {
-    mocks.transfersRetrieve.mockResolvedValue({ ...matchingTransfer, ...override });
+    mocks.transfersRetrieve.mockResolvedValue({ ...matchingTransfer, metadata: { withdrawal_id: 'w_test' }, ...override });
 
     const response = await POST(request());
 
@@ -262,11 +285,39 @@ describe('POST /api/stripe/connect-webhook', () => {
     expect(await response.json()).toMatchObject({ received: true, queuedForRecovery: true });
     expect(mocks.rpc.mock.calls.map(([name]) => name)).toEqual(['enqueue_connect_payout_recovery_event']);
     expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_kind: 'paid_transfer_reversed',
       p_provider_event_id: 'partial-reversal:po_test',
       p_withdrawal_id: 'w_test',
       p_details: { reason: 'partial_reversal', amountReversed: override.amount_reversed },
     }));
     expect(mocks.enqueueWithdrawalEmail).not.toHaveBeenCalled();
+  });
+
+  it('queues an out-of-order payout.failed webhook for an already-paid withdrawal without reversing its transfer', async () => {
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_ooo_fail_1',
+      type: 'payout.failed',
+      account: 'acct_1',
+      data: { object: { id: 'po_paid_1', amount: 10000, currency: 'myr' } },
+    });
+    const paidRow = vi.fn().mockResolvedValue({
+      data: { id: 'w_paid_1', user_id: 'u_1', amount: 100, status: 'paid', stripe_transfer_id: 'tr_paid_1', destination_provider_reference: 'acct_1' },
+      error: null,
+    });
+    mocks.get.mockReturnValue({
+      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: paidRow })) })),
+    });
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ received: true, queuedForRecovery: true });
+    expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_kind: 'paid_transfer_reversed',
+      p_withdrawal_id: 'w_paid_1',
+      p_provider_payout_id: 'po_paid_1',
+    }));
   });
 
   it('answers 500 when Stripe cannot return the transfer, so the event is sent again', async () => {
@@ -330,5 +381,35 @@ describe('POST /api/stripe/connect-webhook', () => {
       p_stripe_transfer_id: 'tr_paid_1',
       p_withdrawal_id: 'w_paid_1',
     }));
+  });
+
+  it('queues transfer.reversed on processing withdrawals and returns 500 when account.updated RPC fails', async () => {
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_tr_rev_proc',
+      type: 'transfer.reversed',
+      account: 'acct_1',
+      data: { object: { id: 'tr_proc_1', amount: 10000, currency: 'myr', reversed: true, amount_reversed: 10000 } },
+    });
+    mocks.get.mockReturnValue({
+      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'w_proc_1', status: 'processing' }, error: null }) })) })),
+    });
+    expect((await POST(request())).status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('enqueue_connect_payout_recovery_event', expect.objectContaining({
+      p_kind: 'paid_transfer_reversed',
+      p_withdrawal_id: 'w_proc_1',
+      p_details: expect.objectContaining({ status: 'processing' }),
+    }));
+
+    mocks.constructEvent.mockReturnValue({
+      id: 'evt_acct_fail',
+      type: 'account.updated',
+      data: { object: { id: 'acct_1', payouts_enabled: true } },
+    });
+    mocks.get.mockReturnValue({
+      select: vi.fn(() => ({ eq: vi.fn(() => ({ maybeSingle: vi.fn().mockResolvedValue({ data: { id: 'u_1', stripe_payouts_enabled: false }, error: null }) })) })),
+      upsert: vi.fn().mockResolvedValue({ error: null }),
+    });
+    mocks.rpc.mockResolvedValueOnce({ data: null, error: { message: 'rpc failed' } });
+    expect((await POST(request())).status).toBe(500);
   });
 });

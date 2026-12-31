@@ -255,6 +255,11 @@ describe("payment and checkout property invariants", () => {
         expect(res.status).toBe(409);
         expect(body.error.code).toBe("WALLET_INSUFFICIENT");
         expect(finalizedCalls).toEqual([{ sessionId: "33333333-3333-4333-8333-333333333333", outcome: "failed" }]);
+      } else if (isWalletSplit && remainder > 0 && remainder < 200) {
+        // Below Stripe's RM2.00 minimum must release the wallet reservation immediately instead of stranding funds.
+        expect(res.status).toBe(422);
+        expect(body.error.code).toBe("STRIPE_MINIMUM_AMOUNT");
+        expect(finalizedCalls).toEqual([{ sessionId: "33333333-3333-4333-8333-333333333333", outcome: "failed" }]);
       } else if (useToyyibPayFailSetup) {
         // Pre-provider config failure must release the reservation hold instead of stranding funds.
         expect(res.status).toBe(503);

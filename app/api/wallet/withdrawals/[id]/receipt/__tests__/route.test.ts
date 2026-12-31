@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/server", () => ({
   createClient: async () => ({ auth: { getUser: mocks.getUser }, rpc: mocks.rpc }),
 }));
 vi.mock("@/lib/supabase/service", () => ({
-  createServiceClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ single: mocks.query }) }) }) }) }),
+  createServiceClient: () => ({ from: () => ({ select: () => ({ eq: () => ({ eq: () => ({ single: mocks.query, maybeSingle: mocks.query }) }) }) }) }),
 }));
 
 const { GET } = await import("../route");
@@ -33,9 +33,16 @@ describe("GET /api/wallet/withdrawals/[id]/receipt", () => {
   });
 
   it("does not expose another user's withdrawal", async () => {
-    mocks.query.mockResolvedValue({ data: null, error: { code: "PGRST116" } });
+    mocks.query.mockResolvedValue({ data: null, error: null });
     const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: withdrawalId }) });
     expect(response.status).toBe(404);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+
+  it("returns 503 when the withdrawal receipt query fails", async () => {
+    mocks.query.mockResolvedValue({ data: null, error: { message: "connection reset" } });
+    const response = await GET(new Request("http://localhost"), { params: Promise.resolve({ id: withdrawalId }) });
+    expect(response.status).toBe(503);
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 

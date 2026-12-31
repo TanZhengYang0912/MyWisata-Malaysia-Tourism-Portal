@@ -20,10 +20,22 @@ export interface VendorContext {
   role: 'vendor_owner' | 'outlet_manager';
 }
 
+export class VendorLookupError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = 'VendorLookupError';
+  }
+}
+
 /** The shop the signed-in user works in now; the same answer as every other portal page. */
 export async function resolveVendorForUser(userId: string): Promise<VendorContext | null> {
-  const workspace = await getActiveVendorWorkspace(userId);
-  return workspace && { vendorId: workspace.vendorId, role: workspace.role };
+  try {
+    const workspace = await getActiveVendorWorkspace(userId);
+    return workspace && { vendorId: workspace.vendorId, role: workspace.role };
+  } catch (err) {
+    if (err instanceof VendorLookupError) throw err;
+    throw new VendorLookupError(err instanceof Error ? err.message : 'vendor lookup failed');
+  }
 }
 
 export type ListingType = 'product' | 'outlet' | 'vendor';

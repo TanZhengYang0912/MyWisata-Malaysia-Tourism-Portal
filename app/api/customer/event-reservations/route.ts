@@ -78,7 +78,8 @@ export async function POST(request: Request) {
     const message = error?.message ?? '';
     const [, code, text] = RESERVATION_ERRORS.find(([key]) => message.includes(key))
       ?? ['', 'CHECKOUT_FAILED', 'The reservation could not be completed. Please try again.'];
-    return privateCheckoutJson({ data: null, error: { code, message: text, ...(code === 'ACTIVE_CHECKOUT_EXISTS' ? { activeOrderId: activeCheckoutOrderId(error?.details) } : {}) } }, { status: 409 });
+    const status = code === 'CHECKOUT_FAILED' ? 503 : 409;
+    return privateCheckoutJson({ data: null, error: { code, message: text, ...(code === 'ACTIVE_CHECKOUT_EXISTS' ? { activeOrderId: activeCheckoutOrderId(error?.details) } : {}) } }, { status });
   }
 
   const checkout = prepared as PreparedCheckout;

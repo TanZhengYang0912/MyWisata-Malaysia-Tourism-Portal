@@ -50,7 +50,7 @@ describe('POST /api/cron/clear-affiliate-commissions', () => {
     const body = await response.json();
 
     expect(response.status).toBe(200);
-    expect(body).toEqual({ cleared: 2, clearedAmountRM: 4.4, reversed: 1, skipped: 1, errors: 0, hasMore: false, busy: false });
+    expect(body).toEqual({ cleared: 2, clearedAmountRM: 4.4, reversed: 1, skipped: 1, errors: 0, criticalErrors: 0, hasMore: false, busy: false });
     // No user/order/attribution ids in the response — counts only, same as the other cron routes.
     expect(JSON.stringify(body)).not.toMatch(/u1|u2|o1|o2|a1|a2/);
   });

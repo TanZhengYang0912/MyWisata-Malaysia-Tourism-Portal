@@ -1,3 +1,4 @@
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, databaseUuidSchema } from '@/lib/validation/schemas';
 import {
@@ -25,6 +26,7 @@ type ClaimedConnectWithdrawal = {
 
 type ClaimedRecoveryEvent = {
   id: string;
+  kind?: string | null;
   providerEventId: string;
   providerPayoutId: string | null;
   stripeTransferId: string | null;
@@ -32,7 +34,7 @@ type ClaimedRecoveryEvent = {
   withdrawalId: string | null;
   amountSen: number | null;
   currency: string | null;
-  details: { metadataWithdrawalId?: string | null } | null;
+  details: { metadataWithdrawalId?: string | null; status?: string | null; amountReversed?: number | null } | null;
 };
 
 function configuredInteger(name: string, fallback: number, maximum: number): number | null {
@@ -48,6 +50,7 @@ async function settleConnectWithdrawalByPayout(
   requestId: string,
 ): Promise<'paid' | 'failed' | 'pending' | 'error'> {
   const snapshot = await retrieveStripeConnectSnapshot({
+    withdrawalId: candidate.id,
     amountSen: candidate.amountSen,
     stripeAccountId: candidate.stripeAccountId,
     stripeTransferId: candidate.stripeTransferId,
@@ -240,8 +243,7 @@ export async function GET(request: Request) {
 
 export async function POST(request: Request) {
   const requestId = getRequestId(request);
-  const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) {
+  if (!isValidCronAuth(request.headers.get('authorization'), process.env.CRON_SECRET)) {
     return apiFail('UNAUTHORIZED', 'Unauthorized', 401);
   }
 
@@ -270,6 +272,7 @@ export async function POST(request: Request) {
   let pending = 0;
   let failed = 0;
   let recoveryResolved = 0;
+  let transferReversalsFlagged = 0;
 
   for (const candidate of payload.withdrawals ?? []) {
     const outcome = await settleConnectWithdrawalByPayout(db, candidate, requestId);
@@ -280,6 +283,19 @@ export async function POST(request: Request) {
   }
 
   for (const recovery of payload.recoveryEvents ?? []) {
+    if (recovery.kind === 'paid_transfer_reversed' || recovery.kind === 'transfer_reversed') {
+      transferReversalsFlagged += 1;
+      log('error', '[reconcile-connect-payouts] external transfer reversal requires manual review', {
+        requestId,
+        queueId: recovery.id,
+        kind: recovery.kind,
+        withdrawalId: recovery.withdrawalId,
+        transferId: recovery.stripeTransferId,
+        amountSen: recovery.amountSen,
+        amountReversed: recovery.details?.amountReversed ?? null,
+      });
+      continue;
+    }
     const hintId = recovery.withdrawalId ?? recovery.details?.metadataWithdrawalId ?? null;
     if (!recovery.providerPayoutId || typeof hintId !== 'string' || !databaseUuidSchema.safeParse(hintId).success) {
       continue;
@@ -366,5 +382,6 @@ export async function POST(request: Request) {
     pending,
     failed,
     recoveryResolved,
+    ...(transferReversalsFlagged > 0 ? { transferReversalsFlagged } : {}),
   });
 }

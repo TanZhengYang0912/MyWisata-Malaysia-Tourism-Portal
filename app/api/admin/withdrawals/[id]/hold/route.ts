@@ -35,7 +35,10 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const rawMessage = error.message ?? '';
     if (rawMessage.includes('approver_required')) return apiFail('FORBIDDEN', 'Approver or Super Admin access required', 403);
     if (rawMessage.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot place your own withdrawal on hold', 403);
-    if (rawMessage.includes('withdrawal_not_holdable')) return apiFail('INVALID_STATE', 'Withdrawal cannot be placed on hold in its current state', 409);
+    if (rawMessage.includes('withdrawal_not_found')) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
+    if (rawMessage.includes('withdrawal_not_holdable') || rawMessage.includes('payout_execution_in_progress')) {
+      return apiFail('INVALID_STATE', 'Withdrawal cannot be placed on hold in its current state', 409);
+    }
     console.error('[withdrawal-hold] hold_wallet_withdrawal failed:', error);
     return apiFail('HOLD_FAILED', 'Unable to hold withdrawal', 500);
   }

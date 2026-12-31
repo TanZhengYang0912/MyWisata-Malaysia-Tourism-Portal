@@ -28,7 +28,7 @@ import { POST } from '../route';
 function request(amountRm: number) {
   return new Request('http://localhost/api/stripe/create-checkout', {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: 'http://localhost', 'sec-fetch-site': 'same-origin' },
     body: JSON.stringify({ amount_rm: amountRm, operation_id: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa' }),
   });
 }

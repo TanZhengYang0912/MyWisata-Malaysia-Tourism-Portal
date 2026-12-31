@@ -75,6 +75,9 @@ function SettlementProofSection({ proof, locale, formatAmount }: { proof: AdminS
   return <section className="mt-4 rounded-xl border border-nature-green/30 bg-nature-green/5 p-4 text-sm"><div className="flex flex-wrap items-start justify-between gap-2"><div><h3 className="font-semibold">{t("withdrawals.settlementProof.title")}</h3><p className="mt-1 text-xs text-muted-foreground">{t(proof.event ? "withdrawals.settlementProof.noFurtherAction" : ["approved", "processing"].includes(proof.state) ? "withdrawals.settlementProof.awaitingProvider" : "withdrawals.settlementProof.notSubmitted")}</p></div>{proof.event?.signatureVerified && String(proof.event.verificationMethod) !== "stripe_api_retrieve" && <span className="inline-flex items-center gap-1 rounded-full bg-nature-green/15 px-2 py-1 text-xs font-semibold text-nature-green-ink"><ShieldCheck size={13} />{t("withdrawals.settlementProof.signatureVerified")}</span>}</div><dl className="mt-3 grid gap-2 text-xs sm:grid-cols-2"><div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.provider")}</dt><dd>{adminCodeLabel(t, proof.provider)}</dd></div><div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.payoutReference")}</dt><dd className="break-all font-mono">{proof.providerPayoutReference ?? "—"}</dd></div>{proof.event && <><div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.eventId")}</dt><dd className="break-all font-mono">{proof.event.id}</dd></div><div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.eventStatus")}</dt><dd>{adminCodeLabel(t, proof.event.status)}</dd></div><div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.amount")}</dt><dd>{formatAmount(proof.event.amountSen)}</dd></div><div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.providerTime")}</dt><dd>{new Date(proof.event.providerOccurredAt).toLocaleString(adminDateLocale(locale))}</dd></div>{eventHash && <div><dt className="text-muted-foreground">{t("withdrawals.settlementProof.payloadHash")}</dt><dd className="font-mono">{eventHash}</dd></div>}</>}</dl>{proof.delivery?.needsReconciliation && <div role="alert" className="mt-3 rounded-lg border border-accent bg-accent/10 p-3 text-accent-foreground"><p className="font-semibold">{t("withdrawals.settlementProof.reconciliationTitle")}</p><p className="mt-1 text-xs">{t("withdrawals.settlementProof.reconciliationMessage")}</p></div>}<div className="mt-3"><p className="text-xs font-semibold">{t("withdrawals.settlementProof.ledgerTitle")}</p>{proof.ledger.length === 0 ? <p className="mt-1 text-xs text-muted-foreground">{t("withdrawals.settlementProof.noLedger")}</p> : <div className="mt-2 space-y-1">{proof.ledger.map((row) => <div key={row.id} className="flex justify-between gap-3 text-xs"><span>{adminCodeLabel(t, row.type)} · {adminCodeLabel(t, row.direction)}</span><span className="font-mono">{formatAmount(row.amountSen)}</span></div>)}</div>}</div><p className="mt-3 text-xs text-muted-foreground">{t("withdrawals.settlementProof.immutableNotice")}</p></section>;
 }
 
+const DETAIL_READ_TIMEOUT_MS = 8_000;
+const ADMIN_ACTION_TIMEOUT_MS = 20_000;
+
 export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string }) {
   const { t, i18n } = useTranslation("admin");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
@@ -95,24 +98,50 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
   const [notifySetupSent, setNotifySetupSent] = useState(false);
 
   const snapshot = useRef<string | null>(null);
-  const loadDetail = useCallback(async (silent = false, signal?: AbortSignal) => {
+  const isActiveRef = useRef(true);
+  const detailEpochRef = useRef(0);
+  const actionInFlightRef = useRef(false);
+  const reviewReasonInFlightRef = useRef(false);
+  const notifySetupInFlightRef = useRef(false);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
+
+  const loadDetail = useCallback(async (silent = false, signal?: AbortSignal, preserveUnknownState = false) => {
+    const requestEpoch = ++detailEpochRef.current;
     if (!silent) setLoading(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), DETAIL_READ_TIMEOUT_MS);
+    const onExternalAbort = () => controller.abort();
+    signal?.addEventListener("abort", onExternalAbort);
     try {
-      const response = await fetch(`/api/admin/withdrawals/${withdrawalId}`, { cache: "no-store", signal });
-      const body = await response.json() as { data?: WithdrawalReviewDetailData; error?: { message?: string } };
+      const response = await fetch(`/api/admin/withdrawals/${withdrawalId}`, { cache: "no-store", signal: controller.signal });
+      const body = await response.json().catch(() => ({})) as { data?: WithdrawalReviewDetailData; error?: { message?: string } };
+      if (!isActiveRef.current || requestEpoch !== detailEpochRef.current) return;
       if (response.status === 401 || response.status === 403) { setDetail(null); setPendingConfirmation(null); throw Object.assign(new Error(t("reviewRefresh.denied")), { status: response.status }); }
       if (!response.ok || !body.data) throw new Error(body.error?.message ?? t("withdrawals.errors.loadReviewDetails"));
       const version = JSON.stringify([body.data.authorizationVersion, body.data.status, body.data.availableActions]);
       if (signal && snapshot.current && snapshot.current !== version) setPendingConfirmation(null);
       snapshot.current = version;
       setDetail({ ...body.data, reviewSourcesStatus: body.data.reviewSourcesStatus ?? "unavailable", reviewSources: body.data.reviewSources ?? { rewardSources: [], affiliateSources: [], walletTransactions: [], fraudFlags: [] }, payoutFailure: body.data.payoutFailure ?? { provider: null, eventId: null, code: null, message: null, category: null, occurredAt: null, retryable: null }, settlementProof: body.data.settlementProof ?? null, availableActions: body.data.availableActions ?? [] });
-      setActionOutcomeUnknown(false);
-      setError("");
+      if (!preserveUnknownState) {
+        setActionOutcomeUnknown(false);
+        setError("");
+      }
     } catch (loadError) {
-      setError(loadError instanceof Error ? loadError.message : t("withdrawals.errors.loadReviewDetails"));
+      if (!isActiveRef.current || requestEpoch !== detailEpochRef.current) return;
+      if (!preserveUnknownState) {
+        setError(loadError instanceof Error ? loadError.message : t("withdrawals.errors.loadReviewDetails"));
+      }
       if (signal) throw loadError;
     } finally {
-      if (!silent) setLoading(false);
+      signal?.removeEventListener("abort", onExternalAbort);
+      window.clearTimeout(timeout);
+      if (!silent && isActiveRef.current && requestEpoch === detailEpochRef.current) setLoading(false);
     }
   }, [t, withdrawalId]);
 
@@ -120,7 +149,7 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
   const reviewRefresh = useVisibleReviewRefresh({
     enabled: detail != null && !["paid", "rejected", "completed"].includes(detail.status),
     intervalMs: detail && ["approved", "processing"].includes(detail.status) ? 2_000 : 30_000,
-    onRefresh: (signal) => loadDetail(true, signal),
+    onRefresh: (signal) => loadDetail(true, signal, true),
   });
 
   const displayStatus = (value: string | null | undefined) => value ? ENUM_VALUE_KEYS[value] ? t(ENUM_VALUE_KEYS[value]) : adminCodeLabel(t, value) : t("withdrawals.status.notAssessed");
@@ -128,14 +157,19 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
   const decisionReason = (action: WalletReasonAction, category: string) => t(DECISION_REASON_COPY[action][category] ?? "withdrawals.reasons.other");
 
   async function handleNotifyPayoutSetup() {
-    if (notifyingSetup || notifySetupSent || !detail || detail.status !== "approved") return;
+    if (notifyingSetup || notifySetupInFlightRef.current || notifySetupSent || !detail || detail.status !== "approved") return;
+    notifySetupInFlightRef.current = true;
     setNotifyingSetup(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), DETAIL_READ_TIMEOUT_MS);
     try {
       const response = await fetch(`/api/admin/withdrawals/${withdrawalId}/notify-payout-setup`, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
       });
       const body = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string } };
+      if (!isActiveRef.current) return;
       if (!response.ok) {
         const message = response.status === 429 || body.error?.code === "NOTIFICATION_COOLDOWN"
           ? t("withdrawals.payoutFailure.notifyUserCooldown")
@@ -146,9 +180,11 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
       setNotifySetupSent(true);
       showFeedback("success", t("withdrawals.payoutFailure.notifyUserSent"));
     } catch {
-      showFeedback("error", t("withdrawals.payoutFailure.notifyUserFailed"));
+      if (isActiveRef.current) showFeedback("error", t("withdrawals.payoutFailure.notifyUserFailed"));
     } finally {
-      setNotifyingSetup(false);
+      window.clearTimeout(timeout);
+      notifySetupInFlightRef.current = false;
+      if (isActiveRef.current) setNotifyingSetup(false);
     }
   }
 
@@ -179,21 +215,27 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
         action: selectedDecision,
         reasonCategory,
         reason: trimmedReason,
-        ...(selectedDecision === "reconcile-payout" ? { outcome: reconcileOutcome } : {}),
+        ...(selectedDecision === "reconcile-payout" ? { outcome: effectiveReconcileOutcome } : {}),
       });
       return;
     }
 
+    if (reviewReasonInFlightRef.current || reviewingReason) return;
+    reviewReasonInFlightRef.current = true;
     setReviewingReason(true);
     setAssistantReview(null);
     setError("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), ADMIN_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch(`/api/admin/withdrawals/${withdrawalId}/review-reason`, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ reasonCategory, reason: trimmedReason }),
       });
-      const body = await response.json() as { data?: AssistantReview; error?: { message?: string } };
+      const body = await response.json().catch(() => ({})) as { data?: AssistantReview; error?: { message?: string } };
+      if (!isActiveRef.current) return;
       if (!response.ok || !body.data) throw new Error(body.error?.message ?? t("withdrawals.errors.actionFailed"));
       setAssistantReview(body.data);
       if (body.data.verdict === "clear") {
@@ -206,9 +248,11 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
         });
       }
     } catch (reviewError) {
-      setError(reviewError instanceof Error ? reviewError.message : t("withdrawals.errors.actionFailed"));
+      if (isActiveRef.current) setError(reviewError instanceof Error ? reviewError.message : t("withdrawals.errors.actionFailed"));
     } finally {
-      setReviewingReason(false);
+      window.clearTimeout(timeout);
+      reviewReasonInFlightRef.current = false;
+      if (isActiveRef.current) setReviewingReason(false);
     }
   }
 
@@ -224,14 +268,18 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
   }
 
   async function confirmAction(proofId?: string | null) {
-    if (actionOutcomeUnknown || !pendingConfirmation || !detail?.availableActions.includes(pendingConfirmation.action)) return;
+    if (actionOutcomeUnknown || actionInFlightRef.current || !pendingConfirmation || !detail?.availableActions.includes(pendingConfirmation.action)) return;
     const { action: nextAction, reason: pendingReason, reasonCategory: pendingCategory } = pendingConfirmation;
-    let actionOutcomeMayBeUnknown = false;
+    actionInFlightRef.current = true;
+    let actionOutcomeMayBeUnknown = nextAction === "approve" || nextAction === "retry-payout" || nextAction === "reconcile-payout";
     setLoading(true);
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), ADMIN_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch(`/api/admin/withdrawals/${withdrawalId}/${nextAction}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           ...(nextAction === "approve" || nextAction === "retry-payout"
             ? { note: pendingReason, reasonCategory: pendingCategory }
@@ -244,10 +292,14 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
         }),
       });
       const body = await response.json().catch(() => ({})) as { error?: { code?: string; message?: string; retryable?: boolean } };
-      const isDeterministicPayoutError = (nextAction === "approve" || nextAction === "retry-payout")
-        && (response.status === 422 || response.status === 502 || response.status === 409)
-        && body.error?.code !== "RECONCILIATION_LOCKED";
-      actionOutcomeMayBeUnknown = !isDeterministicPayoutError && (response.ok || response.status >= 500);
+      if (!isActiveRef.current) return;
+      const isPayoutAction = nextAction === "approve" || nextAction === "retry-payout";
+      const isDeterministicPayoutError = isPayoutAction
+        && (response.status === 422 || body.error?.retryable === true);
+      const isUnknownOutcomeError = (isPayoutAction || nextAction === "reconcile-payout")
+        && !isDeterministicPayoutError
+        && (response.status >= 500 || (response.status === 409 && body.error?.retryable === false));
+      actionOutcomeMayBeUnknown = !isDeterministicPayoutError && (response.ok || isUnknownOutcomeError || response.status >= 500);
       if (isDeterministicPayoutError) {
         setSelectedDecision(null);
         setReason("");
@@ -255,8 +307,11 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
         setPendingConfirmation(null);
         setAssistantReview(null);
         await loadDetail(true);
-        setError(body.error?.message ?? t("withdrawals.errors.actionFailed"));
+        if (isActiveRef.current) setError(body.error?.message ?? t("withdrawals.errors.actionFailed"));
         return;
+      }
+      if (isUnknownOutcomeError) {
+        throw new Error(body.error?.message ?? t("withdrawals.errors.actionOutcomeUnknown"));
       }
       if (response.status === 409) await loadDetail(true);
       if (!response.ok) throw new Error(body.error?.message ?? t("withdrawals.errors.actionFailed"));
@@ -264,16 +319,19 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
       setSelectedDecision(null); setReason(""); setReasonCategory(""); setPendingConfirmation(null); setAssistantReview(null);
       await loadDetail(true);
     } catch (actionError) {
+      if (!isActiveRef.current) return;
       if (actionOutcomeMayBeUnknown) {
         setActionOutcomeUnknown(true);
         setPendingConfirmation(null);
         setError(t("withdrawals.errors.actionOutcomeUnknown"));
-        try { await loadDetail(true); } catch { /* Keep the duplicate-action guard until the user can verify status. */ }
+        try { await loadDetail(true, undefined, true); } catch { /* Keep the duplicate-action guard until the user can verify status. */ }
       } else {
         setError(actionError instanceof Error ? actionError.message : t("withdrawals.errors.actionFailed"));
       }
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      actionInFlightRef.current = false;
+      if (isActiveRef.current) setLoading(false);
     }
   }
 
@@ -282,6 +340,8 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
 
   const hasReviewEvidence = detail.reviewSources.rewardSources.length > 0 || detail.reviewSources.affiliateSources.length > 0 || detail.reviewSources.walletTransactions.length > 0 || detail.reviewSources.fraudFlags.length > 0;
   const activeReasonAction = selectedDecision ? toWalletReasonAction(selectedDecision) : null;
+  const canUnlockReconcile = detail.status === "approved" && detail.payoutExecution.locked;
+  const effectiveReconcileOutcome: ReconcileOutcome = reconcileOutcome === "unlock" && !canUnlockReconcile ? "paid" : reconcileOutcome;
 
   return <div className="grid gap-6 xl:grid-cols-[minmax(0,1fr)_360px]">
       <div className="col-span-full flex flex-wrap items-center gap-3 py-2 text-xs text-muted-foreground"><Button type="button" size="sm" variant="outline" onClick={reviewRefresh.refresh}>{t("actions.refresh")}</Button><ReviewRefreshStatus refresh={reviewRefresh} /></div>
@@ -361,7 +421,7 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
                 <label className="mb-3 block text-sm">
                   <span className="font-medium">{t("withdrawals.decisions.reconcilePayout.outcomeLabel")}</span>
                   <select
-                    value={reconcileOutcome}
+                    value={effectiveReconcileOutcome}
                     onChange={(event) => {
                       setReconcileOutcome(event.target.value as ReconcileOutcome);
                       setPendingConfirmation(null);
@@ -369,7 +429,7 @@ export function WithdrawalReviewDetail({ withdrawalId }: { withdrawalId: string 
                     }}
                     className="mt-1 w-full rounded-xl border border-border bg-background p-3 text-sm"
                   >
-                    {detail.status === "approved" && detail.payoutExecution.locked && (
+                    {canUnlockReconcile && (
                       <option value="unlock">{t("withdrawals.decisions.reconcilePayout.outcomes.unlock")}</option>
                     )}
                     <option value="paid">{t("withdrawals.decisions.reconcilePayout.outcomes.paid")}</option>

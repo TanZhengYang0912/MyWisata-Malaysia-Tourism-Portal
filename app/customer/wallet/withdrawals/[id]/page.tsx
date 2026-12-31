@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { CustomerBackLink } from "@/components/customer/customer-breadcrumbs";
 import { useTranslation } from "react-i18next";
@@ -8,6 +8,7 @@ import { ArrowRight, CheckCircle2, Printer, ReceiptText, ShieldCheck } from "luc
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useAuth } from "@/components/providers/auth";
+import type { User } from "@/backend/core/types";
 import { GuestAccountEmptyState } from "@/components/customer/guest-account-empty-state";
 import { formatMYR, formatMYRFromSen, displayDateLocale } from "@/lib/i18n/format";
 import type { CustomerSettlementProof } from "@/lib/payouts/settlement-proof";
@@ -34,8 +35,12 @@ type Receipt = {
 const emptySubscribe = () => () => {};
 
 export default function WithdrawalReceiptPage() {
-  const { t: tCustomer, i18n } = useTranslation("customer");
   const { currentUser } = useAuth();
+  return <WithdrawalReceiptContent key={currentUser?.id ?? "guest"} currentUser={currentUser} />;
+}
+
+function WithdrawalReceiptContent({ currentUser }: { currentUser: User | null }) {
+  const { t: tCustomer, i18n } = useTranslation("customer");
   const [receipt, setReceipt] = useState<Receipt | null>(null);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -45,6 +50,20 @@ export default function WithdrawalReceiptPage() {
     () => false,
   );
   const walletHref = fromVendor ? "/vendor/wallet" : "/customer/wallet";
+  const isActiveRef = useRef(true);
+  const receiptEpochRef = useRef(0);
+  const receiptStatusRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    receiptStatusRef.current = receipt?.status ?? null;
+  }, [receipt?.status]);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
 
   const loadReceipt = useCallback(async (silent = false) => {
     if (!currentUser) return;
@@ -54,21 +73,27 @@ export default function WithdrawalReceiptPage() {
       setLoading(false);
       return;
     }
+    const requestEpoch = ++receiptEpochRef.current;
     if (!silent) setLoading(true);
     let missing = false;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8_000);
     try {
-      const response = await fetch(`/api/wallet/withdrawals/${id}/receipt`, { cache: "no-store" });
-      const body = await response.json() as { data?: Receipt; error?: { message?: string } };
+      const response = await fetch(`/api/wallet/withdrawals/${encodeURIComponent(id)}/receipt`, { cache: "no-store", signal: controller.signal });
+      missing = response.status === 404;
+      const body = await response.json().catch(() => ({})) as { data?: Receipt; error?: { message?: string } };
+      if (!isActiveRef.current || requestEpoch !== receiptEpochRef.current) return;
       if (!response.ok || !body.data) {
-        missing = response.status === 404;
         throw new Error("receipt_unavailable");
       }
       setReceipt(body.data);
       setError("");
     } catch {
+      if (!isActiveRef.current || requestEpoch !== receiptEpochRef.current) return;
       if (!silent) setError(tCustomer(missing ? "ui.states.noReceipt" : "ui.states.loadingError"));
     } finally {
-      if (!silent) setLoading(false);
+      window.clearTimeout(timeout);
+      if (!silent && isActiveRef.current && requestEpoch === receiptEpochRef.current) setLoading(false);
     }
   }, [currentUser, tCustomer]);
 
@@ -84,13 +109,15 @@ export default function WithdrawalReceiptPage() {
     void loadReceipt();
   }, [currentUser, loadReceipt]);
 
+  const hasPendingSettlement = Boolean(receipt && isSettlementPending(receipt.status));
+
   useEffect(() => {
-    if (!receipt || !isSettlementPending(receipt.status)) return;
+    if (!hasPendingSettlement) return;
     return startSettlementPolling({
       refresh: () => loadReceipt(true),
-      shouldContinue: () => isSettlementPending(receipt.status),
+      shouldContinue: () => receiptStatusRef.current !== null && isSettlementPending(receiptStatusRef.current),
     });
-  }, [loadReceipt, receipt]);
+  }, [hasPendingSettlement, loadReceipt]);
 
   if (!currentUser) {
     return <CustomerPageShell><GuestAccountEmptyState title={tCustomer("ui.states.noReceipt")} description={tCustomer("ui.guest.accountHint")} nextPath={walletHref} /></CustomerPageShell>;

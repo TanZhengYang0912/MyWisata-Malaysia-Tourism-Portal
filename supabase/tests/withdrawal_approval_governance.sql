@@ -9,8 +9,8 @@ BEGIN
   ASSERT EXISTS (
     SELECT 1 FROM pg_indexes
      WHERE schemaname = 'public'
-       AND indexname = 'withdrawal_approvals_one_decision_per_actor'
-  ), 'FAIL: withdrawal_approvals_one_decision_per_actor index missing';
+       AND indexname = 'withdrawal_approvals_one_decision_per_cycle_actor'
+  ), 'FAIL: withdrawal_approvals_one_decision_per_cycle_actor index missing';
 
   ASSERT EXISTS (
     SELECT 1 FROM pg_indexes

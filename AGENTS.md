@@ -73,6 +73,12 @@ Before recommending or implementing a new feature, flow, page, or component:
    creating a duplicate implementation.
 4. Do not describe functionality as missing until the repository search has
    confirmed that it does not already exist.
+5. **Check all render branches and related entry points:** Whenever adding or
+   updating a feature, proactively inspect every render branch of the target
+   page (e.g., onboarding/incomplete vs. completed views, role-based branches,
+   mobile vs. desktop layouts) and related entry points for the same capability
+   so the change is not mounted in only one branch. Extract or reuse shared
+   controls without duplicating existing sections on sibling branches.
 
 Treat requests such as "do not implement yet" or "do not execute yet" as a
 restriction on writes, not on read-only investigation, unless the user also
@@ -403,8 +409,12 @@ behavior. Flag conflicts. Do not recreate missing guides or treat plans as appro
 | Verification | Nearby tests, `tests/integration/`, `tests/e2e/`, `package.json`, `.github/workflows/ci.yml` |
 
 Only for explicit full testing, full QA or release readiness, derive coverage
-from the requested flows, roles and CI. Check local audit or deployment notes
-if present. Report missing evidence. Prior reports cannot establish a pass.
+from the requested flows, roles and CI. Always pair UI QA with a check of the
+backing code, **all reachable backend APIs/RPCs (including orphan endpoints with
+no UI button)**, and **live Supabase database data** (counts, actual rows,
+demo vs. real usage, and effective ACLs). Check local audit or deployment
+notes if present. Report missing evidence. Prior reports cannot establish a
+pass.
 
 ---
 

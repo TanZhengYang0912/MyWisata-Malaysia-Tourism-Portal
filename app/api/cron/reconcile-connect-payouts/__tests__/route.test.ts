@@ -108,7 +108,7 @@ describe('POST /api/cron/reconcile-connect-payouts', () => {
     vi.stubEnv('CRON_SECRET', 'test-cron-secret');
     mocks.enqueueWithdrawalEmail.mockResolvedValue(undefined);
     mocks.notifyApprovedVendorsForWithdrawal.mockResolvedValue(undefined);
-    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', reversed: false });
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', amount: 15000, currency: 'myr', destination: 'acct_1', reversed: false });
     mocks.transfersCreateReversal.mockResolvedValue({ id: 'trr_1' });
   });
 
@@ -181,7 +181,7 @@ describe('POST /api/cron/reconcile-connect-payouts', () => {
         }
       : { data: null, error: null }));
     mocks.payoutsRetrieve.mockResolvedValue({ id: 'po_1', status: 'paid', amount: 15000, currency: 'myr' });
-    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', ...override });
+    mocks.transfersRetrieve.mockResolvedValue({ id: 'tr_1', amount: 15000, currency: 'myr', destination: 'acct_1', ...override });
 
     const res = await POST(cronRequest());
 
@@ -279,5 +279,34 @@ describe('POST /api/cron/reconcile-connect-payouts', () => {
     expect(mocks.transfersRetrieve).not.toHaveBeenCalled();
     expect(mocks.payoutsRetrieve).toHaveBeenCalledWith('po_q1', {}, { stripeAccount: 'acct_1' });
     expect(mocks.rpc).not.toHaveBeenCalledWith('attach_missing_stripe_connect_payout_id', expect.anything());
+  });
+
+  it('flags paid_transfer_reversed recovery events for manual review without auto-reversing or resolving', async () => {
+    mocks.rpc.mockResolvedValueOnce({
+      data: {
+        withdrawals: [],
+        recoveryEvents: [{
+          id: 'q-rev-1',
+          kind: 'paid_transfer_reversed',
+          providerEventId: 'evt_rev_1',
+          providerPayoutId: null,
+          stripeTransferId: 'tr_rev_1',
+          stripeAccountId: 'acct_1',
+          withdrawalId: wId,
+          amountSen: 10000,
+          currency: 'MYR',
+          details: { status: 'paid', amountReversed: 10000 },
+        }],
+      },
+      error: null,
+    });
+
+    const res = await POST(cronRequest());
+    const body = await res.json();
+
+    expect(res.status).toBe(200);
+    expect(body.data).toMatchObject({ transferReversalsFlagged: 1, recoveryResolved: 0 });
+    expect(mocks.transfersCreateReversal).not.toHaveBeenCalled();
+    expect(mocks.rpc).toHaveBeenCalledTimes(1);
   });
 });

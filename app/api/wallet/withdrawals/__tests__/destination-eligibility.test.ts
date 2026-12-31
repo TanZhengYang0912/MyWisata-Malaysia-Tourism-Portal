@@ -23,7 +23,9 @@ import { POST } from '../route';
 
 function request() {
   return new Request('http://localhost/api/wallet/withdrawals', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ amountRm: '50.00' }),
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: JSON.stringify({ amountRm: '50.00' }),
   });
 }
 

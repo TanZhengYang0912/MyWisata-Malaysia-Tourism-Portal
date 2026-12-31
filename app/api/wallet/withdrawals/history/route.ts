@@ -30,7 +30,9 @@ export async function GET(request: Request) {
       pageSize: PAGE_SIZE,
       cursor,
     });
-    return apiOk(page);
+    const res = apiOk(page);
+    res.headers.set('Cache-Control', 'private, no-store');
+    return res;
   } catch {
     return apiFail('WITHDRAWAL_HISTORY_UNAVAILABLE', 'Withdrawal history is temporarily unavailable', 503);
   }

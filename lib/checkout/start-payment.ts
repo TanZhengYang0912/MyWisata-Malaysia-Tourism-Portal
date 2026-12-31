@@ -15,6 +15,10 @@ import {
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import { ToyyibPayProvider } from '@/lib/payments/toyyibpay';
 import { resolvePaymentAppUrl, resolveToyyibPayActionUrl } from '@/lib/payments/app-url';
+import { STRIPE_TOP_UP_MINIMUM_RM } from '@/lib/stripe/top-up-limits';
+
+const STRIPE_MIN_CHARGE_SEN = STRIPE_TOP_UP_MINIMUM_RM * 100;
+const TOYYIBPAY_MIN_CHARGE_SEN = 100;
 
 // Shared by the cart checkout (app/api/checkout/prepare) and the event
 // reserve-now checkout (app/api/events/checkout): both create the order and
@@ -115,12 +119,18 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
   const buyer: CheckoutBuyer = 'subject' in user ? user : { subject: { kind: 'account', userId: user.id }, contact: { email: user.email ?? '', phone: user.phone ?? null, name: typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null } };
   const { paymentMethod, walletSplit, walletReservation, isToyyibPay, simulatorProvider } = plan;
   const releasePreparedCheckout = async (checkoutSessionId: string) => {
-    await createServiceClient().rpc('finalize_checkout', {
+    const { error: releaseError } = await createServiceClient().rpc('finalize_checkout', {
       p_checkout_session_id: checkoutSessionId,
       p_outcome: 'failed',
       p_provider_payment_id: null,
       p_provider_event_id: null,
     });
+    if (releaseError) {
+      console.error('[start-payment] finalize_checkout release failed', {
+        checkoutSessionId,
+        code: typeof releaseError.code === 'string' ? releaseError.code : 'upstream_error',
+      });
+    }
   };
   let response: Record<string, unknown> = { ...(prepared as Record<string, unknown>), total: total };
   // A retry of a paid checkout has nothing left to reserve, and the database refuses to try.
@@ -150,9 +160,35 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
         error: { code: 'WALLET_INSUFFICIENT', message: 'Your wallet balance is not enough for this order.' },
       }, { status: 409 });
     }
+    if (walletSplit && reservedExternalAmountSen > 0 && reservedExternalAmountSen < STRIPE_MIN_CHARGE_SEN) {
+      await releasePreparedCheckout(prepared.checkout_session_id);
+      return privateCheckoutJson({
+        error: {
+          code: 'STRIPE_MINIMUM_AMOUNT',
+          message: `The remaining card amount must be at least RM${STRIPE_TOP_UP_MINIMUM_RM.toFixed(2)}.`,
+        },
+      }, { status: 422 });
+    }
     response = { ...response, walletAmountSen, externalAmountSen: reservedExternalAmountSen };
   }
   const externalAmountSen = walletSplit ? Number(response.externalAmountSen) : Math.round(total * 100);
+  if (isToyyibPay && prepared?.status !== 'paid' && externalAmountSen > 0 && externalAmountSen < TOYYIBPAY_MIN_CHARGE_SEN) {
+    await releasePreparedCheckout(String(prepared.checkout_session_id));
+    return privateCheckoutJson({
+      data: null,
+      error: { code: 'TOYYIBPAY_MINIMUM_AMOUNT', message: 'Online banking payments must be at least RM1.00.' },
+    }, { status: 422 });
+  }
+  if (!isToyyibPay && !simulatorProvider && (paymentMethod === 'stripe_card' || walletSplit) && prepared?.status !== 'paid' && externalAmountSen > 0 && externalAmountSen < STRIPE_MIN_CHARGE_SEN) {
+    await releasePreparedCheckout(String(prepared.checkout_session_id));
+    return privateCheckoutJson({
+      data: null,
+      error: {
+        code: 'STRIPE_MINIMUM_AMOUNT',
+        message: `Card payments must be at least RM${STRIPE_TOP_UP_MINIMUM_RM.toFixed(2)}.`,
+      },
+    }, { status: 422 });
+  }
   if (isToyyibPay && prepared?.status !== 'paid') {
     const checkoutSessionId = String(prepared.checkout_session_id);
     const provider = new ToyyibPayProvider();
@@ -239,6 +275,25 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
       }, { status: 409 });
     }
 
+    let billItems: Array<{ name: string; quantity: number }> | undefined;
+    if (typeof service.from === 'function') {
+      try {
+        const { data: orderItems, error: itemsError } = await service
+          .from('order_items')
+          .select('title,quantity')
+          .eq('order_id', orderId)
+          .limit(50);
+        if (!itemsError && Array.isArray(orderItems) && orderItems.length > 0) {
+          billItems = orderItems.map((row) => ({
+            name: typeof row.title === 'string' ? row.title : '',
+            quantity: Number(row.quantity) || 0,
+          }));
+        }
+      } catch {
+        // Non-fatal: fall back to the full order ID in ToyyibPay billDescription.
+      }
+    }
+
     let providerSession;
     try {
       providerSession = await provider.createPayment({
@@ -253,6 +308,7 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
         },
         returnUrl: `${appUrl}/customer/orders/${orderId}`,
         callbackUrl: `${appUrl}/api/payments/toyyibpay/callback`,
+        ...(billItems ? { items: billItems } : {}),
         ...(typeof prepared.expires_at === 'string' && prepared.expires_at.trim()
           ? { expiresAt: prepared.expires_at }
           : {}),
@@ -288,8 +344,16 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
       ({ data: completeData, error: completeError } = await persistToyyibPayAttempt());
     }
     if (!isPersisted(completeData, completeError)) {
+      let deactivation: 'deactivated' | 'unavailable' = 'unavailable';
       if (typeof provider.deactivateBill === 'function') {
-        await provider.deactivateBill(providerSession.providerPaymentId).catch(() => 'unavailable' as const);
+        deactivation = await provider.deactivateBill(providerSession.providerPaymentId).catch(() => 'unavailable' as const);
+      }
+      if (deactivation !== 'deactivated') {
+        console.error('[start-payment] orphaned ToyyibPay bill could not be deactivated', {
+          checkoutSessionId,
+          orderId,
+          billCode: providerSession.providerPaymentId,
+        });
       }
       return privateCheckoutJson({
         data: null,
@@ -460,7 +524,23 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
       }, {
         idempotencyKey: `stripe-checkout:${checkoutSessionId}`,
       });
-    } catch {
+    } catch (stripeError) {
+      const errorCode = stripeError && typeof stripeError === 'object' && 'code' in stripeError ? String(stripeError.code) : '';
+      const errorType = stripeError && typeof stripeError === 'object' && 'type' in stripeError ? String(stripeError.type) : '';
+      const errorStatus = stripeError && typeof stripeError === 'object' && 'statusCode' in stripeError ? Number(stripeError.statusCode) : 0;
+      // Narrow immediate release to explicit pre-session HTTP 400 / amount_too_small rejections.
+      if (errorCode === 'amount_too_small' || (errorType === 'StripeInvalidRequestError' && errorStatus === 400)) {
+        await releasePreparedCheckout(checkoutSessionId);
+        return privateCheckoutJson({
+          data: null,
+          error: {
+            code: errorCode === 'amount_too_small' ? 'STRIPE_MINIMUM_AMOUNT' : 'STRIPE_REQUEST_INVALID',
+            message: errorCode === 'amount_too_small'
+              ? `Card payments must be at least RM${STRIPE_TOP_UP_MINIMUM_RM.toFixed(2)}.`
+              : 'Stripe rejected this payment request. Please check your order and try again.',
+          },
+        }, { status: 422 });
+      }
       return privateCheckoutJson({
         data: null,
         error: { code: 'STRIPE_PREPARE_FAILED', message: 'Stripe could not create the payment session. Please try again.' },
@@ -480,6 +560,13 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
     ) {
       if (completeError?.message?.includes('checkout_terminal_conflict')) {
         await stripe.checkout.sessions.expire(stripeSession.id).catch(() => {});
+      } else {
+        console.error('[start-payment] complete_stripe_checkout failed; session left for reconciliation', {
+          checkoutSessionId,
+          orderId,
+          stripeSessionId: stripeSession.id,
+          code: typeof completeError?.code === 'string' ? completeError.code : 'upstream_error',
+        });
       }
       return privateCheckoutJson({
         data: null,

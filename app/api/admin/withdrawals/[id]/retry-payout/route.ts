@@ -24,6 +24,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: withdrawalId } = await params;
+  if (!databaseUuidSchema.safeParse(withdrawalId).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
   const authDb = await createClient();
   const { data: { user } } = await authDb.auth.getUser();
   if (!user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
@@ -64,8 +67,9 @@ export async function POST(
     .from('withdrawal_requests')
     .select('id, user_id, amount, status')
     .eq('id', withdrawalId)
-    .single();
-  if (withdrawalError || !withdrawal) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
+    .maybeSingle();
+  if (withdrawalError) return apiFail('WITHDRAWAL_LOOKUP_UNAVAILABLE', 'Unable to load withdrawal right now', 503);
+  if (!withdrawal) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
   if (withdrawal.status !== 'approved') {
     return apiFail('INVALID_STATE', 'Payout can only be retried while the withdrawal remains approved. Refresh the page to review its latest status.', 409);
   }

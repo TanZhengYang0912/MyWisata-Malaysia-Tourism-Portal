@@ -54,7 +54,9 @@ const requestId = '44444444-4444-4444-8444-444444444444';
 
 function request(body: Record<string, unknown>) {
   return new Request('http://localhost/api/wallet/withdrawals', {
-    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ requestId, ...body }),
+    method: 'POST',
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
+    body: JSON.stringify({ requestId, ...body }),
   });
 }
 
@@ -320,5 +322,28 @@ describe('POST /api/wallet/withdrawals', () => {
     expect(response.status).toBe(201);
     expect(mocks.scheduleEmailDelivery).toHaveBeenCalledTimes(1);
     expect(mocks.notifyWithdrawalApprovers).not.toHaveBeenCalled();
+  });
+
+  it('still returns 201 after commit if approver notification fails', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    mocks.notifyWithdrawalApprovers.mockRejectedValueOnce(new Error('smtp down'));
+    try {
+      const response = await POST(request({ amountRm: '50.00' }));
+      expect(response.status).toBe(201);
+      await expect(response.json()).resolves.toMatchObject({ data: { request_id: requestId } });
+      expect(errorSpy).toHaveBeenCalled();
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('returns 503 for unknown withdrawal RPC errors instead of 409', async () => {
+    mocks.serviceRpc.mockImplementation(async (name: string) => name === 'submit_wallet_withdrawal_server'
+      ? { data: null, error: { message: 'connection reset by peer' } }
+      : { data: { id: 'destination-1' }, error: null });
+
+    const response = await POST(request({ amountRm: '50.00' }));
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'WITHDRAWAL_SERVICE_UNAVAILABLE' } });
   });
 });

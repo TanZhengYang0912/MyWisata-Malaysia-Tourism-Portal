@@ -32,6 +32,22 @@ export default function CheckoutSuccessPage() {
   const [orderId, setOrderId] = useState<string | null>(null);
   const requestInFlightRef = useRef(false);
   const attributedOrderIdRef = useRef<string | null>(null);
+  const isActiveRef = useRef(true);
+  const abortControllerRef = useRef<AbortController | null>(null);
+  const retryTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      if (retryTimerRef.current !== null) {
+        window.clearTimeout(retryTimerRef.current);
+        retryTimerRef.current = null;
+      }
+    };
+  }, []);
 
   const confirmPayment = useCallback(async (stripeSessionId: string) => {
     if (requestInFlightRef.current) return;
@@ -40,27 +56,50 @@ export default function CheckoutSuccessPage() {
 
     try {
       for (let attempt = 0; attempt < MAX_AUTO_CONFIRM_ATTEMPTS; attempt += 1) {
+        if (!isActiveRef.current) return;
         let response: Response;
+        const controller = new AbortController();
+        abortControllerRef.current = controller;
+        const timeout = window.setTimeout(() => controller.abort(), 8_000);
         try {
           response = await fetch("/api/checkout/confirm-stripe", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
+            signal: controller.signal,
             body: JSON.stringify({ stripeSessionId }),
           });
         } catch {
+          if (!isActiveRef.current) return;
           if (attempt < MAX_AUTO_CONFIRM_ATTEMPTS - 1) {
-            await new Promise((resolve) => window.setTimeout(resolve, AUTO_CONFIRM_DELAY_MS));
+            await new Promise<void>((resolve) => {
+              retryTimerRef.current = window.setTimeout(() => {
+                retryTimerRef.current = null;
+                resolve();
+              }, AUTO_CONFIRM_DELAY_MS);
+            });
             continue;
           }
           throw new Error("stripe_confirmation_unavailable");
+        } finally {
+          window.clearTimeout(timeout);
+          if (abortControllerRef.current === controller) abortControllerRef.current = null;
         }
-        const body = await response.json().catch(() => ({})) as ConfirmationResponse;
+        const body = await response.json().catch(() => ({})) as ConfirmationResponse & { error?: { code?: string } | string };
+        if (!isActiveRef.current) return;
         const confirmedOrderId = body.data?.order_id;
 
         if (!response.ok || typeof confirmedOrderId !== "string") {
-          const retryable = response.status === 409 || response.status >= 500;
+          const errorCode = typeof body.error === "object" && body.error ? body.error.code : undefined;
+          const isTerminalConflict = response.status === 409 && Boolean(errorCode)
+            && ["CHECKOUT_CLOSED", "CHECKOUT_EXPIRED", "PAYMENT_AMOUNT_MISMATCH", "PAYMENT_CONFLICT", "PAYMENT_PROVIDER_MISMATCH"].includes(errorCode!);
+          const retryable = !isTerminalConflict && (response.status === 409 || response.status >= 500);
           if (retryable && attempt < MAX_AUTO_CONFIRM_ATTEMPTS - 1) {
-            await new Promise((resolve) => window.setTimeout(resolve, AUTO_CONFIRM_DELAY_MS));
+            await new Promise<void>((resolve) => {
+              retryTimerRef.current = window.setTimeout(() => {
+                retryTimerRef.current = null;
+                resolve();
+              }, AUTO_CONFIRM_DELAY_MS);
+            });
             continue;
           }
           throw new Error("stripe_confirmation_unavailable");
@@ -74,7 +113,12 @@ export default function CheckoutSuccessPage() {
 
         if (body.data?.status !== "paid") {
           if (attempt < MAX_AUTO_CONFIRM_ATTEMPTS - 1) {
-            await new Promise((resolve) => window.setTimeout(resolve, AUTO_CONFIRM_DELAY_MS));
+            await new Promise<void>((resolve) => {
+              retryTimerRef.current = window.setTimeout(() => {
+                retryTimerRef.current = null;
+                resolve();
+              }, AUTO_CONFIRM_DELAY_MS);
+            });
             continue;
           }
           throw new Error("stripe_payment_not_confirmed");
@@ -86,7 +130,7 @@ export default function CheckoutSuccessPage() {
         return;
       }
     } catch {
-      setStatus("unconfirmed");
+      if (isActiveRef.current) setStatus("unconfirmed");
     } finally {
       requestInFlightRef.current = false;
     }

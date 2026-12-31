@@ -33,6 +33,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     const rawMessage = error.message ?? '';
     if (rawMessage.includes('approver_required')) return apiFail('FORBIDDEN', 'Approver or Super Admin access required', 403);
     if (rawMessage.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot resume your own withdrawal', 403);
+    if (rawMessage.includes('withdrawal_not_found')) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
     if (rawMessage.includes('withdrawal_not_resumable')) return apiFail('INVALID_STATE', 'Withdrawal cannot be resumed in its current state', 409);
     console.error('[withdrawal-resume] resume_wallet_withdrawal failed:', error);
     return apiFail('RESUME_FAILED', 'Unable to resume withdrawal', 500);

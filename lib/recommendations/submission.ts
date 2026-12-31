@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { DATABASE_UUID_REGEX, databaseUuidSchema } from '@/lib/validation/uuid';
 import { unicodeTextField } from '@/lib/validation/profile-schemas';
+import { VENDOR_BUSINESS_TYPES } from '@/lib/validation/vendor-schemas';
 
 const categoryUuidSchema = z.string().regex(DATABASE_UUID_REGEX, 'Invalid category ID');
 
@@ -17,6 +18,7 @@ export const recommendationSubmissionSchema = z.object({
   description: unicodeTextField(20, 2000, 'Description'),
   whyRecommend: unicodeTextField(20, 500, 'Reason'),
   categoryId: categoryUuidSchema,
+  businessType: z.enum(VENDOR_BUSINESS_TYPES).optional(),
   location: z.object({
     placeId: z.string().trim().max(255).nullable().optional(),
     name: unicodeTextField(2, 255, 'Location name'),
@@ -43,6 +45,7 @@ export const recommendationResubmissionSchema = recommendationSubmissionSchema.o
 export type EditableRecommendation = {
   version: string;
   categoryId: string | null;
+  businessType?: string | null;
   location: { placeId: string | null; name: string; formattedAddress: string; latitude: number; longitude: number };
   contact: { phone: string | null; email: string | null; website: string | null };
   images: Array<{ id: string; url: string }>;

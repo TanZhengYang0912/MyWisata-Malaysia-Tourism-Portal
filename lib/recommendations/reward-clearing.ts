@@ -4,7 +4,7 @@ type RewardClearingRow = {
   commission_id: string;
   user_id: string;
   order_id: string | null;
-  action: 'cleared' | 'reversed' | 'skipped_kyc' | 'skipped_missing_order' | 'skipped_wallet';
+  action: 'cleared' | 'reversed' | 'skipped_kyc' | 'skipped_missing_order' | 'skipped_wallet' | 'skipped_balance_mismatch';
   amount_sen: number | string;
 };
 

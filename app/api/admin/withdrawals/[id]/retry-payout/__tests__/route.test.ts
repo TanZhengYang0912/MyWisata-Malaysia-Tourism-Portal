@@ -59,7 +59,7 @@ describe('POST /api/admin/withdrawals/:id/retry-payout', () => {
     mocks.authRpc.mockResolvedValue({ data: true, error: null });
     mocks.moderate.mockResolvedValue({ ok: true, categories: [] });
     const single = vi.fn().mockResolvedValue({ data: { id: withdrawalId, user_id: userId, amount: 50, status: 'approved' }, error: null });
-    const eq = vi.fn().mockReturnValue({ single });
+    const eq = vi.fn().mockReturnValue({ single, maybeSingle: single });
     const select = vi.fn().mockReturnValue({ eq });
     mocks.from.mockReturnValue({ select });
     mocks.serviceRpc.mockResolvedValue({ data: { status: 'approved' }, error: null });
@@ -112,9 +112,29 @@ describe('POST /api/admin/withdrawals/:id/retry-payout', () => {
     expect(body.data).not.toHaveProperty('callbackAvailableAt');
   });
 
+  it('returns 503 without starting payout when withdrawal lookup fails', async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: { message: 'db timeout' } });
+    mocks.from.mockReturnValue({ select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ maybeSingle }) }) });
+
+    const response = await POST(request(), { params: Promise.resolve({ id: withdrawalId }) });
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'WITHDRAWAL_LOOKUP_UNAVAILABLE' } });
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
+  it('returns 404 without starting payout when withdrawal does not exist', async () => {
+    const maybeSingle = vi.fn().mockResolvedValue({ data: null, error: null });
+    mocks.from.mockReturnValue({ select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ maybeSingle }) }) });
+
+    const response = await POST(request(), { params: Promise.resolve({ id: withdrawalId }) });
+    expect(response.status).toBe(404);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'NOT_FOUND' } });
+    expect(mocks.execute).not.toHaveBeenCalled();
+  });
+
   it('rejects retry when the request is not at the approved checkpoint', async () => {
     const single = vi.fn().mockResolvedValue({ data: { id: withdrawalId, user_id: userId, amount: 50, status: 'processing' }, error: null });
-    mocks.from.mockReturnValue({ select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ single }) }) });
+    mocks.from.mockReturnValue({ select: vi.fn().mockReturnValue({ eq: vi.fn().mockReturnValue({ single, maybeSingle: single }) }) });
 
     const response = await POST(request(), { params: Promise.resolve({ id: withdrawalId }) });
     expect(response.status).toBe(409);

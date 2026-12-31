@@ -142,5 +142,7 @@ export async function GET(request: Request) {
     },
   };
 
-  return apiOk(payload);
+  const res = apiOk(payload);
+  res.headers.set('Cache-Control', 'private, no-store');
+  return res;
 }

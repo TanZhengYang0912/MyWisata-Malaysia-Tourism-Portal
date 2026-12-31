@@ -6,6 +6,7 @@ import { stripe } from '@/lib/stripe';
 import { isRealStripeAccountId } from '@/lib/stripe/account-id';
 import { retrieveConnectAccountStatus } from '@/lib/stripe/connect-status';
 import { resolvePaymentAppUrl } from '@/lib/payments/app-url';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 import { apiFail } from '@/lib/validation/schemas';
 import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
@@ -59,6 +60,9 @@ function accountStatusFailure(error: unknown, requestId: string) {
 }
 
 export async function POST(req: Request) {
+  if (!isSameOriginMutation(req)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
   const requestId = getRequestId(req);
   const db = await createClient();
   const { data: { user: authUser } } = await db.auth.getUser();
@@ -168,8 +172,9 @@ export async function POST(req: Request) {
         },
         metadata: { supabase_user_id: authUser.id },
       }, {
-        // A double click or a retry after a failed save gets the same account back.
-        idempotencyKey: `connect-account-${createHash('sha256').update(`${authUser.id}:${email ?? ''}`).digest('hex')}`,
+        // Keyed strictly on the immutable user ID so changing email mid-onboarding
+        // cannot orphan and duplicate a second Connect Express account.
+        idempotencyKey: `connect-account-${createHash('sha256').update(authUser.id).digest('hex')}`,
       });
       accountId = account.id;
     } catch (error) {

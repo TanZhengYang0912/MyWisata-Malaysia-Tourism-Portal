@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 import { clearMaturedCommissions } from '@/lib/affiliate/clearing';
 
@@ -31,19 +32,23 @@ export async function GET(request: Request) {
 export async function POST(request: Request) {
   const startedAt = new Date();
   const cronSecret = process.env.CRON_SECRET;
-  if (!cronSecret || request.headers.get('authorization') !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || !isValidCronAuth(request.headers.get('authorization'), cronSecret)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 
   const service = createServiceClient();
   console.info(`[cron/clear-affiliate-commissions] started=${startedAt.toISOString()}`);
-  const result = await clearMaturedCommissions(service);
+  let result;
+  try {
+    result = await clearMaturedCommissions(service);
+  } catch (error) {
+    console.error('[cron/clear-affiliate-commissions] clearing failed', error instanceof Error ? error.message : error);
+    return NextResponse.json({ error: 'affiliate_clearing_unavailable' }, { status: 503 });
+  }
   const finishedAt = new Date();
   const clearedAmountRM = result.cleared.reduce((sum, c) => sum + c.amountRM, 0);
   const criticalErrors = result.errors.filter((e) => e.critical).length;
 
-  // Audit trail — counts and total amount, not per-user detail (matches the
-  // other cron routes' "counts only" response shape).
   console.log(
     `[cron/clear-affiliate-commissions] finished=${finishedAt.toISOString()} elapsedMs=${finishedAt.getTime() - startedAt.getTime()} ` +
       `cleared=${result.cleared.length} amountRM=${clearedAmountRM.toFixed(2)} ` +
@@ -56,7 +61,8 @@ export async function POST(request: Request) {
     reversed: result.reversed.length,
     skipped: result.skipped,
     errors: result.errors.length,
+    criticalErrors,
     hasMore: Boolean(result.hasMore),
     busy: Boolean(result.busy),
-  });
+  }, { status: criticalErrors > 0 ? 500 : 200 });
 }

@@ -156,4 +156,17 @@ describe('GET /api/stripe/connect-status', () => {
     expect(mocks.retrieveConnectAccountStatus).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
+
+  it('returns 503 when the user row lookup fails instead of 404', async () => {
+    mocks.maybeSingle.mockResolvedValue({
+      data: null,
+      error: { message: 'database unavailable' },
+    });
+
+    const response = await GET();
+
+    expect(response.status).toBe(503);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'USER_LOOKUP_FAILED' } });
+    expect(mocks.retrieveConnectAccountStatus).not.toHaveBeenCalled();
+  });
 });

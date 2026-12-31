@@ -67,6 +67,18 @@ describe('deriveWithdrawalAvailableActions', () => {
       hasPayoutFailure: true,
       payoutFailureRetryable: true,
       payoutExecutionLocked: true,
+      payoutExecutionClaimedAt: new Date(Date.now() - 20 * 60_000).toISOString(),
     })).toEqual(['reconcile-payout']);
+
+    expect(deriveWithdrawalAvailableActions({
+      status: 'approved',
+      riskLevel: 'low',
+      riskOverridden: false,
+      isSuperAdmin: true,
+      hasPayoutFailure: true,
+      payoutFailureRetryable: true,
+      payoutExecutionLocked: true,
+      payoutExecutionClaimedAt: new Date(Date.now() - 2 * 60_000).toISOString(),
+    })).toEqual([]);
   });
 });

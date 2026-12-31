@@ -2065,6 +2065,7 @@
       "balance": "余额",
       "withdrawals": "提现",
       "transactionHistory": "交易记录",
+      "transactionHistoryError": "无法加载交易记录。",
       "listJoiner": "和",
       "loadFailed": "无法加载{{items}}，您可以重试。",
       "minimumError": "最低提现金额为 RM{{amount}}。",
@@ -2189,7 +2190,8 @@
       "loadingPastWithdrawals": "正在加载历史提现记录…",
       "pastWithdrawalsError": "无法加载历史提现记录。",
       "tryAgainHistory": "重试",
-      "withdrawalsPaused": "商店停权期间不能提现。"
+      "withdrawalsPaused": "商店停权期间不能提现。",
+      "readiness": "提现资格状态"
     },
     "actions": {
       "save": "保存"

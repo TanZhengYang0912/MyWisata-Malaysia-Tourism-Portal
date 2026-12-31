@@ -5,6 +5,7 @@ import { recommendationResubmissionSchema } from '@/lib/recommendations/submissi
 import { CUSTOMER_CAPABILITY } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
 import { reserveGuestRateLimit } from '@/lib/checkout/guest-session';
+import { BUSINESS_TYPE_TO_CATEGORY_SLUG, CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE } from '@/lib/validation/vendor-schemas';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,7 @@ type RecommendationRow = {
   categories: { name: string } | Array<{ name: string }> | null;
   updated_at: string;
   category_id: string | null;
+  business_type: string | null;
   google_place_id: string | null;
   location_name: string | null;
   formatted_address: string | null;
@@ -54,7 +56,7 @@ export async function GET(
 
   const { data, error } = await db
     .from('vendor_recommendations')
-    .select('id,recommender_id,vendor_name,description,why_recommend,status,state,created_at,updated_at,reviewed_at,changes_requested_at,changes_requested_reason,rejection_reason,converted_vendor_id,category_id,google_place_id,location_name,formatted_address,latitude,longitude,contact_phone,contact_email,contact_website,categories(name)')
+    .select('id,recommender_id,vendor_name,description,why_recommend,status,state,created_at,updated_at,reviewed_at,changes_requested_at,changes_requested_reason,rejection_reason,converted_vendor_id,category_id,business_type,google_place_id,location_name,formatted_address,latitude,longitude,contact_phone,contact_email,contact_website,categories(name)')
     .eq('id', id)
     .eq('recommender_id', user.id)
     .maybeSingle();
@@ -122,6 +124,7 @@ export async function GET(
     editable: recommendation.status === 'changes_requested' ? {
       version: recommendation.updated_at,
       categoryId: recommendation.category_id,
+      businessType: recommendation.business_type,
       location: { placeId: recommendation.google_place_id, name: recommendation.location_name ?? '', formattedAddress: recommendation.formatted_address ?? '', latitude: recommendation.latitude, longitude: recommendation.longitude },
       contact: { phone: recommendation.contact_phone, email: recommendation.contact_email, website: recommendation.contact_website },
       images: (images.data ?? []).map((image) => ({ id: image.id, url: `/api/recommendations/images?imageId=${encodeURIComponent(image.id)}` })),
@@ -147,8 +150,22 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const parsed = await parseBody(request, recommendationResubmissionSchema, { maxBytes: 32_768 });
   if (!parsed.ok) return parsed.response;
   const { expectedVersion, retainedImageIds, stagedImageIds, ...value } = parsed.data;
+  const { data: cat, error: catError } = await db
+    .from('categories')
+    .select('slug')
+    .eq('id', value.categoryId)
+    .maybeSingle();
+  if (catError) return apiFail('UPDATE_UNAVAILABLE', 'Unable to verify category right now', 503);
+  if (!cat) return apiFail('VALIDATION_FAILED', 'Selected category was not found.', 422);
+  if (value.businessType && BUSINESS_TYPE_TO_CATEGORY_SLUG[value.businessType] !== cat.slug) {
+    return apiFail('VALIDATION_FAILED', 'Selected business category does not match the marketplace category.', 422);
+  }
+  const effectiveBusinessType = value.businessType
+    ?? (cat.slug in CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE
+      ? CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE[cat.slug as keyof typeof CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE]
+      : null);
   const { data, error } = await db.rpc('resubmit_recommendation', {
-    p_id: id, p_expected_updated_at: expectedVersion, p_data: value,
+    p_id: id, p_expected_updated_at: expectedVersion, p_data: { ...value, businessType: effectiveBusinessType },
     p_retained_image_ids: retainedImageIds, p_staged_image_ids: stagedImageIds,
   });
   if (error) {

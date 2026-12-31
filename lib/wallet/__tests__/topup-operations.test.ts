@@ -139,6 +139,39 @@ describe('wallet top-up operation recovery', () => {
     });
   });
 
+  it('does not expose a late Stripe checkout URL after cancellation won the create race', async () => {
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'prepare_wallet_topup_operation') return { data: makeOperation({ state: 'checking' }), error: null };
+      if (name === 'record_wallet_topup_session') {
+        return {
+          data: makeOperation({
+            state: 'cancelled',
+            stripe_session_id: 'cs_test_wallet_topup',
+            checkout_url: null,
+            reconciliation_required: true,
+          }),
+          error: null,
+        };
+      }
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+
+    const result = await startOrResumeWalletTopUp({
+      ownerUserId: 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb',
+      email: 'customer@example.test',
+      fullName: 'Test Customer',
+      amountSen: 5000,
+      operationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
+    });
+
+    expect(result).toEqual({
+      state: 'cancelled',
+      operationId: 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa',
+      amountSen: 5000,
+    });
+    expect(result).not.toHaveProperty('checkoutUrl');
+  });
+
   it('retrieves a known Stripe session instead of creating another one', async () => {
     mocks.rpc.mockImplementation(async (name: string) => {
       if (name === 'prepare_wallet_topup_operation') {
@@ -158,7 +191,11 @@ describe('wallet top-up operation recovery', () => {
       operationId: 'cccccccc-cccc-4ccc-8ccc-cccccccccccc',
     });
 
-    expect(mocks.sessionsRetrieve).toHaveBeenCalledWith('cs_test_wallet_topup');
+    expect(mocks.sessionsRetrieve).toHaveBeenCalledWith(
+      'cs_test_wallet_topup',
+      undefined,
+      { timeout: 6_000, maxNetworkRetries: 0 },
+    );
     expect(mocks.sessionsCreate).not.toHaveBeenCalled();
     expect(result).toEqual({
       state: 'open',
@@ -257,6 +294,107 @@ describe('wallet top-up operation recovery', () => {
       paidOp.id,
     );
     expect(creditedResult?.state).toBe('credited');
+  });
+
+  it('keeps a brand-new pre-session operation in checking when cancelled within the create window', async () => {
+    const { cancelWalletTopUp } = await import('../topup-operations');
+    const freshOp = makeOperation({
+      state: 'checking',
+      stripe_session_id: null,
+      created_at: new Date(Date.now() - 2_000).toISOString(),
+    });
+
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === 'get_wallet_topup_operation') return { data: freshOp, error: null };
+      if (name === 'update_wallet_topup_provider_state') {
+        return { data: { ...freshOp, state: args.p_state }, error: null };
+      }
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+
+    const result = await cancelWalletTopUp('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', freshOp.id);
+    expect(mocks.rpc).toHaveBeenCalledWith('update_wallet_topup_provider_state', expect.objectContaining({
+      p_operation_id: freshOp.id,
+      p_state: 'checking',
+    }));
+    expect(result).toEqual({
+      state: 'checking',
+      operationId: freshOp.id,
+      amountSen: 5000,
+    });
+  });
+
+  it('preserves paid_pending_credit on transient Stripe retrieve errors', async () => {
+    const { getWalletTopUp } = await import('../topup-operations');
+    const paidPendingOp = makeOperation({
+      state: 'paid_pending_credit',
+      stripe_session_id: 'cs_test_wallet_topup',
+    });
+
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'get_wallet_topup_operation') return { data: paidPendingOp, error: null };
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+    mocks.sessionsRetrieve.mockRejectedValue(new Error('Stripe timeout'));
+
+    const result = await getWalletTopUp('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', paidPendingOp.id);
+    expect(mocks.rpc).not.toHaveBeenCalledWith('update_wallet_topup_provider_state', expect.anything());
+    expect(result).toEqual({
+      state: 'paid_pending_credit',
+      operationId: paidPendingOp.id,
+      amountSen: 5000,
+    });
+  });
+
+  it('refuses to expire a Stripe session in cancelWalletTopUp when metadata mismatches', async () => {
+    const { cancelWalletTopUp } = await import('../topup-operations');
+    const openOp = makeOperation({
+      state: 'open',
+      stripe_session_id: 'cs_test_wallet_topup',
+      checkout_url: checkoutUrl,
+    });
+
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'get_wallet_topup_operation') return { data: openOp, error: null };
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+    mocks.sessionsRetrieve.mockResolvedValue(makeStripeSession({
+      metadata: {
+        payment_kind: 'topup',
+        user_id: '99999999-9999-4999-8999-999999999999',
+        topup_operation_id: openOp.id,
+      },
+    }));
+
+    await expect(cancelWalletTopUp('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', openOp.id))
+      .rejects.toThrow('wallet_topup_provider_session_mismatch');
+    expect(mocks.sessionsExpire).not.toHaveBeenCalled();
+  });
+
+  it('transitions to checking when cancel expires the session but follow-up retrieve fails', async () => {
+    const { cancelWalletTopUp } = await import('../topup-operations');
+    const openOp = makeOperation({
+      state: 'open',
+      stripe_session_id: 'cs_test_wallet_topup',
+      checkout_url: checkoutUrl,
+    });
+    const checkingOp = { ...openOp, state: 'checking', checkout_url: null };
+
+    mocks.rpc.mockImplementation(async (name: string, args: Record<string, unknown>) => {
+      if (name === 'get_wallet_topup_operation') return { data: openOp, error: null };
+      if (name === 'update_wallet_topup_provider_state' && args.p_state === 'checking') {
+        return { data: checkingOp, error: null };
+      }
+      throw new Error(`Unexpected RPC: ${name}`);
+    });
+    mocks.sessionsRetrieve
+      .mockResolvedValueOnce(makeStripeSession({ status: 'open' }))
+      .mockRejectedValueOnce(new Error('Stripe timeout after expire'));
+    mocks.sessionsExpire.mockResolvedValue({ id: 'cs_test_wallet_topup', status: 'expired' });
+
+    const result = await cancelWalletTopUp('bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', openOp.id);
+    expect(mocks.sessionsExpire).toHaveBeenCalledOnce();
+    expect(result?.state).toBe('checking');
   });
 
   it('recognizes restricted live keys (rk_live_) as live mode for wallet top-ups', async () => {

@@ -29,7 +29,8 @@ describe('VendorInviteWizard contract', () => {
     expect(source).toContain("t('invite.fields.businessPhoneOptional')");
     expect(source).toContain('type="radio"');
     expect(source).toContain("name=\"category\"");
-    expect(source).toContain("update('categoryId', category.id)");
+    expect(source).toContain("update('categoryId', parentCategory.id)");
+    expect(source).toContain("update('businessType', businessType)");
     expect(source).toContain("update('outletName', event.target.value)");
   });
 

@@ -28,7 +28,7 @@ BEGIN
     ('app_private.review_campaign_vendor_registration(uuid, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, false, true),
     ('app_private.review_campaign_vendor_registration_with_stall(uuid, text, text, timestamp with time zone, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, false),
     ('app_private.change_campaign_vendor_stall(uuid, timestamp with time zone, text, text)', $r$RAISE EXCEPTION 'self_dealing'$r$, true, false),
-    ('app_private.claim_vendor_recommendation(text, text, text, text, uuid, text, text, text, text, double precision, double precision)', $r$RAISE EXCEPTION 'self_referral'$r$, true, true),
+    ('app_private.claim_vendor_recommendation(text, text, text, text, uuid, text, text, text, text, double precision, double precision, text)', $r$RAISE EXCEPTION 'self_referral'$r$, true, true),
     ('app_private.resubmit_vendor_event_promotion(uuid, text, text, date, date, text)', $r$RAISE EXCEPTION 'payment_in_progress'$r$, true, true),
     ('app_private.pay_vendor_event_promotion_from_wallet(uuid)', $r$v.status = 'approved'$r$, true, true),
     ('app_private.save_event_pickup_slot(uuid, uuid, date, time without time zone, time without time zone, integer)', $r$v.status = 'approved'$r$, true, true),

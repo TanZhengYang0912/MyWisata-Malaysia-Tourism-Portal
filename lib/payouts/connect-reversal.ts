@@ -23,6 +23,7 @@ export type VerifiedConnectSnapshot =
  * validates currency/amount before allowing settlement or manual reconciliation.
  */
 export async function retrieveStripeConnectSnapshot(input: {
+  withdrawalId?: string;
   amountSen: number;
   stripeAccountId: string | null;
   stripeTransferId: string | null;
@@ -34,6 +35,21 @@ export async function retrieveStripeConnectSnapshot(input: {
   try {
     if (input.stripeTransferId) {
       transfer = await stripe.transfers.retrieve(input.stripeTransferId);
+      const transferAmountOk = typeof transfer.amount === 'number' && transfer.amount === input.amountSen;
+      const transferCurrencyOk = typeof transfer.currency === 'string' && transfer.currency.toLowerCase() === 'myr';
+      const transferDestinationOk = !input.stripeAccountId
+        || (typeof transfer.destination === 'string' && transfer.destination === input.stripeAccountId);
+      const transferMetadataOk = !input.withdrawalId
+        || !transfer.metadata?.withdrawal_id
+        || transfer.metadata.withdrawal_id === input.withdrawalId;
+      if (!transferAmountOk || !transferCurrencyOk || !transferDestinationOk || !transferMetadataOk) {
+        return {
+          ok: false,
+          code: 'PROVIDER_MISMATCH',
+          message: 'Stripe transfer details do not match this withdrawal request.',
+          status: 409,
+        };
+      }
     }
     if (input.stripePayoutId) {
       if (!input.stripeAccountId) {
@@ -51,11 +67,14 @@ export async function retrieveStripeConnectSnapshot(input: {
       );
       const currencyOk = typeof payout.currency === 'string' && payout.currency.toLowerCase() === 'myr';
       const amountOk = typeof payout.amount === 'number' && payout.amount === input.amountSen;
-      if (!currencyOk || !amountOk) {
+      const payoutMetadataOk = !input.withdrawalId
+        || !payout.metadata?.withdrawal_id
+        || payout.metadata.withdrawal_id === input.withdrawalId;
+      if (!currencyOk || !amountOk || !payoutMetadataOk) {
         return {
           ok: false,
           code: 'PROVIDER_MISMATCH',
-          message: 'Stripe payout amount or currency does not match this withdrawal request.',
+          message: 'Stripe payout amount, currency, or reference does not match this withdrawal request.',
           status: 409,
         };
       }
@@ -87,7 +106,7 @@ export async function queueTakenBackPayout(
   input: { withdrawalId: string; payoutId: string; amountSen: number; stripeAccountId: string | null; transfer: Stripe.Transfer | null },
 ): Promise<boolean> {
   const { error } = await db.rpc('enqueue_connect_payout_recovery_event', {
-    p_kind: 'unmatched_payout_event',
+    p_kind: 'paid_transfer_reversed',
     p_provider_event_id: `partial-reversal:${input.payoutId}`,
     p_provider_payout_id: input.payoutId,
     p_stripe_transfer_id: input.transfer?.id ?? null,
@@ -153,7 +172,15 @@ export async function reverseConnectTransferForFailedPayout(
   payoutId: string,
   requestId: string,
 ): Promise<boolean> {
-  if (!transferId || typeof stripe.transfers?.createReversal !== 'function') return true;
+  if (!transferId) return true;
+  if (typeof stripe.transfers?.createReversal !== 'function') {
+    log('error', '[connect-reversal] stripe transfers.createReversal unavailable', {
+      requestId,
+      withdrawalId,
+      transferId,
+    });
+    return false;
+  }
   try {
     if (typeof stripe.transfers?.retrieve === 'function') {
       const existing = await stripe.transfers.retrieve(transferId);

@@ -24,7 +24,7 @@ function order(data: unknown, error: unknown = null) {
 }
 
 const post = () => POST(new Request('http://localhost/api/checkout/attribute', {
-  method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ orderId: ORDER_ID }),
+  method: 'POST', headers: { 'content-type': 'application/json', origin: 'http://localhost' }, body: JSON.stringify({ orderId: ORDER_ID }),
 }));
 
 describe('POST /api/checkout/attribute', () => {
@@ -47,12 +47,20 @@ describe('POST /api/checkout/attribute', () => {
 
   it.each([
     ['is not visible', null, null],
-    ['cannot be read', null, { message: 'read failed' }],
     ['is readable but belongs to someone else', { id: ORDER_ID, user_id: 'another-user' }, null],
   ])('answers 404 and runs no effect when the order %s', async (_label, data, error) => {
     order(data, error);
 
     expect((await post()).status).toBe(404);
+    expect(mocks.stamp).not.toHaveBeenCalled();
+    expect(mocks.settle).not.toHaveBeenCalled();
+    expect(mocks.effects).not.toHaveBeenCalled();
+  });
+
+  it('answers 503 and runs no effect when the order lookup fails', async () => {
+    order(null, { message: 'read failed' });
+
+    expect((await post()).status).toBe(503);
     expect(mocks.stamp).not.toHaveBeenCalled();
     expect(mocks.settle).not.toHaveBeenCalled();
     expect(mocks.effects).not.toHaveBeenCalled();

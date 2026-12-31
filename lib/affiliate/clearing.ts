@@ -125,20 +125,28 @@ async function processAttribution(
   maturedBefore: string | null = null,
 ): Promise<void> {
   try {
-    const { data: click } = await service
+    const { data: click, error: clickError } = await service
       .from('affiliate_clicks')
       .select('link_id')
       .eq('id', attribution.click_id)
       .maybeSingle();
+    if (clickError) {
+      result.errors.push({ attributionId: attribution.id, error: `click lookup unavailable: ${clickError.message}`, critical: true });
+      return;
+    }
     if (!click) {
       result.errors.push({ attributionId: attribution.id, error: 'click not found' });
       return;
     }
-    const { data: link } = await service
+    const { data: link, error: linkError } = await service
       .from('affiliate_links')
       .select('user_id')
       .eq('id', click.link_id)
       .maybeSingle();
+    if (linkError) {
+      result.errors.push({ attributionId: attribution.id, error: `link lookup unavailable: ${linkError.message}`, critical: true });
+      return;
+    }
     if (!link) {
       result.errors.push({ attributionId: attribution.id, error: 'link not found' });
       return;
@@ -246,9 +254,23 @@ export async function clearMaturedCommissions(
     const candidates = batch.data as AttributionCandidate[];
     for (const attribution of candidates) await processAttribution(service, attribution, result, maturedBefore);
 
-    const complete = candidates.length < batchSize;
+    const hadCriticalErrors = result.errors.some((e) => e.critical);
+    const complete = !hadCriticalErrors && candidates.length < batchSize;
     const last = candidates.at(-1);
-    const releaseLease = complete || batchNumber === maxBatchesPerRun - 1;
+    const releaseLease = complete || hadCriticalErrors || batchNumber === maxBatchesPerRun - 1;
+    if (hadCriticalErrors) {
+      // Do not advance the cursor past rows that suffered transient lookup/settlement failures.
+      await service.rpc('advance_affiliate_job', {
+        p_scope: scope,
+        p_token: leaseToken,
+        p_created_at: null,
+        p_id: null,
+        p_complete: false,
+        p_release_lease: true,
+      });
+      result.hasMore = true;
+      return result;
+    }
     const advanced = await service.rpc('advance_affiliate_job', {
       p_scope: scope,
       p_token: leaseToken,

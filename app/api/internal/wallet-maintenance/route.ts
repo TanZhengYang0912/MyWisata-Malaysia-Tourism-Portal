@@ -1,3 +1,4 @@
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 import { clearMaturedRecommendationRewards } from '@/lib/recommendations/reward-clearing';
 import { notifyRewardClearingBatch } from '@/lib/recommendations/notify-reward';
@@ -18,8 +19,10 @@ function currentMalaysiaMonthStart(now = new Date()) {
 export async function POST(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) return apiFail('MAINTENANCE_NOT_CONFIGURED', 'Maintenance secret is not configured', 503);
-  const supplied = request.headers.get('authorization')?.replace(/^Bearer\s+/i, '') ?? request.headers.get('x-cron-secret');
-  if (!supplied || supplied !== expected) return apiFail('UNAUTHORIZED', 'Invalid maintenance secret', 401);
+  const authHeader = request.headers.get('authorization');
+  const legacySecret = request.headers.get('x-cron-secret');
+  const candidateHeader = authHeader ?? (legacySecret ? `Bearer ${legacySecret}` : null);
+  if (!isValidCronAuth(candidateHeader, expected)) return apiFail('UNAUTHORIZED', 'Invalid maintenance secret', 401);
 
   const service = createServiceClient();
   const now = new Date();
@@ -36,7 +39,7 @@ export async function POST(request: Request) {
     return apiFail('REWARD_CLEARANCE_FAILED', 'Unable to clear matured rewards', 500);
   }
 
-  let vendorSettlements: unknown;
+  let vendorSettlements: Awaited<ReturnType<typeof runVendorSettlementMaintenance>>;
   try {
     vendorSettlements = await runVendorSettlementMaintenance(service);
   } catch (error) {
@@ -54,6 +57,20 @@ export async function POST(request: Request) {
     financialOperationsHealth = await getFinancialOperationsHealth();
   } catch {
     financialOperationsHealth = { availability: 'unavailable', unavailableReasons: ['financial_operations_health_unavailable'] };
+  }
+  const settlementFailures = 'failed' in vendorSettlements && typeof vendorSettlements.failed === 'number'
+    ? vendorSettlements.failed
+    : 0;
+  if (settlementFailures > 0) {
+    console.error('[wallet-maintenance] vendor settlement maintenance completed with failures', {
+      periodStart,
+      failed: settlementFailures,
+    });
+    return apiFail('SETTLEMENT_MAINTENANCE_PARTIAL_FAILURE', 'Vendor settlement maintenance had failed items', 500, {
+      periodStart,
+      escalated: Number(escalated ?? 0),
+      vendorSettlements,
+    });
   }
   return apiOk({ periodStart, escalated: Number(escalated ?? 0), rewardsCleared, vendorSettlements, report, financialOperationsHealth });
 }

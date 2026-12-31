@@ -122,13 +122,13 @@ describe('POST /api/admin/withdrawals/:id/fraud-override', () => {
     expect(res.status).toBe(409);
   });
 
-  it('returns 409 when approver tries to override their own withdrawal (self-dealing)', async () => {
+  it('returns 403 when approver tries to override their own withdrawal (self-dealing)', async () => {
     mocks.rpc.mockResolvedValue({
       data: null,
       error: { message: 'self_dealing' },
     });
     const res = await POST(request({ reason: 'Manually reviewed and confirmed legitimate.' }), params());
-    expect(res.status).toBe(409);
+    expect(res.status).toBe(403);
     const body = await res.json();
     expect(JSON.stringify(body)).toMatch(/SELF_DEALING/i);
   });

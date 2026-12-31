@@ -49,13 +49,19 @@ export async function getOrderMoneyReconciliation(
     totals: { grossSen: 0, platformFeeSen: 0, vendorNetSen: 0, affiliatePayoutSen: 0, recommendationPayoutSen: 0, platformNetSen: 0, negativeOrders: 0 },
   };
 
+  const MAX_RECONCILIATION_ROWS = 5000;
   const { data: settlements, error } = await service
     .from('order_settlements')
     .select('order_id, gross_sen, platform_fee_sen, vendor_net_sen, reversed_amount_sen, orders!inner(display_id, status, paid_at, created_at)')
     .gte('orders.created_at', range.fromISO)
     .lt('orders.created_at', range.toISO)
-    .limit(5000);
-  if (error || !settlements) return empty;
+    .limit(MAX_RECONCILIATION_ROWS + 1);
+  if (error || !settlements) {
+    throw new Error(`order_settlements_query_failed: ${error?.message ?? 'missing_data'}`);
+  }
+  if (settlements.length > MAX_RECONCILIATION_ROWS) {
+    throw new Error('order_settlements_limit_exceeded');
+  }
 
   type SRow = {
     order_id: string;
@@ -70,10 +76,12 @@ export async function getOrderMoneyReconciliation(
 
   const orderIds = [...new Set(rows.map((r) => r.order_id))];
 
-  const [{ data: affRows }, { data: recRows }] = await Promise.all([
+  const [{ data: affRows, error: affError }, { data: recRows, error: recError }] = await Promise.all([
     service.from('affiliate_attributions').select('order_id, commission_amount, status').in('order_id', orderIds),
     service.from('recommendation_commissions').select('order_id, amount, status').in('order_id', orderIds),
   ]);
+  if (affError) throw new Error(`affiliate_attributions_query_failed: ${affError.message}`);
+  if (recError) throw new Error(`recommendation_commissions_query_failed: ${recError.message}`);
 
   const affByOrder = new Map<string, number>();
   for (const a of (affRows ?? []) as { order_id: string; commission_amount: number | string; status: string }[]) {
@@ -185,7 +193,10 @@ export async function getIndeterminateToyyibPayPayments(
     .is('provider_payment_id', null)
     .order('provider_create_attempted_at', { ascending: true })
     .limit(50);
-  if (error || !Array.isArray(rows)) return [];
+  if (error) {
+    throw new Error(`indeterminate_toyyibpay_query_failed: ${error.message}`);
+  }
+  if (!Array.isArray(rows)) return [];
   return rows.map((row) => {
     const order = Array.isArray(row.orders) ? row.orders[0] : row.orders;
     const session = order && typeof order === 'object' && 'checkout_sessions' in order

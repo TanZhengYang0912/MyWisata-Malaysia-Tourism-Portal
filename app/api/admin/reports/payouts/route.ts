@@ -19,5 +19,7 @@ export async function GET(request: Request) {
   const service = createServiceClient();
   const { data, error } = await service.rpc('generate_monthly_payout_report', { p_period_start: periodStart, p_generated_by: 'super_admin' });
   if (error) return apiFail('REPORT_LOAD_FAILED', 'Unable to load payout report', 500);
-  return apiOk(data);
+  const res = apiOk(data);
+  res.headers.set('Cache-Control', 'private, no-store');
+  return res;
 }

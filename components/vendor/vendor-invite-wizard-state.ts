@@ -10,6 +10,7 @@ export type VendorInviteDraft = {
   ownerFullName?: string;
   description: string;
   categoryId: string;
+  businessType?: string;
   outletName: string;
   contactEmail: string;
   contactPhone: string;
@@ -41,6 +42,7 @@ export function draftFromVendorInvitePreview(preview: VendorInvitePreview): Vend
     ownerFullName: '',
     description: preview.prefill.description,
     categoryId: preview.prefill.categoryId,
+    businessType: preview.prefill.businessType,
     outletName: preview.prefill.outletName,
     contactEmail: preview.prefill.contactEmail ?? '',
     contactPhone: preview.prefill.contactPhone ?? '',

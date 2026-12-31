@@ -123,7 +123,7 @@ it('deactivates dangling unpaid ToyyibPay bills for cancelled/failed orders', as
   expect(stampUpdate.update).toHaveBeenCalled();
 });
 
-it('rotates unavailable ToyyibPay bills within 24h without starving queue and retires >24h expired bills', async () => {
+it('rotates unavailable ToyyibPay bills without stamping provider_session_expired_at', async () => {
   function queryBuilder(result: unknown) {
     const terminal = Promise.resolve({ data: result, error: null });
     const b: Record<string, ReturnType<typeof vi.fn>> = {};
@@ -168,8 +168,5 @@ it('rotates unavailable ToyyibPay bills within 24h without starving queue and re
   expect(response.status).toBe(200);
   await expect(response.json()).resolves.toEqual({ expired: 3, pickupsOpened: 2, pickupsClosed: 1 });
   expect(rotateUpdate.update).toHaveBeenCalledWith({ updated_at: expect.any(String) });
-  expect(retireUpdate.update).toHaveBeenCalledWith({
-    provider_session_expired_at: expect.any(String),
-    updated_at: expect.any(String),
-  });
+  expect(retireUpdate.update).toHaveBeenCalledWith({ updated_at: expect.any(String) });
 });

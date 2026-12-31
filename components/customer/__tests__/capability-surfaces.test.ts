@@ -14,7 +14,7 @@ describe("progressive capability surfaces", () => {
     expect(checkout).not.toContain("if (!checkoutAllowed) gate(");
     expect(checkout).not.toContain("if (!checkoutAllowed) {\n    return <EmptyState");
     expect(checkout).toContain("gate(CUSTOMER_CAPABILITY.CHECKOUT");
-    expect(checkout).toContain("gate.handleResponse(prepareResponse");
+    expect(checkout).toContain("gate.handleResponse(response");
   });
 
   it("asks for basic-AI capability only when recommendations are requested", () => {

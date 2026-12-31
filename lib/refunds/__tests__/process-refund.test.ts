@@ -17,7 +17,11 @@ type Payment = { method: string; provider: string; provider_payment_id: string |
 /** A service-client stub that records updates per table. */
 function serviceStub(refund: Record<string, unknown> | null, queued: { id: string }[] = []) {
   const updates: Array<{ table: string; values: Record<string, unknown> }> = [];
-  const rpc = vi.fn(async (_name: string, _params?: unknown): Promise<{ data: unknown; error: unknown }> => ({ data: { status: 'processed' }, error: null }));
+  const rpc = vi.fn(async (name: string, _params?: unknown): Promise<{ data: unknown; error: unknown }> => (
+    name === 'claim_queued_event_refunds'
+      ? { data: queued, error: null }
+      : { data: { status: 'processed' }, error: null }
+  ));
   const from = vi.fn((table: string) => {
     const builder: Record<string, unknown> = {};
     const result = table === 'refunds' ? { data: refund, error: null } : { data: null, error: null };
@@ -172,6 +176,24 @@ describe('processRefund', () => {
     expect(result).toMatchObject({ ok: false, code: 'INVALID_STATE' });
     expect(mocks.refundsCreate).not.toHaveBeenCalled();
   });
+
+  it('preserves review claim when stripe.refunds.create throws after invocation', async () => {
+    const { service } = serviceStub(refundRow({ method: 'stripe_card', provider: 'stripe', provider_payment_id: 'cs_1' }));
+    mocks.refundsCreate.mockRejectedValueOnce(new Error('network_timeout'));
+    const result = await processRefund({ service, walletDb: service, refundId: 'refund-1', actorId: 'admin-1' });
+    expect(result).toMatchObject({ ok: false, status: 502, preserveReviewClaim: true });
+  });
+
+  it('preserves review claim when recording Stripe refund outcome fails', async () => {
+    const { service, rpc } = serviceStub(refundRow({ method: 'stripe_card', provider: 'stripe', provider_payment_id: 'cs_1' }));
+    rpc.mockImplementation(async (name: string) => (
+      name === 'record_order_refund_provider_outcome'
+        ? { data: null, error: { message: 'db_write_failed' } }
+        : { data: null, error: null }
+    ));
+    const result = await processRefund({ service, walletDb: service, refundId: 'refund-1', actorId: 'admin-1' });
+    expect(result).toMatchObject({ ok: false, status: 409, preserveReviewClaim: true });
+  });
 });
 
 describe('processQueuedEventRefunds', () => {
@@ -192,7 +214,11 @@ describe('processQueuedEventRefunds', () => {
 
 it('does not count an accepted provider request as completed reimbursement', async () => {
   const { service, rpc } = serviceStub(refundRow({ method: 'stripe_card', provider: 'stripe', provider_payment_id: 'cs_1' }), [{ id: 'refund-1' }]);
-  rpc.mockResolvedValue({ data: { status: 'approved' }, error: null });
+  rpc.mockImplementation(async (name: string) => (
+    name === 'claim_queued_event_refunds'
+      ? { data: [{ id: 'refund-1' }], error: null }
+      : { data: { status: 'approved' }, error: null }
+  ));
   mocks.retrieve.mockResolvedValue({ payment_intent: 'pi_1' });
   mocks.refundsCreate.mockResolvedValue({ id: 're_1', status: 'pending', amount: 1500, currency: 'myr' });
   const result = await processQueuedEventRefunds(service);

@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { runEventOperationalJob } from '@/lib/events/operational-job';
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
@@ -29,22 +30,39 @@ async function expireDanglingStripeSessions(service: ReturnType<typeof createSer
   const { stripe } = await import('@/lib/stripe');
   let expiredCount = 0;
   for (const row of candidates) {
+    const rotateStripeRow = async () => {
+      const { error: rotateError } = await service
+        .from('payments')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', row.id);
+      if (rotateError) {
+        log('warn', '[cron/expire-checkout-sessions] failed to rotate Stripe retry timestamp', {
+          paymentId: row.id,
+          error: rotateError.message,
+        });
+      }
+    };
     const providerPaymentId = typeof row.provider_payment_id === 'string' ? row.provider_payment_id : '';
-    if (!STRIPE_SESSION_ID_PATTERN.test(providerPaymentId)) continue;
+    if (!STRIPE_SESSION_ID_PATTERN.test(providerPaymentId)) {
+      await rotateStripeRow();
+      continue;
+    }
     try {
-      const session = await stripe.checkout.sessions.retrieve(providerPaymentId);
+      const session = await stripe.checkout.sessions.retrieve(providerPaymentId, undefined, { timeout: 6_000, maxNetworkRetries: 0 });
       if (Boolean(session.livemode) !== isStripeLiveDeployment()) {
         log('warn', '[cron/expire-checkout-sessions] Stripe session livemode mismatch', { paymentId: row.id });
+        await rotateStripeRow();
         continue;
       }
       if (session.payment_status === 'paid' || session.status === 'complete') {
         const checkoutSessionId = session.metadata?.checkout_session_id;
         if (
-          typeof checkoutSessionId === 'string'
+          session.payment_status === 'paid'
+          && typeof checkoutSessionId === 'string'
           && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(checkoutSessionId)
           && typeof session.amount_total === 'number'
           && session.amount_total > 0
-          && session.currency
+          && session.currency?.toUpperCase() === 'MYR'
         ) {
           const { error: envError } = await service.rpc('mark_checkout_payment_environment', {
             p_checkout_session_id: checkoutSessionId,
@@ -53,6 +71,7 @@ async function expireDanglingStripeSessions(service: ReturnType<typeof createSer
           });
           if (envError) {
             log('warn', '[cron/expire-checkout-sessions] failed to mark Stripe environment for paid session', { paymentId: row.id, error: envError.message });
+            await rotateStripeRow();
             continue;
           }
           const { error: settleError } = await service.rpc('settle_provider_checkout', {
@@ -73,35 +92,43 @@ async function expireDanglingStripeSessions(service: ReturnType<typeof createSer
           });
           if (settleError) {
             log('warn', '[cron/expire-checkout-sessions] failed to settle paid Stripe session', { paymentId: row.id, error: settleError.message });
+            await rotateStripeRow();
             continue;
           }
         }
         const stampedAt = new Date().toISOString();
-        await service
+        const { error: stampError } = await service
           .from('payments')
           .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
           .eq('id', row.id);
+        if (stampError) {
+          log('warn', '[cron/expire-checkout-sessions] failed to stamp paid Stripe session', { paymentId: row.id, error: stampError.message });
+        }
         log('warn', '[cron/expire-checkout-sessions] cancelled/failed payment has paid Stripe session', {
           paymentId: row.id,
         });
         continue;
       }
       if (session.status === 'open') {
-        await stripe.checkout.sessions.expire(providerPaymentId);
+        await stripe.checkout.sessions.expire(providerPaymentId, undefined, { timeout: 6_000, maxNetworkRetries: 0 });
         expiredCount += 1;
       }
       if (session.status === 'open' || session.status === 'expired') {
         const stampedAt = new Date().toISOString();
-        await service
+        const { error: stampError } = await service
           .from('payments')
           .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
           .eq('id', row.id);
+        if (stampError) {
+          log('warn', '[cron/expire-checkout-sessions] failed to stamp expired Stripe session', { paymentId: row.id, error: stampError.message });
+        }
       }
     } catch (err) {
       log('warn', '[cron/expire-checkout-sessions] stripe session expiry failed', {
         paymentId: row.id,
         error: err instanceof Error ? err.message : String(err),
       });
+      await rotateStripeRow();
     }
   }
   return expiredCount;
@@ -127,17 +154,36 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
   const orderIds = [...new Set(candidates.map((row) => row.order_id).filter((id): id is string => typeof id === 'string'))];
   const { data: checkouts, error: checkoutError } = await service
     .from('checkout_sessions')
-    .select('id,order_id,currency,total_amount,expires_at')
-    .in('order_id', orderIds);
+    .select('id,order_id,currency,total_amount,expires_at,created_at')
+    .in('order_id', orderIds)
+    .order('created_at', { ascending: false });
   if (checkoutError || !Array.isArray(checkouts)) return 0;
-  const checkoutsByOrder = new Map(checkouts.map((c) => [c.order_id, c]));
+  const checkoutsByOrder = new Map<string, (typeof checkouts)[number][]>();
+  for (const c of checkouts) {
+    const existing = checkoutsByOrder.get(c.order_id);
+    if (existing) existing.push(c);
+    else checkoutsByOrder.set(c.order_id, [c]);
+  }
 
   let expiredCount = 0;
   for (const row of candidates) {
     const billCode = typeof row.provider_payment_id === 'string' ? row.provider_payment_id : '';
-    const checkout = typeof row.order_id === 'string' ? checkoutsByOrder.get(row.order_id) : undefined;
+    const orderCheckouts = typeof row.order_id === 'string' ? (checkoutsByOrder.get(row.order_id) ?? []) : [];
     const expectedAmountSen = Math.round(Number(row.amount) * 100);
+    const checkout = orderCheckouts.find((c) => Math.round(Number(c.total_amount) * 100) === expectedAmountSen) ?? orderCheckouts[0];
     const checkoutAmountSen = checkout ? Math.round(Number(checkout.total_amount) * 100) : 0;
+    const rotateToyyibPayRow = async () => {
+      const { error: rotateError } = await service
+        .from('payments')
+        .update({ updated_at: new Date().toISOString() })
+        .eq('id', row.id);
+      if (rotateError) {
+        log('warn', '[cron/expire-checkout-sessions] failed to touch ToyyibPay retry timestamp', {
+          paymentId: row.id,
+          error: rotateError.message,
+        });
+      }
+    };
     if (
       !TOYYIBPAY_BILL_CODE_PATTERN.test(billCode)
       || !checkout
@@ -146,6 +192,7 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
       || expectedAmountSen <= 0
       || checkoutAmountSen !== expectedAmountSen
     ) {
+      await rotateToyyibPayRow();
       continue;
     }
 
@@ -157,9 +204,11 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
           || evidence.amountSen !== expectedAmountSen
           || !/^[A-Za-z0-9_-]{1,243}$/.test(evidence.providerEventReference)
         ) {
+          await rotateToyyibPayRow();
           continue;
         }
         if (evidence.status === 'pending') {
+          await rotateToyyibPayRow();
           continue;
         }
         if (evidence.status === 'succeeded') {
@@ -174,6 +223,7 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
                 paymentId: row.id,
                 error: envError.message,
               });
+              await rotateToyyibPayRow();
               continue;
             }
           }
@@ -198,6 +248,7 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
               paymentId: row.id,
               error: settleError.message,
             });
+            await rotateToyyibPayRow();
             continue;
           }
           await stampProviderSessionExpired(service, row.id);
@@ -217,19 +268,20 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
           ? new Date(checkout.expires_at).getTime()
           : Number.NaN;
         if (!Number.isNaN(expiresAtMs) && Date.now() - expiresAtMs > TOYYIBPAY_RECONCILE_HORIZON_MS) {
-          await stampProviderSessionExpired(service, row.id);
-        } else {
-          await service
-            .from('payments')
-            .update({ updated_at: new Date().toISOString() })
-            .eq('id', row.id);
+          log('error', '[cron/expire-checkout-sessions] ToyyibPay bill still unclosed past 24h horizon', {
+            paymentId: row.id,
+            billCode,
+            deactivated,
+          });
         }
+        await rotateToyyibPayRow();
       }
     } catch (err) {
       log('warn', '[cron/expire-checkout-sessions] ToyyibPay bill deactivation failed', {
         paymentId: row.id,
         error: err instanceof Error ? err.message : String(err),
       });
+      await rotateToyyibPayRow();
     }
   }
   return expiredCount;
@@ -238,7 +290,7 @@ async function expireDanglingToyyibPayBills(service: ReturnType<typeof createSer
 export async function GET(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) return NextResponse.json({ error: 'cron_not_configured' }, { status: 503 });
-  if (request.headers.get('authorization') !== `Bearer ${expected}`) {
+  if (!isValidCronAuth(request.headers.get('authorization'), expected)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 

@@ -357,7 +357,7 @@ export async function POST(request: Request, { params }: RouteContext) {
       return unavailable('processing');
     }
     if (stripeSession.status === 'expired') {
-      return finalizeExpiredCheckout(service, session.id);
+      return finalizeExpiredCheckout(service, session.id, typeof payment.id === 'string' ? payment.id : null);
     }
     if (stripeSession.status !== 'open' || stripeSession.payment_status !== 'unpaid') return unavailable('unsupported');
 
@@ -367,7 +367,7 @@ export async function POST(request: Request, { params }: RouteContext) {
 
     try {
       await stripe.checkout.sessions.expire(payment.provider_payment_id);
-      return finalizeExpiredCheckout(service, session.id);
+      return finalizeExpiredCheckout(service, session.id, typeof payment.id === 'string' ? payment.id : null);
     } catch {
       // A payment can complete between retrieval and expiration. Re-read Stripe
       // before allowing a retry so the user is never encouraged to pay twice.
@@ -377,7 +377,7 @@ export async function POST(request: Request, { params }: RouteContext) {
           return unavailable('processing');
         }
         if (latestSession.status === 'expired') {
-          return finalizeExpiredCheckout(service, session.id);
+          return finalizeExpiredCheckout(service, session.id, typeof payment.id === 'string' ? payment.id : null);
         }
       } catch {
         // Fall through to the stable unavailable response.

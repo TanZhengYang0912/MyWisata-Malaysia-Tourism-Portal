@@ -2,6 +2,14 @@
 
 import type { VendorInvitePreview } from '@/lib/recommendations/vendor-invite-preview';
 import type { VendorInviteDraft } from '@/components/vendor/vendor-invite-wizard-state';
+import {
+  BUSINESS_TYPE_TO_CATEGORY_SLUG,
+  CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE,
+  isVendorBusinessType,
+  VENDOR_BUSINESS_TYPE_OPTION_KEYS,
+  VENDOR_BUSINESS_TYPES,
+  type VendorBusinessType,
+} from '@/lib/validation/vendor-schemas';
 import { useTranslation } from 'react-i18next';
 
 type VendorInviteDetailsStepProps = {
@@ -17,6 +25,12 @@ export function VendorInviteDetailsStep({ preview, draft, update, onContinue }: 
   const { t } = useTranslation('vendor');
   // Event vendors sell only at events: no category, and no outlet of their own.
   const isEvent = preview.vendorKind === 'event';
+  const fallbackCategory = preview.categories.find((category) => category.id === draft.categoryId);
+  const selectedBusinessType = isVendorBusinessType(draft.businessType)
+    ? draft.businessType
+    : fallbackCategory && fallbackCategory.slug in CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE
+      ? CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE[fallbackCategory.slug as keyof typeof CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE]
+      : '';
   function submit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
     onContinue();
@@ -42,12 +56,30 @@ export function VendorInviteDetailsStep({ preview, draft, update, onContinue }: 
           {!isEvent && <fieldset>
             <legend className="text-sm font-semibold text-foreground">{t('invite.fields.category')}</legend>
             <div className="mt-2 grid gap-2 sm:grid-cols-2">
-              {preview.categories.map((category) => (
-                <label key={category.id} className={`cursor-pointer rounded-xl border p-3 text-sm font-semibold transition-colors ${category.id === draft.categoryId ? 'border-primary bg-primary/[0.06] text-primary' : 'border-border bg-background text-foreground hover:bg-secondary'}`}>
-                  <input type="radio" name="category" value={category.id} checked={category.id === draft.categoryId} onChange={() => update('categoryId', category.id)} className="peer sr-only" />
-                  <span className="block rounded-lg peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2">{category.name}</span>
-                </label>
-              ))}
+              {VENDOR_BUSINESS_TYPES.map((businessType: VendorBusinessType) => {
+                const parentSlug = BUSINESS_TYPE_TO_CATEGORY_SLUG[businessType];
+                const parentCategory = preview.categories.find((category) => category.slug === parentSlug);
+                const checked = selectedBusinessType === businessType;
+                return (
+                  <label key={businessType} className={`rounded-xl border p-3 text-sm font-semibold transition-colors ${parentCategory ? 'cursor-pointer' : 'cursor-not-allowed opacity-50'} ${checked ? 'border-primary bg-primary/[0.06] text-primary' : 'border-border bg-background text-foreground hover:bg-secondary'}`}>
+                    <input
+                      type="radio"
+                      name="category"
+                      value={businessType}
+                      checked={checked}
+                      required
+                      disabled={!parentCategory}
+                      onChange={() => {
+                        if (!parentCategory) return;
+                        update('businessType', businessType);
+                        update('categoryId', parentCategory.id);
+                      }}
+                      className="peer sr-only"
+                    />
+                    <span className="block rounded-lg peer-focus-visible:ring-2 peer-focus-visible:ring-primary peer-focus-visible:ring-offset-2">{t(VENDOR_BUSINESS_TYPE_OPTION_KEYS[businessType])}</span>
+                  </label>
+                );
+              })}
             </div>
           </fieldset>}
         </div>

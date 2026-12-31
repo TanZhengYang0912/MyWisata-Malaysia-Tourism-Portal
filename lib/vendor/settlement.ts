@@ -82,16 +82,38 @@ export async function getVendorSettlements(
   service: SupabaseClient,
   vendorId: string,
 ): Promise<VendorSettlements> {
-  const { data, error } = await readAllRows<Row>((from, to) => service
+  let dbTotals: VendorSettlements['totals'] | null = null;
+  if (typeof service.rpc === 'function') {
+    const { data: agg, error: aggError } = await service.rpc('get_vendor_settlement_totals', { p_vendor_id: vendorId });
+    if (!aggError && agg && typeof agg === 'object') {
+      const parsedAgg = agg as { pendingSen?: unknown; clearedSen?: unknown; lifetimePlatformFeesSen?: unknown };
+      if (
+        parsedAgg.pendingSen !== undefined
+        && parsedAgg.clearedSen !== undefined
+        && parsedAgg.lifetimePlatformFeesSen !== undefined
+      ) {
+        dbTotals = {
+          pendingSen: Number(parsedAgg.pendingSen),
+          clearedSen: Number(parsedAgg.clearedSen),
+          lifetimePlatformFeesSen: Number(parsedAgg.lifetimePlatformFeesSen),
+        };
+      }
+    }
+  }
+
+  const baseQuery = () => service
     .from('order_settlements')
     .select('id, order_id, gross_sen, platform_fee_sen, vendor_net_sen, platform_rate, fee_type, fee_source, fee_per_item_sen, item_count, base_fee_sen, status, is_simulated, hold_until, reversed_amount_sen, created_at, orders(display_id)')
     .eq('vendor_id', vendorId)
     .order('created_at', { ascending: false })
-    .order('id')
-    .range(from, to));
+    .order('id');
+  // When totals came from Postgres aggregation, fetch only the latest bounded page of rows.
+  const { data, error } = dbTotals
+    ? await baseQuery().limit(200)
+    : await readAllRows<Row>((from, to) => baseQuery().range(from, to));
 
   if (error || !data) throw new Error(`vendor settlements unavailable: ${error?.message ?? 'no data'}`);
-  const rows = data;
+  const rows = data as Row[];
 
   const settlements: VendorSettlementRow[] = rows.map((row) => {
     const status = row.status === 'confirmed' || row.status === 'reversed' ? row.status : 'pending';
@@ -116,7 +138,7 @@ export async function getVendorSettlements(
   });
 
   const netFor = (r: Row) => Number(r.vendor_net_sen) - Number(r.reversed_amount_sen);
-  const totals = {
+  const totals = dbTotals ?? {
     pendingSen: rows.filter((r) => r.status === 'pending' && !r.is_simulated).reduce((s, r) => add(s, netFor(r)), 0),
     clearedSen: rows.filter((r) => r.status === 'confirmed' && !r.is_simulated).reduce((s, r) => add(s, netFor(r)), 0),
     lifetimePlatformFeesSen: rows.filter((r) => r.status !== 'reversed' && !r.is_simulated).reduce((s, r) => add(s, Number(r.platform_fee_sen)), 0),
@@ -139,6 +161,23 @@ export async function settleOrderVendorEarnings(service: SupabaseClient, orderId
   } catch (err) {
     console.error('[vendor-settlement] settle threw', orderId, err instanceof Error ? err.message : err);
     return false;
+  }
+}
+
+async function settleOrderVendorEarningsStatus(
+  service: SupabaseClient,
+  orderId: string,
+): Promise<'settled' | 'not_eligible' | 'failed'> {
+  try {
+    const { data, error } = await service.rpc('settle_order_vendor_earnings', { p_order_id: orderId });
+    if (error) {
+      console.error('[vendor-settlement] settle failed', orderId, error.message);
+      return 'failed';
+    }
+    return Number(data?.settled ?? 0) > 0 ? 'settled' : 'not_eligible';
+  } catch (err) {
+    console.error('[vendor-settlement] settle threw', orderId, err instanceof Error ? err.message : err);
+    return 'failed';
   }
 }
 
@@ -212,9 +251,13 @@ export async function runVendorSettlementMaintenance(
 
   const { data: matured, error: maturityError } = await service.rpc('clear_matured_vendor_settlements');
   if (maturityError) result.failed += 1;
-  for (const row of (matured ?? []) as { action: string }[]) {
+  for (const row of (matured ?? []) as { action: string; settlement_id?: string }[]) {
     if (row.action === 'cleared') result.cleared += 1;
     else if (row.action === 'reversed') result.reversed += 1;
+    else if (row.action === 'skipped_balance_mismatch') {
+      console.error('[vendor-settlement] skipped balance mismatch', { settlementId: row.settlement_id });
+      result.failed += 1;
+    }
   }
 
   // Stable keyset pages cover old orders without a fourteen-day cutoff.
@@ -228,8 +271,9 @@ export async function runVendorSettlementMaintenance(
     const orders = (data ?? []) as { id: string; order_settlements: unknown[] }[];
     for (const order of orders) {
       if ((order.order_settlements ?? []).length === 0) {
-        if (await settleOrderVendorEarnings(service, order.id)) result.backfilled += 1;
-        else result.failed += 1;
+        const outcome = await settleOrderVendorEarningsStatus(service, order.id);
+        if (outcome === 'settled') result.backfilled += 1;
+        else if (outcome === 'failed') result.failed += 1;
       }
     }
     cursor = orders.length === 500 ? orders[orders.length - 1].id : null;

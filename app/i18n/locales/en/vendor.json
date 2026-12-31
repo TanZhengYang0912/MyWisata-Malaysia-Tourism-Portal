@@ -2065,6 +2065,7 @@
       "balance": "balance",
       "withdrawals": "withdrawals",
       "transactionHistory": "Transaction History",
+      "transactionHistoryError": "Could not load transaction history.",
       "listJoiner": " and ",
       "loadFailed": "Unable to load {{items}}. You can try again.",
       "minimumError": "Minimum withdrawal is RM{{amount}}.",
@@ -2189,7 +2190,8 @@
       "loadingPastWithdrawals": "Loading withdrawal history…",
       "pastWithdrawalsError": "Could not load withdrawal history.",
       "tryAgainHistory": "Retry",
-      "withdrawalsPaused": "Withdrawals are paused while your shop is suspended."
+      "withdrawalsPaused": "Withdrawals are paused while your shop is suspended.",
+      "readiness": "withdrawal readiness"
     },
     "actions": {
       "save": "Save"

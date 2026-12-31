@@ -35,6 +35,7 @@ export type ToyyibPayPaymentEvidence = {
   amountSen: number;
   providerEventReference: string;
   externalReference: string;
+  duplicatePaymentReferences?: string[];
 };
 
 function readConfiguration(): ToyyibPayConfig | null {
@@ -51,11 +52,35 @@ export function isToyyibPayProduction(): boolean {
   return readConfiguration()?.baseUrl === TOYYIBPAY_PRODUCTION_BASE_URL;
 }
 
-export function formatToyyibPayBillDescription(orderId: string): string {
+export function formatToyyibPayBillDescription(
+  orderId: string,
+  items?: ReadonlyArray<{ name: string; quantity: number }>,
+): string {
   // ToyyibPay billDescription permits max 100 alphanumeric chars, spaces, and '_'.
   const safeOrderRef = orderId.replace(/[^A-Za-z0-9_ ]/g, '').trim();
-  const base = safeOrderRef ? `MYLawatan order ${safeOrderRef}` : 'MYLawatan order';
-  return base.slice(0, 100);
+  const fallback = (safeOrderRef ? `MYLawatan order ${safeOrderRef}` : 'MYLawatan order').slice(0, 100);
+  if (!items || items.length === 0) return fallback;
+
+  const validItems = items.filter((item) => Number.isFinite(item.quantity) && item.quantity > 0);
+  if (validItems.length === 0) return fallback;
+
+  if (validItems.length === 1) {
+    const only = validItems[0]!;
+    const qty = Math.floor(only.quantity);
+    const suffix = ` x${qty}`;
+    const safeName = only.name.replace(/[^A-Za-z0-9_ ]+/g, ' ').replace(/\s+/g, ' ').trim();
+    if (!safeName) return fallback;
+    const maxNameLen = Math.max(0, 100 - suffix.length);
+    const clippedName = safeName.slice(0, maxNameLen).trim();
+    return clippedName ? `${clippedName}${suffix}` : fallback;
+  }
+
+  const totalQty = validItems.reduce((sum, item) => sum + Math.floor(item.quantity), 0);
+  const shortOrderRef = safeOrderRef.slice(0, 8);
+  const multi = shortOrderRef
+    ? `${totalQty} items for order ${shortOrderRef}`
+    : `${totalQty} items for order`;
+  return multi.slice(0, 100);
 }
 
 function isAllowedServerUrl(value: string): boolean {
@@ -167,7 +192,7 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
       userSecretKey: config.userSecretKey,
       categoryCode: config.categoryCode,
       billName: `MYLawatan ${input.orderId.replace(/[^A-Za-z0-9]/g, '').slice(0, 8)}`,
-      billDescription: formatToyyibPayBillDescription(input.orderId),
+      billDescription: formatToyyibPayBillDescription(input.orderId, input.items),
       billPriceSetting: '1',
       billPayorInfo: '1',
       billAmount: String(input.amountSen),
@@ -222,7 +247,8 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
     const payload = await this.getBillTransactions(providerPaymentId);
     if (payload.length === 0) return null;
 
-    const evidence = payload.map((item): ToyyibPayPaymentEvidence => {
+    const evidence: ToyyibPayPaymentEvidence[] = [];
+    for (const item of payload) {
       const record = item && typeof item === 'object' ? item as Record<string, unknown> : {};
       const rawStatus = String(record.billpaymentStatus ?? '');
       const status = mapTransactionStatus(rawStatus);
@@ -233,27 +259,43 @@ export class ToyyibPayProvider implements CheckoutPaymentProvider {
       const externalReference = typeof record.billExternalReferenceNo === 'string'
         ? record.billExternalReferenceNo.trim()
         : '';
-      if (
-        !status
-        || !['1', '2', '3', '4'].includes(rawStatus)
-        || amountSen === null
-        || !/^[A-Za-z0-9_-]{1,253}$/.test(providerEventReference)
-        || !externalReference
-        || externalReference.length > 255
-      ) {
-        throw new Error('toyyibpay_invalid_response');
+      const isValid = Boolean(status)
+        && ['1', '2', '3', '4'].includes(rawStatus)
+        && amountSen !== null
+        && /^[A-Za-z0-9_-]{1,253}$/.test(providerEventReference)
+        && externalReference.length > 0
+        && externalReference.length <= 255;
+      if (!isValid) {
+        // Never silently ignore a malformed succeeded row; non-paid abandoned attempts
+        // on the same bill must not hide a valid succeeded payment row.
+        if (rawStatus === '1') {
+          throw new Error('toyyibpay_invalid_response');
+        }
+        continue;
       }
-      return {
-        status,
+      evidence.push({
+        status: status!,
         rawStatus: rawStatus as ToyyibPayPaymentEvidence['rawStatus'],
-        amountSen,
+        amountSen: amountSen!,
         providerEventReference,
         externalReference,
-      };
-    });
+      });
+    }
 
-    return evidence.find((item) => item.status === 'succeeded')
-      ?? evidence.find((item) => item.status === 'pending')
+    if (evidence.length === 0) {
+      throw new Error('toyyibpay_invalid_response');
+    }
+
+    const succeeded = evidence.filter((item) => item.status === 'succeeded');
+    if (succeeded.length > 0) {
+      const distinctRefs = [...new Set(succeeded.map((item) => item.providerEventReference))];
+      const primary = succeeded[0]!;
+      return distinctRefs.length > 1
+        ? { ...primary, duplicatePaymentReferences: distinctRefs.slice(1) }
+        : primary;
+    }
+
+    return evidence.find((item) => item.status === 'pending')
       ?? evidence[0]
       ?? null;
   }

@@ -5,6 +5,7 @@ import { RECOMMENDATION_STATUSES } from '@/lib/customer/recommendation-status';
 import { recommendationSubmissionSchema } from '@/lib/recommendations/submission';
 import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
+import { BUSINESS_TYPE_TO_CATEGORY_SLUG } from '@/lib/validation/vendor-schemas';
 
 async function storeSuggestedPlace(recommendationId: string, latitude: number, longitude: number) {
   try {
@@ -45,6 +46,17 @@ export async function POST(request: Request) {
   const evidence = await parseBody(request, recommendationSubmissionSchema, { maxBytes: 32_768 });
   if (!evidence.ok) return evidence.response;
   const value = evidence.data;
+  if (value.businessType) {
+    const { data: cat, error: catError } = await supabase
+      .from('categories')
+      .select('slug')
+      .eq('id', value.categoryId)
+      .maybeSingle();
+    if (catError) return apiFail('RECOMMENDATION_FAILED', 'Unable to verify category. Please try again.', 503);
+    if (!cat || BUSINESS_TYPE_TO_CATEGORY_SLUG[value.businessType] !== cat.slug) {
+      return apiFail('VALIDATION_FAILED', 'Selected business category does not match the marketplace category.', 422);
+    }
+  }
   const { data, error } = await supabase.rpc('submit_recommendation_with_evidence', {
     p_vendor_name: value.vendorName,
     p_description: value.description,
@@ -60,6 +72,7 @@ export async function POST(request: Request) {
     p_contact_website: value.contact.website ?? null,
     p_image_ids: value.stagedImageIds,
     p_image_attested: value.imageAttested,
+    p_business_type: value.businessType ?? null,
   });
 
   if (error) {
@@ -111,7 +124,7 @@ export async function GET(request: Request) {
   const page = Number(rawPage), pageSize = 25;
   let query = supabase
     .from('vendor_recommendations')
-    .select('id, vendor_name, status, state, recommender_id, categories(name,slug), created_at', { count: 'exact' })
+    .select('id, vendor_name, status, state, recommender_id, business_type, categories(name,slug), created_at', { count: 'exact' })
     .eq('recommender_id', user.id)
     .order('created_at', { ascending: false }).order('id', { ascending: false });
   if (status !== 'all') query = query.eq('status', status);
