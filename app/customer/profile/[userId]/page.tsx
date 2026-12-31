@@ -1,18 +1,36 @@
+import Link from "next/link";
 import { notFound } from "next/navigation";
 import { getServerTranslation } from "@/lib/i18n/server";
-import { MapPin, UserCircle } from "lucide-react";
-import { getPublicUsers } from "@/backend/domains/identity";
+import { ArrowLeft, MapPin, UserCircle } from "lucide-react";
+import { createClient } from "@/lib/supabase/server";
+import { mapPublicProfile, type PublicProfileRow } from "@/lib/profile/public-profile";
+import { databaseUuidSchema } from "@/lib/validation/schemas";
 import { CustomerPageShell, CustomerPageTitle } from "@/components/customer/customer-page-shell";
 import { VerifiedContributorBadge } from "@/components/shared/verified-contributor-badge";
+
+const PUBLIC_USER_SELECT = "id,full_name,display_name,avatar_url,city,country,bio,is_verified_contributor,created_at";
 
 export default async function PublicCustomerProfilePage({ params }: { params: Promise<{ userId: string }> }) {
   const { t } = await getServerTranslation("customer");
   const { userId } = await params;
-  const [profile] = await getPublicUsers([userId]);
-  if (!profile) notFound();
+  if (!databaseUuidSchema.safeParse(userId).success) notFound();
+  const db = await createClient();
+  const { data, error } = await db
+    .from("public_users")
+    .select(PUBLIC_USER_SELECT)
+    .eq("id", userId)
+    .maybeSingle();
+  if (error || !data) notFound();
+  const profile = mapPublicProfile(data as unknown as PublicProfileRow);
 
   return (
     <>
+      <CustomerPageShell className="pb-0 pt-6 sm:pb-0 sm:pt-6">
+        <Link href="/customer/recommendations" className="inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
+          <ArrowLeft size={15} aria-hidden="true" />
+          {t("ui.recommendations.title")}
+        </Link>
+      </CustomerPageShell>
       <CustomerPageTitle
         eyebrow={t("ui.profile.contributorProfile")}
         title={profile.name}

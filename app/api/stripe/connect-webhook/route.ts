@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { NextResponse } from 'next/server';
 import { headers } from 'next/headers';
 import { stripe } from '@/lib/stripe';
+import { isStripeLiveDeployment } from '@/lib/stripe/live-mode';
 import type Stripe from 'stripe';
 import { createServiceClient } from '@/lib/supabase/service';
 import { enqueueUserTransactionEmail, enqueueWithdrawalEmail } from '@/lib/email/events';
@@ -16,6 +17,7 @@ import {
 import { normalizeProviderFailure } from '@/lib/payouts/failures';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
+import { readBoundedText, RequestBodyError } from '@/lib/validation/request-body';
 import { databaseUuidSchema } from '@/lib/validation/schemas';
 
 export const dynamic = 'force-dynamic';
@@ -135,17 +137,27 @@ async function approvedVendorIds(db: ReturnType<typeof createServiceClient>, own
 
 function validateConnectPayoutMatch(event: Stripe.Event, payout: Stripe.Payout, withdrawal: ConnectWithdrawalRow): boolean {
   const expectedAmountSen = Math.round(Number(withdrawal.amount) * 100);
-  if (typeof payout.amount === 'number' && payout.amount !== expectedAmountSen) return false;
-  if (typeof payout.currency === 'string' && payout.currency.toLowerCase() !== 'myr') return false;
-  if (event.account && withdrawal.destination_provider_reference && event.account !== withdrawal.destination_provider_reference) {
+  if (typeof payout.amount !== 'number' || payout.amount !== expectedAmountSen) return false;
+  if (typeof payout.currency !== 'string' || payout.currency.toLowerCase() !== 'myr') return false;
+  if (withdrawal.destination_provider_reference && event.account !== withdrawal.destination_provider_reference) {
     return false;
   }
   return true;
 }
 
+const MAX_CONNECT_WEBHOOK_BYTES = 1_048_576;
+
 export async function POST(req: Request) {
   const requestId = getRequestId(req);
-  const body = await req.text();
+  let body: string;
+  try {
+    body = await readBoundedText(req, MAX_CONNECT_WEBHOOK_BYTES);
+  } catch (err) {
+    if (err instanceof RequestBodyError && err.code === 'too_large') {
+      return NextResponse.json({ error: 'Webhook payload too large' }, { status: 413 });
+    }
+    return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 });
+  }
   const headersList = await headers();
   const sig    = headersList.get('stripe-signature');
   const secret = process.env.STRIPE_CONNECT_WEBHOOK_SECRET;
@@ -167,6 +179,11 @@ export async function POST(req: Request) {
     );
   }
 
+  if (Boolean(event.livemode) !== isStripeLiveDeployment()) {
+    log('error', '[connect-webhook] livemode mismatch', { requestId, eventId: event.id, eventType: event.type });
+    return NextResponse.json({ error: 'Connect webhook livemode mismatch', requestId }, { status: 409 });
+  }
+
   const db = createServiceClient();
   const payloadSha256 = createHash('sha256').update(body).digest('hex');
 
@@ -186,6 +203,7 @@ export async function POST(req: Request) {
       const amountSen = Math.round(Number(row.amount) * 100);
       const stripeAccountId = row.destination_provider_reference ?? event.account ?? null;
       const snapshot = await retrieveStripeConnectSnapshot({
+        withdrawalId: row.id,
         amountSen,
         stripeAccountId,
         stripeTransferId: row.stripe_transfer_id ?? null,
@@ -271,6 +289,30 @@ export async function POST(req: Request) {
     if (!validateConnectPayoutMatch(event, payout, row)) {
       log('error', '[connect-webhook] payout.failed mismatch', { requestId, withdrawalId: row.id, payoutId: payout.id });
       return NextResponse.json({ error: 'Payout details mismatch', requestId }, { status: 409 });
+    }
+    if (row.status === 'paid') {
+      log('error', '[connect-webhook] out-of-order payout failure for already-paid withdrawal', {
+        requestId,
+        withdrawalId: row.id,
+        payoutId: payout.id,
+        eventType: event.type,
+      });
+      const { error: queueError } = await db.rpc('enqueue_connect_payout_recovery_event', {
+        p_kind: 'paid_transfer_reversed',
+        p_provider_event_id: event.id ?? `out-of-order:${payout.id}`,
+        p_provider_payout_id: payout.id,
+        p_stripe_transfer_id: row.stripe_transfer_id ?? null,
+        p_stripe_account_id: row.destination_provider_reference ?? event.account ?? null,
+        p_withdrawal_id: row.id,
+        p_amount_sen: Math.round(Number(row.amount) * 100),
+        p_currency: 'MYR',
+        p_payload_sha256: payloadSha256,
+        p_details: { reason: 'out_of_order_payout_failure_after_paid', eventType: event.type },
+      });
+      if (queueError) {
+        return NextResponse.json({ error: 'Failed to queue out-of-order payout failure', requestId }, { status: 500 });
+      }
+      return NextResponse.json({ received: true, queuedForRecovery: true });
     }
     const reversed = await reverseConnectTransferForFailedPayout(row.stripe_transfer_id, row.id, payout.id, requestId);
     if (!reversed) {
@@ -364,14 +406,17 @@ export async function POST(req: Request) {
       log('error', '[connect-webhook] transfer lookup failed', { requestId, error: transferLookupError.message });
       return NextResponse.json({ error: 'Transfer lookup unavailable', requestId }, { status: 500 });
     }
-    if (withdrawal && withdrawal.status === 'paid') {
-      log('error', '[connect-webhook] paid withdrawal transfer was reversed externally', {
+    if (withdrawal && ['approved', 'processing', 'paid'].includes(withdrawal.status ?? '')) {
+      // DB queue CHECK allows only ('unmatched_payout_event', 'paid_transfer_reversed'); preserve exact status in details.
+      const recoveryKind = 'paid_transfer_reversed';
+      log('error', '[connect-webhook] withdrawal transfer was reversed externally', {
         requestId,
         withdrawalId: withdrawal.id,
         transferId: transfer.id,
+        status: withdrawal.status,
       });
       const { error: reversalQueueError } = await db.rpc('enqueue_connect_payout_recovery_event', {
-        p_kind: 'paid_transfer_reversed',
+        p_kind: recoveryKind,
         p_provider_event_id: event.id ?? transfer.id,
         p_provider_payout_id: null,
         p_stripe_transfer_id: transfer.id,
@@ -381,13 +426,14 @@ export async function POST(req: Request) {
         p_currency: typeof transfer.currency === 'string' ? transfer.currency.toUpperCase() : null,
         p_payload_sha256: payloadSha256,
         p_details: {
+          status: withdrawal.status,
           reversed: transfer.reversed,
           amountReversed: transfer.amount_reversed ?? null,
         },
       });
       if (reversalQueueError) {
-        log('error', '[connect-webhook] enqueue paid_transfer_reversed failed', { requestId, withdrawalId: withdrawal.id, error: reversalQueueError.message });
-        return NextResponse.json({ error: 'Failed to queue paid transfer reversal', requestId }, { status: 500 });
+        log('error', '[connect-webhook] enqueue transfer reversal failed', { requestId, withdrawalId: withdrawal.id, error: reversalQueueError.message });
+        return NextResponse.json({ error: 'Failed to queue transfer reversal', requestId }, { status: 500 });
       }
     }
   }
@@ -406,13 +452,9 @@ export async function POST(req: Request) {
       ? userRow.stripe_payouts_enabled
       : null;
     const payoutsEnabled = account.payouts_enabled ?? false;
-    const { error } = await db.rpc('update_connect_status', {
-      p_connect_account_id: account.id,
-      p_payouts_enabled: payoutsEnabled,
-    });
-    if (error) {
-      log('error', '[connect-webhook] update_connect_status', { requestId, error: error.message });
-    } else if (userRow && previousPayoutsEnabled !== payoutsEnabled) {
+    // Persist the idempotent user notification before flipping stripe_payouts_enabled
+    // so a transient notification DB error triggers a Stripe retry without losing the alert.
+    if (userRow && previousPayoutsEnabled !== payoutsEnabled) {
       const eventType = payoutsEnabled ? 'payout_account_connected' : 'payout_account_disconnected';
       const title = payoutsEnabled ? 'Payout account connected' : 'Payout account needs attention';
       const bodyText = payoutsEnabled
@@ -430,7 +472,22 @@ export async function POST(req: Request) {
       }, { onConflict: 'event_key' });
       if (noticeError) {
         log('error', '[connect-webhook] payout account notification failed', { requestId, error: noticeError.message });
+        return NextResponse.json({ error: 'Failed to persist payout account notification', requestId }, { status: 500 });
       }
+    }
+    const { error } = await db.rpc('update_connect_status', {
+      p_connect_account_id: account.id,
+      p_payouts_enabled: payoutsEnabled,
+    });
+    if (error) {
+      log('error', '[connect-webhook] update_connect_status', { requestId, error: error.message });
+      return NextResponse.json({ error: 'Failed to update connect account status', requestId }, { status: 500 });
+    } else if (userRow && previousPayoutsEnabled !== payoutsEnabled) {
+      const eventType = payoutsEnabled ? 'payout_account_connected' : 'payout_account_disconnected';
+      const title = payoutsEnabled ? 'Payout account connected' : 'Payout account needs attention';
+      const bodyText = payoutsEnabled
+        ? 'Your payout account is connected and eligible to receive approved withdrawals.'
+        : 'Your payout account is no longer eligible to receive payouts. Please review your Stripe account status.';
       const vendorIds = await approvedVendorIds(db, userRow.id, requestId);
       const vendorResults = await Promise.allSettled(vendorIds.map((vendorId) => emitVendorNotification({
         eventKey: `vendor:payout-account:${account.id}:${event.id}:${vendorId}`,

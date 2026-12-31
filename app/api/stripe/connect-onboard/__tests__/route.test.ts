@@ -62,7 +62,7 @@ const authUser = {
 function request() {
   return new Request('http://localhost/api/stripe/connect-onboard', {
     method: 'POST',
-    headers: { origin: 'http://localhost:3000' },
+    headers: { origin: 'http://localhost' },
   });
 }
 
@@ -204,7 +204,7 @@ describe('POST /api/stripe/connect-onboard', () => {
 
     const response = await POST(new Request('http://localhost/api/stripe/connect-onboard', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ accountId: 'acct_other', stripe_connect_account_id: 'acct_other' }),
     }));
 
@@ -379,9 +379,9 @@ describe('POST /api/stripe/connect-onboard', () => {
     const previousAppUrl = process.env.APP_URL;
     process.env.APP_URL = 'https://portal.mylawatan.my';
     try {
-      const response = await POST(new Request('https://evil.example/api/stripe/connect-onboard', {
+      const response = await POST(new Request('https://portal.mylawatan.my/api/stripe/connect-onboard', {
         method: 'POST',
-        headers: { 'content-type': 'application/json', origin: 'https://evil.example' },
+        headers: { 'content-type': 'application/json', origin: 'https://portal.mylawatan.my' },
         body: JSON.stringify({ returnPath: '/vendor/wallet' }),
       }));
       expect(response.status).toBe(200);
@@ -399,9 +399,9 @@ describe('POST /api/stripe/connect-onboard', () => {
     const previousAppUrl = process.env.APP_URL;
     process.env.APP_URL = 'https://portal.mylawatan.my';
     try {
-      const response = await POST(new Request('http://localhost/api/stripe/connect-onboard', {
+      const response = await POST(new Request('https://portal.mylawatan.my/api/stripe/connect-onboard', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', origin: 'https://portal.mylawatan.my' },
         body: JSON.stringify({ returnPath: 'https://evil.example/steal' }),
       }));
       expect(response.status).toBe(200);
@@ -413,5 +413,27 @@ describe('POST /api/stripe/connect-onboard', () => {
       if (previousAppUrl === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = previousAppUrl;
     }
+  });
+
+  it('keeps the Connect account creation idempotency key stable across email changes', async () => {
+    expect((await POST(request())).status).toBe(200);
+    const firstKey = mocks.accountsCreate.mock.calls[0]?.[1]?.idempotencyKey;
+
+    mocks.single.mockResolvedValueOnce({
+      data: {
+        tier: 'kyc_verified',
+        kyc_status: 'approved',
+        stripe_connect_account_id: null,
+        full_name: 'Test User',
+        phone: '+60123456789',
+        email: 'changed@example.com',
+      },
+      error: null,
+    });
+    expect((await POST(request())).status).toBe(200);
+    const secondKey = mocks.accountsCreate.mock.calls[1]?.[1]?.idempotencyKey;
+
+    expect(firstKey).toMatch(/^connect-account-[0-9a-f]{64}$/);
+    expect(secondKey).toBe(firstKey);
   });
 });

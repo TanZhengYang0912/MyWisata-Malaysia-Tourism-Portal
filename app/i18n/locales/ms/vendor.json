@@ -2065,6 +2065,7 @@
       "balance": "baki",
       "withdrawals": "pengeluaran",
       "transactionHistory": "Sejarah transaksi",
+      "transactionHistoryError": "Sejarah transaksi tidak dapat dimuatkan.",
       "listJoiner": " dan ",
       "loadFailed": "Tidak dapat memuatkan {{items}}. Anda boleh cuba lagi.",
       "minimumError": "Pengeluaran minimum ialah RM{{amount}}.",
@@ -2189,7 +2190,8 @@
       "loadingPastWithdrawals": "Memuatkan sejarah pengeluaran…",
       "pastWithdrawalsError": "Tidak dapat memuatkan sejarah pengeluaran.",
       "tryAgainHistory": "Cuba semula",
-      "withdrawalsPaused": "Pengeluaran dihentikan sementara kedai anda digantung."
+      "withdrawalsPaused": "Pengeluaran dihentikan sementara kedai anda digantung.",
+      "readiness": "kesediaan pengeluaran"
     },
     "actions": {
       "save": "Simpan"

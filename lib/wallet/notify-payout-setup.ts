@@ -97,13 +97,21 @@ export async function notifyUserPayoutSetup(input: {
     };
   }
 
-  const { data: vendorRow } = await db
+  const { data: vendorRow, error: vendorError } = await db
     .from('vendors')
     .select('id')
     .eq('owner_id', w.user_id)
     .eq('status', 'approved')
     .limit(1)
     .maybeSingle();
+  if (vendorError) {
+    return {
+      ok: false,
+      status: 503,
+      code: 'DB_ERROR',
+      message: 'Unable to check payout notification destination. Please try again.',
+    };
+  }
 
   const vendorId = (vendorRow as { id?: string } | null)?.id ?? null;
   const walletActionPath: '/vendor/wallet' | '/customer/wallet' = vendorId ? '/vendor/wallet' : '/customer/wallet';

@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { authorizeVendor } from '@/lib/vendor-authorization';
 import { computeEventPromotionAmountSen, payEventPromotionFromWallet } from '@/lib/vendor/event-promotions';
@@ -23,6 +24,9 @@ interface Props { params: Promise<{ vendorId: string; id: string }> }
  * the full amount (not a split payment) — per the confirmed payment order.
  */
 export async function POST(request: Request, { params }: Props) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
   const { vendorId, id } = await params;
   const access = await authorizeVendor(vendorId, ['vendor_owner'], { requireApproved: true });
   if (!access.ok) return access.response;
@@ -75,16 +79,26 @@ export async function POST(request: Request, { params }: Props) {
 
   let customerId: string = (userRow as { stripe_customer_id?: string | null }).stripe_customer_id ?? '';
   if (!customerId) {
-    const customer = await stripe.customers.create(
-      {
-        email: (userRow as { email?: string | null }).email ?? undefined,
-        name: (userRow as { full_name?: string | null }).full_name ?? undefined,
-        metadata: { supabase_user_id: access.access.userId },
-      },
-      { idempotencyKey: `stripe-customer:${access.access.userId}` },
-    );
-    customerId = customer.id;
-    await access.access.serviceDb.from('users').update({ stripe_customer_id: customerId }).eq('id', access.access.userId);
+    try {
+      const customer = await stripe.customers.create(
+        {
+          email: (userRow as { email?: string | null }).email ?? undefined,
+          name: (userRow as { full_name?: string | null }).full_name ?? undefined,
+          metadata: { supabase_user_id: access.access.userId },
+        },
+        { idempotencyKey: `stripe-customer:${access.access.userId}` },
+      );
+      customerId = customer.id;
+    } catch {
+      return apiFail('PAYMENT_PROVIDER_UNAVAILABLE', 'Unable to start card payment right now. Please try again.', 503);
+    }
+    const { error: customerUpdateError } = await access.access.serviceDb
+      .from('users')
+      .update({ stripe_customer_id: customerId })
+      .eq('id', access.access.userId);
+    if (customerUpdateError) {
+      return apiFail('DB_ERROR', 'Unable to save your payment profile right now. Please try again.', 503);
+    }
   }
 
   let origin: string;
@@ -127,9 +141,14 @@ export async function POST(request: Request, { params }: Props) {
       },
       { idempotencyKey: sessionIdempotencyKey },
     );
-  } catch (err) {
+  } catch {
     await releasePendingPromotionCheckoutClaim(access.access.serviceDb, vendorId, id, claimToken).catch(() => undefined);
-    throw err;
+    return apiFail('PAYMENT_PROVIDER_UNAVAILABLE', 'Unable to start card payment right now. Please try again.', 503);
+  }
+  if (!session.url) {
+    await releasePendingPromotionCheckoutClaim(access.access.serviceDb, vendorId, id, claimToken).catch(() => undefined);
+    await stripe.checkout.sessions.expire(session.id).catch(() => undefined);
+    return apiFail('PAYMENT_PROVIDER_UNAVAILABLE', 'Payment page link was not returned. Please try again.', 503);
   }
 
   // Only the recorded session may mark the promotion paid; the webhook refunds any other.

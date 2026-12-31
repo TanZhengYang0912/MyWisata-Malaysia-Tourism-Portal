@@ -9,6 +9,7 @@ import { RefreshIcon } from '@solar-icons/react/linear/refresh';
 import { ShieldCheckIcon } from '@solar-icons/react/linear/shield-check';
 import { VendorInviteWizard } from '@/components/vendor/vendor-invite-wizard';
 import { buildVendorInviteSupportMailto } from '@/components/vendor/vendor-invite-wizard-state';
+import { isVendorBusinessType, VENDOR_BUSINESS_TYPE_OPTION_KEYS } from '@/lib/validation/vendor-schemas';
 import type { VendorInvitePreview } from '@/lib/recommendations/vendor-invite-preview';
 
 type LoadState =
@@ -159,7 +160,11 @@ export default function VendorInviteClient({ token }: { token: string }) {
             <div className="grid gap-4 sm:grid-cols-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('invite.fields.category')}</p>
-                <p className="mt-1 text-sm text-foreground">{preview.recommendation.categoryName ?? t('invite.notProvided')}</p>
+                <p className="mt-1 text-sm text-foreground">
+                  {isVendorBusinessType(preview.recommendation.businessType)
+                    ? t(VENDOR_BUSINESS_TYPE_OPTION_KEYS[preview.recommendation.businessType])
+                    : preview.recommendation.categoryName ?? t('invite.notProvided')}
+                </p>
               </div>
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('invite.fields.contact')}</p>

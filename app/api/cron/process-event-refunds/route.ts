@@ -1,4 +1,5 @@
 import { runEventOperationalJob } from '@/lib/events/operational-job';
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { NextResponse } from 'next/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
@@ -9,7 +10,7 @@ export const dynamic = 'force-dynamic';
 export async function GET(request: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) return NextResponse.json({ error: 'cron_not_configured' }, { status: 503 });
-  if (request.headers.get('authorization') !== `Bearer ${expected}`) {
+  if (!isValidCronAuth(request.headers.get('authorization'), expected)) {
     return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
   }
 

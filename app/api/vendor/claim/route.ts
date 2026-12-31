@@ -4,6 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { hashRecommendationInviteToken } from '@/lib/recommendations/invite-token';
 import { checkPhoneVerification } from '@/lib/verification/transaction-gates';
+import { BUSINESS_TYPE_TO_CATEGORY_SLUG, VENDOR_BUSINESS_TYPES } from '@/lib/validation/vendor-schemas';
 
 const claimSchema = z.object({
   token: z.string().trim().min(16).max(200),
@@ -12,6 +13,7 @@ const claimSchema = z.object({
   description: z.string().trim().min(10).max(2000),
   // Required for shop invites only; event vendors have no category or outlet.
   categoryId: databaseUuidSchema.optional(),
+  businessType: z.enum(VENDOR_BUSINESS_TYPES).optional(),
   outletName: z.string().trim().min(2).max(255).optional(),
   contactEmail: z.string().trim().email().max(255),
   contactPhone: z.string().trim().max(50).optional(),
@@ -62,11 +64,12 @@ export async function POST(request: Request) {
   const tokenHash = hashRecommendationInviteToken(token);
 
   // The invite decides which vendor kind is created — never the request body.
-  const { data: invite } = await createServiceClient()
+  const { data: invite, error: inviteError } = await createServiceClient()
     .from('vendor_recommendation_invites')
     .select('vendor_kind')
     .eq('token_hash', tokenHash)
     .maybeSingle();
+  if (inviteError) return apiFail('INVITE_CHECK_UNAVAILABLE', 'Unable to verify invitation right now', 503);
   if (invite?.vendor_kind === 'event') {
     const { data, error } = await db.rpc('claim_event_vendor_invite', {
       p_token_hash: tokenHash,
@@ -89,6 +92,17 @@ export async function POST(request: Request) {
       fieldErrors: { ...(input.categoryId ? {} : { categoryId: ['Required'] }), ...(input.outletName ? {} : { outletName: ['Required'] }) },
     });
   }
+  if (input.businessType) {
+    const { data: cat, error: catError } = await createServiceClient()
+      .from('categories')
+      .select('slug')
+      .eq('id', input.categoryId)
+      .maybeSingle();
+    if (catError) return apiFail('CATEGORY_CHECK_UNAVAILABLE', 'Unable to verify category right now', 503);
+    if (!cat || BUSINESS_TYPE_TO_CATEGORY_SLUG[input.businessType] !== cat.slug) {
+      return apiFail('VALIDATION_FAILED', 'Selected business category does not match the marketplace category.', 422);
+    }
+  }
   const { data, error } = await db.rpc('claim_vendor_recommendation', {
     p_token_hash: tokenHash,
     p_business_name: input.businessName,
@@ -101,6 +115,7 @@ export async function POST(request: Request) {
     p_business_address: input.businessAddress,
     p_latitude: input.latitude ?? null,
     p_longitude: input.longitude ?? null,
+    p_business_type: input.businessType ?? null,
   });
 
   if (error) {

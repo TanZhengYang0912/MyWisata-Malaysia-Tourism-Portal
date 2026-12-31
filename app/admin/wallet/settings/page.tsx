@@ -1,11 +1,12 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, CheckCircle2, Save, ShieldCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { AdminConfirmDialog } from "@/components/admin/confirm-dialog";
 import { useActionFeedback } from "@/components/providers/action-feedback";
 import { WALLET_REASON_CATEGORIES } from "@/lib/validation/wallet-reason-schemas";
+import { toSen } from "@/lib/wallet/amounts";
 import { useTranslation } from "react-i18next";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatMYRFromSen } from "@/lib/i18n/format";
@@ -37,6 +38,15 @@ export default function WalletSettingsPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
   const [confirmSettings, setConfirmSettings] = useState(false);
+  const isActiveRef = useRef(true);
+  const saveInFlightRef = useRef(false);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
 
   const loadSettings = useCallback(async () => {
     setSettingsLoading(true);
@@ -49,10 +59,12 @@ export default function WalletSettingsPage() {
         signal: controller.signal,
       });
       const settingsBody = await settingsResponse.json() as { data?: Settings; error?: { message?: string } };
+      if (!isActiveRef.current) return;
       if (!settingsResponse.ok || !settingsBody.data) throw new Error(settingsBody.error?.message ?? t("ui.walletSettings.errors.loadSettings"));
       setSettings(settingsBody.data);
       setSavedSettings(settingsBody.data);
     } catch (err) {
+      if (!isActiveRef.current) return;
       setSettingsLoadError(
         err instanceof Error && err.name !== "AbortError"
           ? err.message
@@ -60,21 +72,39 @@ export default function WalletSettingsPage() {
       );
     } finally {
       window.clearTimeout(timeout);
-      setSettingsLoading(false);
+      if (isActiveRef.current) setSettingsLoading(false);
     }
   }, [t]);
   // eslint-disable-next-line react-hooks/set-state-in-effect
   useEffect(() => { void loadSettings(); }, [loadSettings]);
 
   async function saveSettings() {
+    if (saving || saveInFlightRef.current) return;
+    saveInFlightRef.current = true;
     setSaving(true); setError("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
+    const payload: Record<string, string | number> = { reasonCategory, reason: reason.trim() };
+    for (const key of ["clearanceDays", "minAmountSen", "dualApprovalThresholdSen", "escalationHours", "holdEscalationHours"] as const) {
+      if (settings[key] !== savedSettings[key]) payload[key] = settings[key];
+    }
     try {
-      const response = await fetch("/api/admin/wallet-settings", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ clearanceDays: settings.clearanceDays, minAmountSen: settings.minAmountSen, dualApprovalThresholdSen: settings.dualApprovalThresholdSen, escalationHours: settings.escalationHours, holdEscalationHours: settings.holdEscalationHours, reasonCategory, reason: reason.trim() }) });
-      const body = await response.json() as { data?: { notificationSent?: boolean }; error?: { message?: string } };
+      const response = await fetch("/api/admin/wallet-settings", { method: "PATCH", headers: { "content-type": "application/json" }, signal: controller.signal, body: JSON.stringify(payload) });
+      const body = await response.json().catch(() => ({})) as { data?: { notificationSent?: boolean; updatedAt?: string }; error?: { message?: string } };
+      if (!isActiveRef.current) return;
       if (!response.ok) throw new Error(body.error?.message ?? t("ui.walletSettings.errors.save"));
-      setSavedSettings(settings); setReason(""); setReasonCategory("other"); setConfirmSettings(false); showFeedback("success", body.data?.notificationSent === false ? t("ui.walletSettings.savedNotificationFailed") : t("ui.walletSettings.saved"));
-    } catch (err) { const message = err instanceof Error ? err.message : t("ui.walletSettings.errors.save"); setError(message); showFeedback("error", message); }
-    finally { setSaving(false); }
+      const nextSaved = { ...settings, updatedAt: body.data?.updatedAt ?? new Date().toISOString() };
+      setSettings(nextSaved);
+      setSavedSettings(nextSaved);
+      setReason(""); setReasonCategory("other"); setConfirmSettings(false); showFeedback("success", body.data?.notificationSent === false ? t("ui.walletSettings.savedNotificationFailed") : t("ui.walletSettings.saved"));
+    } catch (err) {
+      if (!isActiveRef.current) return;
+      const message = err instanceof Error ? err.message : t("ui.walletSettings.errors.save"); setError(message); showFeedback("error", message);
+    } finally {
+      window.clearTimeout(timeout);
+      saveInFlightRef.current = false;
+      if (isActiveRef.current) setSaving(false);
+    }
   }
 
   function requestSaveSettings() {
@@ -109,7 +139,7 @@ export default function WalletSettingsPage() {
       {settingsLoading ? <p className="rounded-2xl border border-border bg-card p-10 text-center text-sm text-muted-foreground">{t("ui.walletSettings.loading")}</p> : settingsLoadError ? <div role="alert" className="rounded-2xl border border-destructive/30 bg-card p-8 text-center"><AlertCircle size={22} className="mx-auto text-destructive" /><p className="mt-3 text-sm text-destructive">{settingsLoadError}</p><Button className="mt-4" variant="outline" onClick={() => void loadSettings()}>{t("ui.walletSettings.retry")}</Button></div> : <div className="grid gap-5 xl:grid-cols-[minmax(0,1fr)_320px]">
       <div className="space-y-5">
         <section className="rounded-2xl border border-border bg-card p-5 sm:p-6"><div className="flex flex-wrap items-start justify-between gap-3"><h2 className="text-base font-semibold text-foreground">{t("ui.walletSettings.policy.title")}</h2><div className="flex flex-wrap items-center justify-end gap-3">{settings.updatedAt && <p className="text-xs text-muted-foreground">{settings.updatedBy ? t("ui.walletSettings.lastUpdatedBy", { date: new Date(settings.updatedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kuala_Lumpur" }), by: settings.updatedBy }) : t("ui.walletSettings.lastUpdated", { date: new Date(settings.updatedAt).toLocaleString(locale, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Kuala_Lumpur" }) })}</p>}{dirty && <span className="rounded-full bg-amber-50 dark:bg-amber-500/10 px-2.5 py-1 text-xs font-semibold text-amber-700 dark:text-amber-200">{t("ui.walletSettings.unsaved")}</span>}</div></div>
-          <div className="mt-6 space-y-6">{FIELD_GROUPS.map((group) => <div key={t(group.title)}><div className="mb-3"><h3 className="text-sm font-semibold text-foreground">{t(group.title)}</h3></div><div className="grid gap-4 sm:grid-cols-2">{group.fields.map(([key, fieldLabel, unit]) => <label key={key} className="text-sm"><span className="mb-1.5 block font-medium text-foreground">{t(fieldLabel)}</span><span className="relative block"><input aria-label={t(fieldLabel)} type="number" min={key === "minAmountSen" ? 1 : 0} step={unit === "RM" ? 0.01 : 1} value={unit === "RM" ? settings[key] / 100 : settings[key]} onChange={(event) => setSettings({ ...settings, [key]: unit === "RM" ? Math.round(Number(event.target.value) * 100) : Number(event.target.value) })} className={`${adminFilterControlClassName} w-full pr-16`} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">{unit === "RM" ? "RM" : t(`ui.walletSettings.units.${unit}`)}</span></span></label>)}</div></div>)}</div>
+          <div className="mt-6 space-y-6">{FIELD_GROUPS.map((group) => <div key={t(group.title)}><div className="mb-3"><h3 className="text-sm font-semibold text-foreground">{t(group.title)}</h3></div><div className="grid gap-4 sm:grid-cols-2">{group.fields.map(([key, fieldLabel, unit]) => <label key={key} className="text-sm"><span className="mb-1.5 block font-medium text-foreground">{t(fieldLabel)}</span><span className="relative block"><input aria-label={t(fieldLabel)} type="number" min={key === "minAmountSen" ? 1 : 0} step={unit === "RM" ? 0.01 : 1} value={unit === "RM" ? settings[key] / 100 : settings[key]} onChange={(event) => { const raw = event.target.value.trim(); if (unit === "RM") { if (raw === "" || raw === "0" || raw === "0.0" || raw === "0.00") { setSettings({ ...settings, [key]: 0 }); return; } const parsedSen = toSen(raw); if (parsedSen !== null) setSettings({ ...settings, [key]: parsedSen }); return; } const numeric = raw === "" ? 0 : Number(raw); if (!Number.isFinite(numeric)) return; setSettings({ ...settings, [key]: Math.trunc(numeric) }); }} className={`${adminFilterControlClassName} w-full pr-16`} /><span className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-xs font-semibold text-muted-foreground">{unit === "RM" ? "RM" : t(`ui.walletSettings.units.${unit}`)}</span></span></label>)}</div></div>)}</div>
           <div className="mt-6 border-t border-border pt-5"><h3 className="text-sm font-semibold text-foreground">{t("ui.walletSettings.audit.title")}</h3><div className="mt-3 grid gap-4 sm:grid-cols-2"><label className="text-sm"><span className="mb-1.5 block font-medium text-foreground">{t("ui.walletSettings.audit.category")}</span><select value={reasonCategory} onChange={(event) => setReasonCategory(event.target.value)} className={`${adminFilterControlClassName} w-full`}>{WALLET_REASON_CATEGORIES.settings.map((category) => <option key={category} value={category}>{t(`ui.walletSettings.reasonCategories.${category}`)}</option>)}</select></label><label className="text-sm sm:col-span-2"><span className="mb-1.5 block font-medium text-foreground">{t("ui.walletSettings.audit.reasonLabel")}</span><textarea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={3} placeholder={t("ui.walletSettings.audit.reasonPlaceholder")} className={`${adminFilterControlClassName} min-h-24 w-full resize-none py-3`} /><span className="mt-1 block text-right text-[11px] text-muted-foreground">{reason.length}/500</span></label></div></div>
           <div className="mt-5 flex flex-wrap justify-end gap-2"><Button variant="outline" disabled={!dirty || saving} onClick={() => { setSettings(savedSettings); setReason(""); setError(""); }}>{t("ui.actions.discardChanges")}</Button><Button disabled={!dirty || saving || Boolean(validationError)} onClick={requestSaveSettings}><Save size={15} /> {t("ui.actions.saveSettings")}</Button></div>
         </section>

@@ -5,8 +5,11 @@ import { resolveToyyibPayEnvironment } from '@/lib/payments/app-url';
 import { verifyToyyibPayCallback } from '@/lib/payments/toyyibpay';
 import { createServiceClient } from '@/lib/supabase/service';
 import { emitOrderVendorEvent } from '@/lib/vendor-notifications/order-events';
+import { readBoundedText, RequestBodyError } from '@/lib/validation/request-body';
+import { toSen } from '@/lib/wallet/amounts';
 
 export const dynamic = 'force-dynamic';
+const MAX_CALLBACK_BODY_BYTES = 16_384;
 
 type SettlementResult = {
   checkout_session_id: string;
@@ -23,15 +26,16 @@ function singleFormField(form: URLSearchParams, name: string, maxLength: number)
   return value && value.length <= maxLength ? value : null;
 }
 
-function parseAmountSen(value: string): number | null {
-  if (!/^\d{1,10}(?:\.\d{1,2})?$/.test(value)) return null;
-  const [ringgit, sen = ''] = value.split('.');
-  const result = Number(ringgit) * 100 + Number(sen.padEnd(2, '0'));
-  return Number.isSafeInteger(result) && result > 0 ? result : null;
-}
-
 export async function POST(request: Request) {
-  const rawBody = await request.text();
+  let rawBody: string;
+  try {
+    rawBody = await readBoundedText(request, MAX_CALLBACK_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof RequestBodyError && err.code === 'too_large') {
+      return NextResponse.json({ error: 'Callback payload too large' }, { status: 413 });
+    }
+    return NextResponse.json({ error: 'Invalid ToyyibPay callback' }, { status: 400 });
+  }
   const form = new URLSearchParams(rawBody);
   const refno = singleFormField(form, 'refno', 253);
   const status = singleFormField(form, 'status', 1);
@@ -39,7 +43,7 @@ export async function POST(request: Request) {
   const checkoutSessionId = singleFormField(form, 'order_id', 36);
   const amount = singleFormField(form, 'amount', 32);
   const receivedHash = singleFormField(form, 'hash', 32);
-  const amountSen = amount ? parseAmountSen(amount) : null;
+  const amountSen = amount ? toSen(amount) : null;
 
   if (
     !refno
@@ -86,6 +90,8 @@ export async function POST(request: Request) {
     .from('payments')
     .select('provider,provider_payment_id,amount')
     .eq('order_id', checkout.order_id)
+    .eq('provider', 'toyyibpay')
+    .eq('provider_payment_id', billcode)
     .order('created_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -137,6 +143,15 @@ export async function POST(request: Request) {
   }
 
   const result = data as SettlementResult;
+  if (outcome === 'succeeded' && result.status === 'payment_exception') {
+    console.error('[toyyibpay-callback] payment_exception requires manual refund review', {
+      checkoutSessionId,
+      orderId: result.order_id,
+      billcode,
+      refno,
+      amountSen,
+    });
+  }
   if (outcome === 'succeeded' && !result.idempotent && result.status === 'paid') {
     try {
       if (result.user_id) {

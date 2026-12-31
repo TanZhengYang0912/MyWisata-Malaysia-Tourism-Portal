@@ -24,7 +24,8 @@ export async function POST(request: Request, { params }: Props) {
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'action is required', 422);
   const service = createServiceClient();
-  const { data: refund } = await service.from('refunds').select('id,status,order_id,orders(display_id)').eq('id', refundId).maybeSingle();
+  const { data: refund, error: refundError } = await service.from('refunds').select('id,status,order_id,orders(display_id)').eq('id', refundId).maybeSingle();
+  if (refundError) return apiFail('DB_ERROR', 'Unable to load refund request', 503);
   if (!refund) return apiFail('NOT_FOUND', 'Refund request not found', 404);
   if (refund.status !== 'pending') return apiFail('INVALID_STATE', 'Refund is already processed', 409);
   const order = Array.isArray(refund.orders) ? refund.orders[0] : refund.orders;
@@ -58,12 +59,20 @@ export async function POST(request: Request, { params }: Props) {
   }
   const result = await processRefund({ service, walletDb: db, refundId, actorId: user.id, note: parsed.data.note ?? null, manualReference: parsed.data.manualReference ?? null });
   if (!result.ok) {
-    await service.from('refunds').update({ auto_process: false, provider_failure_code: result.code,
+    const { error: handoffError } = await service.from('refunds').update({ auto_process: false, provider_failure_code: result.code,
       provider_failure_message: 'Refund requires operator attention', updated_at: new Date().toISOString() }).eq('id', refundId).eq('status', 'pending');
-    try {
-      await service.rpc('release_event_refund_review_claim', { p_refund: refundId, p_actor: user.id });
-    } catch {
-      // Best-effort claim release; operators can refresh the review state.
+    if (handoffError) {
+      console.error('[admin/refunds] failed to mark refund for operator attention', { refundId, error: handoffError.message });
+    }
+    if (!result.preserveReviewClaim) {
+      try {
+        const { error: releaseError } = await service.rpc('release_event_refund_review_claim', { p_refund: refundId, p_actor: user.id });
+        if (releaseError) {
+          console.error('[admin/refunds] failed to release refund review claim', { refundId, error: releaseError.message });
+        }
+      } catch {
+        // Best-effort claim release; operators can refresh the review state.
+      }
     }
     return apiFail(result.code, result.message, result.status);
   }

@@ -11,6 +11,10 @@ export type CheckoutPaymentRequest = {
   returnUrl: string;
   callbackUrl: string;
   expiresAt?: string | null;
+  items?: Array<{
+    name: string;
+    quantity: number;
+  }>;
 };
 
 export type CheckoutPaymentSession = {

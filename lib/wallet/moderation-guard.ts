@@ -21,7 +21,7 @@ export type WalletModerationGuardResult =
 
 async function recordAttempt(input: GuardInput, result: 'accepted' | 'flagged' | 'irrelevant' | 'unavailable' | 'invalid', categories: string[]) {
   try {
-    await createServiceClient().from('wallet_moderation_attempts').insert({
+    const { error } = await createServiceClient().from('wallet_moderation_attempts').insert({
       actor_id: input.actorId,
       withdrawal_id: input.withdrawalId ?? null,
       action: input.action,
@@ -29,6 +29,9 @@ async function recordAttempt(input: GuardInput, result: 'accepted' | 'flagged' |
       result,
       model_categories: categories,
     });
+    if (error) {
+      console.error('[wallet-moderation] attempt audit failed', error.message);
+    }
   } catch (error) {
     console.error('[wallet-moderation] attempt audit failed', error);
   }

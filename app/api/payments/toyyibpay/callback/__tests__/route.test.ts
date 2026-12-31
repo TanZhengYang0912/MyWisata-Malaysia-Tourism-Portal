@@ -237,4 +237,31 @@ describe('POST /api/payments/toyyibpay/callback', () => {
       p_outcome: 'succeeded',
     }));
   });
+
+  it('rejects oversized callback bodies with 413 and logs payment_exception outcomes', async () => {
+    vi.stubEnv('TOYYIBPAY_ENV', 'sandbox');
+    vi.stubEnv('TOYYIBPAY_BASE_URL', '');
+    vi.stubEnv('NEXT_PUBLIC_TOYYIBPAY_ENV', 'sandbox');
+    const oversized = new Request('https://mylawatan.example/api/payments/toyyibpay/callback', {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: `payload=${'a'.repeat(16_385)}`,
+    });
+    expect((await POST(oversized)).status).toBe(413);
+    expect(mocks.from).not.toHaveBeenCalled();
+
+    mocks.rpc.mockResolvedValueOnce({
+      data: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, user_id: USER_ID, status: 'payment_exception', idempotent: false },
+      error: null,
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    const response = await POST(callbackRequest());
+    expect(response.status).toBe(200);
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[toyyibpay-callback] payment_exception requires manual refund review',
+      expect.objectContaining({ checkoutSessionId: CHECKOUT_ID, orderId: ORDER_ID, billcode: BILL_CODE }),
+    );
+    expect(mocks.enqueueEmail).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
 });

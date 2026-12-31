@@ -129,10 +129,16 @@ export async function stampProviderSessionExpired(
   if (!paymentId) return;
   try {
     const stampedAt = new Date().toISOString();
-    await service
+    const { error } = await service
       .from('payments')
       .update({ provider_session_expired_at: stampedAt, updated_at: stampedAt })
       .eq('id', paymentId);
+    if (error) {
+      console.warn('[hold-protection] failed to stamp provider_session_expired_at', {
+        paymentId,
+        error: error.message,
+      });
+    }
   } catch {
     // Best-effort bookkeeping so background sweeps skip already-closed sessions.
   }

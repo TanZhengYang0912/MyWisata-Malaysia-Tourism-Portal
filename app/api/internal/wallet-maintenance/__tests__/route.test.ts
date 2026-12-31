@@ -28,4 +28,16 @@ describe('/api/internal/wallet-maintenance', () => {
     expect(mocks.clearRewards).toHaveBeenCalledOnce();
     expect(mocks.vendorSettlements).toHaveBeenCalledOnce();
   });
+
+  it('returns 500 when vendor settlement maintenance reports failed items', async () => {
+    mocks.vendorSettlements.mockResolvedValueOnce({ cleared: 1, reversed: 0, backfilled: 0, clawedBack: 0, failed: 2 });
+    const response = await POST(new Request('http://localhost/api/internal/wallet-maintenance', {
+      method: 'POST',
+      headers: { authorization: 'Bearer test-secret' },
+    }));
+    expect(response.status).toBe(500);
+    await expect(response.json()).resolves.toMatchObject({
+      error: { code: 'SETTLEMENT_MAINTENANCE_PARTIAL_FAILURE' },
+    });
+  });
 });

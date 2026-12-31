@@ -5,6 +5,7 @@ import { parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 import { cancelWalletTopUp, getWalletTopUp } from '@/lib/wallet/topup-operations';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 
 export const dynamic = 'force-dynamic';
 type RouteContext = { params: Promise<{ operationId: string }> };
@@ -42,6 +43,7 @@ export async function GET(_request: Request, context: RouteContext) {
 }
 
 export async function POST(request: Request, context: RouteContext) {
+  if (!isSameOriginMutation(request)) return privateJson({ error: 'Cross-site requests are not allowed.' }, 403);
   const requestId = getRequestId(request);
   const userId = await ownerId();
   if (!userId) return privateJson({ error: 'Sign in required' }, 401);
@@ -50,7 +52,7 @@ export async function POST(request: Request, context: RouteContext) {
   const parsed = await parseBody(request, z.object({ action: z.literal('cancel') }).strict(), { maxBytes: 1024 });
   if (!parsed.ok) return privateJson(await parsed.response.json(), parsed.response.status);
   try {
-    const operation = await cancelWalletTopUp(userId, operationId);
+    const operation = await cancelWalletTopUp(userId, operationId, { requestId });
     return operation ? privateJson(operation) : privateJson({ error: 'Top-up not found' }, 404);
   } catch (error) {
     const code = error instanceof Error && error.message.startsWith('wallet_topup_')

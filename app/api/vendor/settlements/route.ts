@@ -23,7 +23,13 @@ export async function GET(request: Request) {
   if (requestedVendorId && (await isSuperAdmin(supabase, user.id))) {
     vendorId = requestedVendorId;
   } else {
-    const context = await resolveVendorForUser(user.id);
+    let context;
+    try {
+      context = await resolveVendorForUser(user.id);
+    } catch (error) {
+      console.error('[vendor-settlements] vendor lookup failed:', error instanceof Error ? error.message : error);
+      return apiFail('DB_ERROR', 'Unable to verify vendor access', 503);
+    }
     if (!context) return apiFail('FORBIDDEN', 'No approved vendor is linked to this account', 403);
     if (context.role !== 'vendor_owner') return apiFail('FORBIDDEN', 'Vendor owner permission required', 403);
     if (requestedVendorId && requestedVendorId !== context.vendorId) {
@@ -38,6 +44,6 @@ export async function GET(request: Request) {
     return apiOk({ ...settlements, fee });
   } catch (error) {
     console.error('[vendor-settlements] load failed:', error instanceof Error ? error.message : error);
-    return apiFail('DB_ERROR', 'Unable to load settlements', 500);
+    return apiFail('DB_ERROR', 'Unable to load settlements', 503);
   }
 }

@@ -1,4 +1,5 @@
 import { authorizeOrder } from '@/lib/checkout/order-access';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { z } from 'zod';
@@ -12,6 +13,9 @@ const schema = z.object({ reason: z.string().trim().min(1).max(500), reasonCode:
 interface Props { params: Promise<{ orderId: string }> }
 
 export async function POST(request: Request, { params }: Props) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Cross-site request blocked.', 403);
+  }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'A refund reason is required', 422);
   const { orderId } = await params;
@@ -43,7 +47,9 @@ export async function POST(request: Request, { params }: Props) {
     return apiFail('DB_ERROR', 'Unable to create the refund request', 500);
   }
 
-  await notifyOrderRefund(service, { orderId, refundId: data.id, orderReference: order.display_id, stage: 'requested' })
-    .catch((notificationError) => console.error('[vendor-notifications] refund event failed', notificationError));
+  if (data && typeof data === 'object' && 'id' in data && typeof (data as { id?: unknown }).id === 'string') {
+    await notifyOrderRefund(service, { orderId, refundId: (data as { id: string }).id, orderReference: order.display_id, stage: 'requested' })
+      .catch((notificationError) => console.error('[vendor-notifications] refund event failed', notificationError));
+  }
   return apiOk(data, { status: 201 });
 }

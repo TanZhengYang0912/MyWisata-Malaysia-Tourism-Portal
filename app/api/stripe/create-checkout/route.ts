@@ -11,6 +11,7 @@ import { databaseUuidSchema, parseBody } from '@/lib/validation/schemas';
 import { getActiveWalletTopUp, startOrResumeWalletTopUp } from '@/lib/wallet/topup-operations';
 import { getRequestId } from '@/lib/request-id';
 import { log } from '@/lib/log';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 
 export const dynamic = 'force-dynamic';
 
@@ -27,6 +28,7 @@ function privateJson(body: unknown, status = 200) {
 }
 
 export async function POST(req: Request) {
+  if (!isSameOriginMutation(req)) return privateJson({ error: 'Cross-site requests are not allowed.' }, 403);
   const requestId = getRequestId(req);
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
@@ -72,7 +74,8 @@ export async function POST(req: Request) {
 
   const { data: profile, error: profileError } = await db.from('users')
     .select('email,full_name').eq('id', user.id).maybeSingle();
-  if (profileError || !profile) return privateJson({ error: 'User not found' }, 404);
+  if (profileError) return privateJson({ error: 'Unable to verify account right now' }, 503);
+  if (!profile) return privateJson({ error: 'User not found' }, 404);
 
   try {
     const result = await startOrResumeWalletTopUp({
@@ -89,6 +92,12 @@ export async function POST(req: Request) {
       let activeOperation = null;
       try { activeOperation = await getActiveWalletTopUp(user.id); } catch { /* Keep the actionable conflict response safe. */ }
       return privateJson({ error: 'A top-up is already in progress. Check its status before starting another.', activeOperation }, 409);
+    }
+    if (error instanceof Error && error.message === 'wallet_topup_operation_payload_mismatch') {
+      return privateJson({ code: 'TOPUP_PAYLOAD_MISMATCH', error: 'This top-up request conflicts with an earlier attempt. Start a new top-up.' }, 409);
+    }
+    if (error instanceof Error && error.message === 'wallet_topup_account_inactive') {
+      return privateJson({ code: 'ACCOUNT_INACTIVE', error: 'Your account is not active for wallet top-ups.' }, 403);
     }
     const code = error instanceof Error && error.message.startsWith('wallet_topup_')
       ? error.message : 'wallet_topup_start_unavailable';

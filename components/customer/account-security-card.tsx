@@ -8,14 +8,111 @@ import { generateStrongPassword, validatePassword } from "@/lib/auth/password-po
 import { Button } from "@/components/ui/button";
 import { PasswordStrengthMeter } from "@/components/shared/password-strength-meter";
 
-export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) {
+export function EmailChangeForm({
+  currentEmail,
+  onCancel,
+  showCurrentEmail = true,
+  idPrefix = "profile",
+}: {
+  currentEmail: string;
+  onCancel?: () => void;
+  showCurrentEmail?: boolean;
+  idPrefix?: string;
+}) {
   const supabase = createClient();
   const { t } = useTranslation("auth");
+  const { t: tCommon } = useTranslation("common");
 
   const [newEmail, setNewEmail] = useState("");
   const [emailBusy, setEmailBusy] = useState(false);
   const [emailError, setEmailError] = useState<string | null>(null);
   const [emailMessage, setEmailMessage] = useState<string | null>(null);
+
+  async function submitEmail(event: FormEvent) {
+    event.preventDefault();
+    if (emailBusy) return;
+    setEmailError(null);
+    setEmailMessage(null);
+    const trimmed = newEmail.trim();
+    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
+      setEmailError(t("accountSecurity.emailInvalid"));
+      return;
+    }
+    if (trimmed.toLowerCase() === currentEmail.trim().toLowerCase()) {
+      setEmailError(t("accountSecurity.emailSame"));
+      return;
+    }
+    setEmailBusy(true);
+    const { error } = await supabase.auth.updateUser({ email: trimmed });
+    setEmailBusy(false);
+    if (error) {
+      setEmailError(error.message || t("accountSecurity.emailUpdateError"));
+      return;
+    }
+    setNewEmail("");
+    setEmailMessage(t("accountSecurity.emailConfirmationSent"));
+  }
+
+  return (
+    <form onSubmit={submitEmail} className="mt-3 space-y-3">
+      {emailError && (
+        <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
+          {emailError}
+        </p>
+      )}
+      {emailMessage && (
+        <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
+          {emailMessage}
+        </p>
+      )}
+      {showCurrentEmail && (
+        <div>
+          <label htmlFor={`${idPrefix}-current-email`} className="mb-1.5 block text-xs font-medium text-foreground/80">
+            {t("accountSecurity.currentEmail")}
+          </label>
+          <input
+            id={`${idPrefix}-current-email`}
+            type="email"
+            value={currentEmail}
+            readOnly
+            className="h-11 w-full rounded-lg border border-border bg-muted/40 px-3 text-sm text-muted-foreground"
+          />
+        </div>
+      )}
+      <div>
+        <label htmlFor={`${idPrefix}-new-email`} className="mb-1.5 block text-xs font-medium text-foreground/80">
+          {t("accountSecurity.newEmail")}
+        </label>
+        <input
+          id={`${idPrefix}-new-email`}
+          type="email"
+          value={newEmail}
+          onChange={(event) => {
+            setNewEmail(event.target.value);
+            setEmailError(null);
+          }}
+          placeholder={t("accountSecurity.emailPlaceholder")}
+          className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+        />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" size={onCancel ? "sm" : "default"} disabled={emailBusy}>
+          {emailBusy && <Loader2 size={14} className="mr-1.5 animate-spin" aria-hidden="true" />}
+          {t("accountSecurity.sendConfirmation")}
+        </Button>
+        {onCancel && (
+          <Button type="button" variant="outline" size="sm" disabled={emailBusy} onClick={onCancel}>
+            {tCommon("actions.cancel")}
+          </Button>
+        )}
+      </div>
+    </form>
+  );
+}
+
+export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) {
+  const supabase = createClient();
+  const { t } = useTranslation("auth");
 
   const [password, setPassword] = useState("");
   const [confirm, setConfirm] = useState("");
@@ -32,31 +129,6 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
     setPassword(generated);
     setConfirm(generated);
   }, []);
-
-  async function submitEmail(event: FormEvent) {
-    event.preventDefault();
-    if (emailBusy) return;
-    setEmailError(null);
-    setEmailMessage(null);
-    const trimmed = newEmail.trim();
-    if (!trimmed || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmed)) {
-      setEmailError("Enter a valid email address.");
-      return;
-    }
-    if (trimmed.toLowerCase() === currentEmail.trim().toLowerCase()) {
-      setEmailError("Enter a different email address.");
-      return;
-    }
-    setEmailBusy(true);
-    const { error } = await supabase.auth.updateUser({ email: trimmed });
-    setEmailBusy(false);
-    if (error) {
-      setEmailError(error.message || "Unable to update email address.");
-      return;
-    }
-    setNewEmail("");
-    setEmailMessage("Confirmation link sent to verify your new email address.");
-  }
 
   async function submitPassword(event: FormEvent) {
     event.preventDefault();
@@ -82,7 +154,7 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
     const nextGenerated = generateStrongPassword();
     setPassword(nextGenerated);
     setConfirm(nextGenerated);
-    setPwMessage("Password updated successfully.");
+    setPwMessage(t("accountSecurity.passwordUpdated"));
   }
 
   return (
@@ -92,50 +164,7 @@ export function AccountSecurityCard({ currentEmail }: { currentEmail: string }) 
         <p className="mt-1 text-sm text-muted-foreground">
           {t("accountSecurity.emailDescription")}
         </p>
-        <form onSubmit={submitEmail} className="mt-4 space-y-4">
-          {emailError && (
-            <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 dark:bg-red-950/40 dark:text-red-300">
-              {emailError}
-            </p>
-          )}
-          {emailMessage && (
-            <p className="rounded-lg bg-emerald-50 px-3 py-2 text-sm text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300">
-              {emailMessage}
-            </p>
-          )}
-          <div>
-            <label htmlFor="profile-current-email" className="mb-1.5 block text-xs font-medium text-foreground/80">
-              {t("accountSecurity.currentEmail")}
-            </label>
-            <input
-              id="profile-current-email"
-              type="email"
-              value={currentEmail}
-              readOnly
-              className="h-11 w-full rounded-lg border border-border bg-muted/40 px-3 text-sm text-muted-foreground"
-            />
-          </div>
-          <div>
-            <label htmlFor="profile-new-email" className="mb-1.5 block text-xs font-medium text-foreground/80">
-              {t("accountSecurity.newEmail")}
-            </label>
-            <input
-              id="profile-new-email"
-              type="email"
-              value={newEmail}
-              onChange={(event) => {
-                setNewEmail(event.target.value);
-                setEmailError(null);
-              }}
-              placeholder={t("accountSecurity.emailPlaceholder")}
-              className="h-11 w-full rounded-lg border border-border bg-background px-3 text-sm focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
-            />
-          </div>
-          <Button type="submit" disabled={emailBusy}>
-            {emailBusy && <Loader2 size={14} className="mr-1.5 animate-spin" aria-hidden="true" />}
-            {t("accountSecurity.sendConfirmation")}
-          </Button>
-        </form>
+        <EmailChangeForm currentEmail={currentEmail} />
       </section>
 
       <section className="rounded-2xl border border-border bg-card p-6">

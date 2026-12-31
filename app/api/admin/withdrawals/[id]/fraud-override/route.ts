@@ -20,6 +20,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id: withdrawalId } = await params;
+  if (!databaseUuidSchema.safeParse(withdrawalId).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
@@ -47,7 +50,7 @@ export async function POST(
     const proofFailure = withdrawalProofFailure(msg);
     if (proofFailure) return proofFailure;
     if (msg.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
-    if (msg.includes('self_dealing'))         return apiFail('SELF_DEALING', 'You cannot override risk on your own withdrawal', 409);
+    if (msg.includes('self_dealing'))         return apiFail('SELF_DEALING', 'You cannot override risk on your own withdrawal', 403);
     if (msg.includes('withdrawal_not_found')) return apiFail('NOT_FOUND', 'Withdrawal not found', 404);
     if (msg.includes('risk_not_assessed'))    return apiFail('RISK_NOT_ASSESSED', 'Risk has not been assessed for this withdrawal', 409);
     if (msg.includes('risk_not_high'))        return apiFail('RISK_NOT_HIGH', 'Risk is not high — override is only applicable to high-risk requests', 409);

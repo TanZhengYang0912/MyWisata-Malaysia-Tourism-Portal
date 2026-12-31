@@ -598,7 +598,10 @@
       "priceChangedSummary": "Dikemas kini daripada {{previous}} kepada {{current}}.",
       "priceChangedConfirm": "Sahkan {{total}} & teruskan",
       "vouchersNotApplied": "Tidak digunakan: {{codes}}",
-      "secureProtection": "Pembayaran disulitkan dan perlindungan penipuan"
+      "secureProtection": "Pembayaran disulitkan dan perlindungan penipuan",
+      "walletSplitMinimumCard": "Baki bayaran kad mestilah sekurang-kurangnya RM2.00.",
+      "toyyibpayMinimumAmount": "Bayaran perbankan dalam talian mestilah sekurang-kurangnya RM1.00.",
+      "stripeMinimumAmount": "Bayaran kad mestilah sekurang-kurangnya RM2.00."
     },
     "booking": {
       "notFound": "Tempahan tidak ditemui",
@@ -2268,6 +2271,7 @@
         "approved": "Diluluskan",
         "rejected": "Ditolak"
       },
+      "changeEmail": "Tukar e-mel",
       "changePhone": "Tukar telefon",
       "dangerZone": "Zon Berbahaya",
       "closeWarning": "Menutup akaun akan log keluar dan menyembunyikan profil anda. Butiran perjalanan peribadi, pengembara tersimpan dan foto profil kekal boleh dipulihkan selama 20 hari sebelum dipadam secara kekal secara automatik. Rekod pesanan, sejarah dompet dan audit KYC akan disimpan.",

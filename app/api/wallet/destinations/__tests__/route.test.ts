@@ -83,7 +83,7 @@ describe('GET /api/wallet/destinations', () => {
 
     const response = await POST(new Request('http://localhost/api/wallet/destinations', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ type: 'e_wallet' }),
     }));
 
@@ -117,7 +117,7 @@ describe('GET /api/wallet/destinations', () => {
 
     const response = await POST(new Request('http://localhost/api/wallet/destinations', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ type: 'bank_account', isDefault: true }),
     }));
 
@@ -133,7 +133,7 @@ describe('GET /api/wallet/destinations', () => {
   it('rejects a browser-supplied payout account before any write', async () => {
     const response = await POST(new Request('http://localhost/api/wallet/destinations', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ type: 'bank_account', accountId: 'acct_other' }),
     }));
 
@@ -146,7 +146,7 @@ describe('GET /api/wallet/destinations', () => {
 
     const response = await POST(new Request('http://localhost/api/wallet/destinations', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ type: 'e_wallet', label: '+60123456789' }),
     }));
     const body = await response.json();
@@ -201,7 +201,7 @@ describe('GET /api/wallet/destinations', () => {
 
     const response = await POST(new Request('http://localhost/api/wallet/destinations', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', origin: 'http://localhost' },
       body: JSON.stringify({ type: 'e_wallet' }),
     }));
 

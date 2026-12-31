@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { AlertCircle, ShieldCheck, UserPlus, UserRoundCheck } from "lucide-react";
 import { useTranslation } from "react-i18next";
 
@@ -36,23 +36,41 @@ export default function WalletApproversPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  const isActiveRef = useRef(true);
+  const roleChangeInFlightRef = useRef(false);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
 
   const loadApprovers = useCallback(async () => {
     setLoading(true);
     setError("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 8_000);
     try {
-      const response = await fetch("/api/admin/wallet-approvers", { cache: "no-store" });
-      const body = await response.json() as {
+      const response = await fetch("/api/admin/wallet-approvers", { cache: "no-store", signal: controller.signal });
+      const body = await response.json().catch(() => null) as {
         data?: { items: Approver[]; eligibleUsers?: EligibleUser[] };
         error?: { message?: string };
-      };
-      if (!response.ok || !body.data) throw new Error(body.error?.message ?? t("ui.walletSettings.errors.loadApprovers"));
+      } | null;
+      if (!isActiveRef.current) return;
+      if (!response.ok || !body?.data) throw new Error(body?.error?.message ?? t("ui.walletSettings.errors.loadApprovers"));
       setApprovers(body.data.items);
       setEligibleUsers(body.data.eligibleUsers ?? []);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : t("ui.walletSettings.errors.loadApprovers"));
+      if (isActiveRef.current) {
+        const message = caught instanceof Error && caught.name !== "AbortError"
+          ? caught.message
+          : t("ui.walletSettings.errors.loadApprovers");
+        setError(message);
+      }
     } finally {
-      setLoading(false);
+      window.clearTimeout(timeout);
+      if (isActiveRef.current) setLoading(false);
     }
   }, [t]);
 
@@ -69,13 +87,21 @@ export default function WalletApproversPage() {
   }
 
   async function changeRole() {
-    if (!pendingRoleAction || busy) return;
+    if (!pendingRoleAction || busy || roleChangeInFlightRef.current) return;
+    if (reason.trim().length < 10) {
+      setError(t("ui.walletSettings.errors.roleReason"));
+      return;
+    }
+    roleChangeInFlightRef.current = true;
     setBusy(true);
     setError("");
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 15_000);
     try {
       const response = await fetch("/api/admin/wallet-approvers", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({
           userId: pendingRoleAction.userId,
           action: pendingRoleAction.action,
@@ -83,8 +109,9 @@ export default function WalletApproversPage() {
           reason: reason.trim(),
         }),
       });
-      const body = await response.json() as { error?: { message?: string } };
-      if (!response.ok) throw new Error(body.error?.message ?? t("ui.walletSettings.errors.changeApprover"));
+      const body = await response.json().catch(() => null) as { error?: { message?: string } } | null;
+      if (!isActiveRef.current) return;
+      if (!response.ok) throw new Error(body?.error?.message ?? t("ui.walletSettings.errors.changeApprover"));
       showFeedback("success", t("ui.walletSettings.roleChanged", {
         action: t(`ui.walletSettings.roleActions.${pendingRoleAction.action}`),
       }));
@@ -92,14 +119,18 @@ export default function WalletApproversPage() {
       setSelectedUser("");
       setReason("");
       setReasonCategory("other");
-      await loadApprovers();
     } catch (caught) {
+      if (!isActiveRef.current) return;
       const message = caught instanceof Error ? caught.message : t("ui.walletSettings.errors.changeApprover");
       setError(message);
       showFeedback("error", message);
+      return;
     } finally {
-      setBusy(false);
+      window.clearTimeout(timeout);
+      roleChangeInFlightRef.current = false;
+      if (isActiveRef.current) setBusy(false);
     }
+    if (isActiveRef.current) await loadApprovers();
   }
 
   const selectedEligible = eligibleUsers.find((user) => user.id === selectedUser);

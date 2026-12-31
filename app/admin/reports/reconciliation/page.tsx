@@ -65,9 +65,9 @@ export default function ReconciliationPage() {
     setActionError("");
     try {
       const res = await fetch(`/api/admin/reconciliation?${requestKey}`, { cache: "no-store", signal: controller.signal });
-      const body = (await res.json()) as { data?: OrderReconciliation & { eventOperations: EventOperations }; error?: { message?: string } };
+      const body = (await res.json().catch(() => null)) as { data?: OrderReconciliation & { eventOperations: EventOperations }; error?: { message?: string } } | null;
       if (controller.signal.aborted) return;
-      if (!res.ok || !body.data) throw new Error(body.error?.message ?? t("reconciliation.errors.load"));
+      if (!res.ok || !body?.data) throw new Error(body?.error?.message ?? t("reconciliation.errors.load"));
       setData(body.data);
       setLoadedKey(requestKey);
     } catch (err) {

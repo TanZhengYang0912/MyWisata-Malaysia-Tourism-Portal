@@ -95,6 +95,7 @@ describe('GET /api/admin/withdrawals/:id runtime behavior', () => {
     const rpc = vi.fn((name: string) => {
       if (name === 'staff_withdrawal_authorization_version') return Promise.resolve({ data: 'a'.repeat(32), error: null });
       if (name === 'has_staff_permission') return Promise.resolve({ data: true, error: null });
+      if (name === 'is_super_admin') return Promise.resolve({ data: false, error: null });
       if (name === 'is_approver') return Promise.resolve({ data: true, error: null });
       if (name === 'get_withdrawal_settlement_proof') return Promise.resolve({
         data: {

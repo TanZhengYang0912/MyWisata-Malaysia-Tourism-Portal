@@ -32,7 +32,8 @@ export function CustomerTransactionHistory({ userId, refreshKey }: { userId: str
   const total = currentResult?.total ?? 0;
   const pages = Math.max(1, Math.ceil(total / CUSTOMER_HISTORY_PAGE_SIZE));
   const hasFilters = filters.type !== "all" || filters.direction !== "all" || !!filters.from || !!filters.to;
-  const controlClass = "h-10 w-full rounded-xl border border-border bg-background px-3 text-sm text-foreground";
+  const controlClass = "h-10 w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground leading-5 outline-none focus:ring-2 focus:ring-primary/30";
+  const selectClass = "w-full rounded-xl border border-border bg-background px-3 py-2.5 text-sm text-foreground outline-none focus:ring-2 focus:ring-primary/30";
 
   useEffect(() => {
     if (!buildCustomerHistoryQuery(filters).ok) return;
@@ -68,16 +69,12 @@ export function CustomerTransactionHistory({ userId, refreshKey }: { userId: str
       <div className="border-b border-border px-5 py-4">
         <h2 className="text-sm font-bold text-foreground">{t("ui.wallet.transactionHistory")}</h2>
         <div className="mt-4 grid grid-cols-1 items-end gap-3 sm:grid-cols-2 xl:grid-cols-[1fr_1fr_1fr_1fr_auto]">
-          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
-            <select name="transaction-type" aria-label={t("ui.wallet.historyFilters.type")} className={controlClass} value={filters.type} onChange={(event) => changeFilters({ type: event.target.value as CustomerHistoryFilters["type"] })}>
-              {CUSTOMER_HISTORY_TYPES.map((type) => <option key={type} value={type}>{t(`ui.wallet.historyFilters.types.${type}`)}</option>)}
-            </select>
-          </label>
-          <label className="space-y-1.5 text-xs font-medium text-muted-foreground">
-            <select name="transaction-direction" aria-label={t("ui.wallet.historyFilters.direction")} className={controlClass} value={filters.direction} onChange={(event) => changeFilters({ direction: event.target.value as CustomerHistoryFilters["direction"] })}>
-              {CUSTOMER_HISTORY_DIRECTIONS.map((direction) => <option key={direction} value={direction}>{t(`ui.wallet.historyFilters.directions.${direction}`)}</option>)}
-            </select>
-          </label>
+          <select name="transaction-type" aria-label={t("ui.wallet.historyFilters.type")} className={selectClass} value={filters.type} onChange={(event) => changeFilters({ type: event.target.value as CustomerHistoryFilters["type"] })}>
+            {CUSTOMER_HISTORY_TYPES.map((type) => <option key={type} value={type}>{t(`ui.wallet.historyFilters.types.${type}`)}</option>)}
+          </select>
+          <select name="transaction-direction" aria-label={t("ui.wallet.historyFilters.direction")} className={selectClass} value={filters.direction} onChange={(event) => changeFilters({ direction: event.target.value as CustomerHistoryFilters["direction"] })}>
+            {CUSTOMER_HISTORY_DIRECTIONS.map((direction) => <option key={direction} value={direction}>{t(`ui.wallet.historyFilters.directions.${direction}`)}</option>)}
+          </select>
           <div className="relative">
             <input name="transaction-from" type="date" aria-label={t("ui.wallet.historyFilters.from")} className={`${controlClass} ${filters.from ? "" : "text-transparent"}`} value={filters.from} onChange={(event) => changeFilters({ from: event.target.value })} />
             {!filters.from && <span aria-hidden="true" className="pointer-events-none absolute inset-y-0 left-3 flex items-center text-sm text-muted-foreground">{t("ui.wallet.historyFilters.from")}</span>}

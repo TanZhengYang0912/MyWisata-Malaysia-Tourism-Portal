@@ -26,6 +26,9 @@ export async function POST(
   const { db, user: authUser, response } = await requireStaffPermission('admin.withdrawal.approve');
   if (response) return response;
   if (!authUser) return apiFail('UNAUTHORIZED', 'Sign in required', 401);
+  if (!databaseUuidSchema.safeParse(withdrawalId).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
 
   const parsed = await parseBody(request, approveSchema);
   if (!parsed.ok) return parsed.response;

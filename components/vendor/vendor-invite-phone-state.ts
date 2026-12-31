@@ -8,6 +8,7 @@ export type GuidedVendorClaimInput = {
   legalBusinessName: string;
   description: string;
   categoryId?: string;
+  businessType?: string;
   outletName?: string;
   contactEmail: string;
   contactPhone: string;
@@ -100,6 +101,7 @@ export function buildGuidedVendorClaimInput(token: string, draft: VendorInviteDr
     description: draft.description,
     // Event invites have no category or outlet; omitted rather than sent empty.
     categoryId: draft.categoryId || undefined,
+    businessType: draft.businessType || undefined,
     outletName: draft.outletName || undefined,
     contactEmail: draft.contactEmail,
     contactPhone: draft.contactPhone,

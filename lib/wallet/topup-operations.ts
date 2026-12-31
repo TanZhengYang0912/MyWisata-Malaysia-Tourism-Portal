@@ -18,6 +18,7 @@ type TopUpOperationRow = {
   stripe_customer_id: string | null;
   stripe_customer_idempotency_key: string;
   stripe_session_id: string | null;
+  reconciliation_required?: boolean;
   stripe_session_idempotency_key: string;
   checkout_url: string | null;
   success_url: string;
@@ -35,6 +36,23 @@ type TopUpRequestContext = { requestId?: string };
 
 const LIVE_IDEMPOTENCY_WINDOW_MS = 23 * 60 * 60 * 1000;
 const TERMINAL_TOPUP_STATES = new Set<TopUpOperationRow['state']>(['credited', 'expired', 'cancelled', 'failed']);
+const STRIPE_CALL_OPTIONS = { timeout: 6_000, maxNetworkRetries: 0 } as const;
+
+type StripeCheckoutSession = Awaited<ReturnType<typeof stripe.checkout.sessions.retrieve>>;
+
+function matchesTopUpSession(row: TopUpOperationRow, session: StripeCheckoutSession): boolean {
+  return session.metadata?.payment_kind === 'topup'
+    && session.metadata?.user_id === row.owner_user_id
+    && session.metadata?.topup_operation_id === row.id
+    && session.amount_total === row.amount_sen
+    && session.currency?.toUpperCase() === 'MYR'
+    && session.livemode === row.is_live;
+}
+
+function preservedStateOnTransientError(state: TopUpOperationRow['state']): TopUpOperationRow['state'] {
+  if (state === 'paid_pending_credit' || state === 'open') return state;
+  return 'checking';
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -97,21 +115,19 @@ async function updateProviderState(
 async function resumeKnownSession(row: TopUpOperationRow): Promise<WalletTopUpResult> {
   if (TERMINAL_TOPUP_STATES.has(row.state)) return publicResult(row);
   if (!row.stripe_session_id) return publicResult(row);
-  let session: Awaited<ReturnType<typeof stripe.checkout.sessions.retrieve>>;
+  let session: StripeCheckoutSession;
   try {
-    session = await stripe.checkout.sessions.retrieve(row.stripe_session_id);
+    session = await stripe.checkout.sessions.retrieve(row.stripe_session_id, undefined, STRIPE_CALL_OPTIONS);
   } catch {
-    await updateProviderState(row.owner_user_id, row.id, 'checking');
-    return { state: 'checking', operationId: row.id, amountSen: row.amount_sen };
+    const fallbackState = preservedStateOnTransientError(row.state);
+    if (fallbackState === 'checking') {
+      await updateProviderState(row.owner_user_id, row.id, 'checking');
+      return { state: 'checking', operationId: row.id, amountSen: row.amount_sen };
+    }
+    return publicResult(row);
   }
 
-  const metadataMatches = session.metadata?.payment_kind === 'topup'
-    && session.metadata?.user_id === row.owner_user_id
-    && session.metadata?.topup_operation_id === row.id
-    && session.amount_total === row.amount_sen
-    && session.currency?.toUpperCase() === 'MYR'
-    && session.livemode === row.is_live;
-  if (!metadataMatches) throw new Error('wallet_topup_provider_session_mismatch');
+  if (!matchesTopUpSession(row, session)) throw new Error('wallet_topup_provider_session_mismatch');
 
   if (session.payment_status === 'paid') {
     const updated = await updateProviderState(row.owner_user_id, row.id, 'paid_pending_credit');
@@ -122,6 +138,9 @@ async function resumeKnownSession(row: TopUpOperationRow): Promise<WalletTopUpRe
     return updated ? publicResult(updated) : { state: 'expired', operationId: row.id, amountSen: row.amount_sen };
   }
   if (session.status === 'open' && session.url) {
+    if (row.state === 'checking' && row.checkout_url) {
+      await updateProviderState(row.owner_user_id, row.id, 'open').catch(() => undefined);
+    }
     return { state: 'open', operationId: row.id, amountSen: row.amount_sen, checkoutUrl: session.url };
   }
   const updated = await updateProviderState(row.owner_user_id, row.id, 'checking');
@@ -163,9 +182,10 @@ export async function startOrResumeWalletTopUp(input: {
       requestId: input.requestId, durationMs: Math.round(performance.now() - prepareStartedAt),
       code: typeof error.code === 'string' ? error.code : 'upstream_error',
     });
-    throw new Error(error.message.includes('different_active_amount')
-    ? 'wallet_topup_active_amount_conflict'
-    : 'wallet_topup_prepare_unavailable');
+    if (error.message.includes('different_active_amount')) throw new Error('wallet_topup_active_amount_conflict');
+    if (error.message.includes('wallet_topup_operation_payload_mismatch')) throw new Error('wallet_topup_operation_payload_mismatch');
+    if (error.message.includes('wallet_topup_account_inactive')) throw new Error('wallet_topup_account_inactive');
+    throw new Error('wallet_topup_prepare_unavailable');
   }
   const operation = parseOperation(data);
   if (!operation) throw new Error('wallet_topup_prepare_unavailable');
@@ -183,11 +203,23 @@ export async function startOrResumeWalletTopUp(input: {
 
   let customerId = operation.stripe_customer_id;
   if (!customerId) {
-    const customer = await stripe.customers.create({
-      email: operation.customer_email ?? undefined,
-      name: operation.customer_name ?? undefined,
-      metadata: { supabase_user_id: input.ownerUserId },
-    }, { idempotencyKey: operation.stripe_customer_idempotency_key });
+    const customerStartedAt = performance.now();
+    let customer: Awaited<ReturnType<typeof stripe.customers.create>>;
+    try {
+      customer = await stripe.customers.create({
+        email: operation.customer_email ?? undefined,
+        name: operation.customer_name ?? undefined,
+        metadata: { supabase_user_id: input.ownerUserId },
+      }, { idempotencyKey: operation.stripe_customer_idempotency_key, ...STRIPE_CALL_OPTIONS });
+    } catch (error) {
+      log('error', '[wallet-topup] dependency failed', {
+        stage: 'stripe_customer_create', operationId: operation.id, requestId: input.requestId,
+        durationMs: Math.round(performance.now() - customerStartedAt),
+        code: error instanceof Error && 'type' in error ? String((error as { type: unknown }).type) : 'provider_error',
+      });
+      await updateProviderState(input.ownerUserId, operation.id, 'checking').catch(() => undefined);
+      throw new Error('wallet_topup_provider_unavailable');
+    }
     customerId = customer.id;
     const { data: recorded, error: recordError } = await service.rpc('record_wallet_topup_customer', {
       p_operation_id: operation.id,
@@ -277,44 +309,57 @@ export async function getActiveWalletTopUp(ownerUserId: string, context?: TopUpR
   return row ? publicResult(row) : null;
 }
 
-export async function cancelWalletTopUp(ownerUserId: string, operationId: string): Promise<WalletTopUpResult | null> {
-  const row = await loadOperation(ownerUserId, operationId);
+export async function cancelWalletTopUp(
+  ownerUserId: string,
+  operationId: string,
+  context?: TopUpRequestContext,
+): Promise<WalletTopUpResult | null> {
+  const row = await loadOperation(ownerUserId, operationId, context);
   if (!row) return null;
   if (TERMINAL_TOPUP_STATES.has(row.state)) {
     return publicResult(row);
   }
   if (!row.stripe_session_id) {
     const ageMs = Date.now() - Date.parse(row.created_at);
-    const nextState = row.state === 'checking' || !Number.isFinite(ageMs) || ageMs > 15_000 ? 'cancelled' : 'checking';
+    // Keep rows without a recorded session id in 'checking' during the initial
+    // create window so a delayed sessions.create response cannot hit a cancelled slot.
+    const nextState = !Number.isFinite(ageMs) || ageMs > 15_000 ? 'cancelled' : 'checking';
     const updated = await updateProviderState(ownerUserId, operationId, nextState);
     return updated ? publicResult(updated) : null;
   }
+  let expireAttempted = false;
   try {
-    const session = await stripe.checkout.sessions.retrieve(row.stripe_session_id);
+    const session = await stripe.checkout.sessions.retrieve(row.stripe_session_id, undefined, STRIPE_CALL_OPTIONS);
+    if (!matchesTopUpSession(row, session)) throw new Error('wallet_topup_provider_session_mismatch');
     if (session.payment_status === 'paid') {
       const updated = await updateProviderState(ownerUserId, operationId, 'paid_pending_credit');
       return updated ? publicResult(updated) : null;
     }
-    if (session.status === 'open') await stripe.checkout.sessions.expire(row.stripe_session_id);
-    const checked = await stripe.checkout.sessions.retrieve(row.stripe_session_id);
+    if (session.status === 'open') {
+      expireAttempted = true;
+      await stripe.checkout.sessions.expire(row.stripe_session_id, undefined, STRIPE_CALL_OPTIONS);
+    }
+    const checked = await stripe.checkout.sessions.retrieve(row.stripe_session_id, undefined, STRIPE_CALL_OPTIONS);
+    if (!matchesTopUpSession(row, checked)) throw new Error('wallet_topup_provider_session_mismatch');
     const state = checked.payment_status === 'paid' ? 'paid_pending_credit' : checked.status === 'expired' ? 'cancelled' : 'checking';
     const updated = await updateProviderState(ownerUserId, operationId, state);
     return updated ? publicResult(updated) : null;
-  } catch {
-    const updated = await updateProviderState(ownerUserId, operationId, 'checking');
-    return updated ? publicResult(updated) : null;
+  } catch (error) {
+    if (error instanceof Error && error.message === 'wallet_topup_provider_session_mismatch') throw error;
+    // Once expire() has been attempted, the previous checkout URL may already be dead.
+    const fallbackState = expireAttempted ? 'checking' : preservedStateOnTransientError(row.state);
+    if (fallbackState === 'checking') {
+      const updated = await updateProviderState(ownerUserId, operationId, 'checking');
+      return updated ? publicResult(updated) : null;
+    }
+    return publicResult(row);
   }
 }
 
-export async function settleReconciledWalletTopUp(row: TopUpOperationRow, session: Awaited<ReturnType<typeof stripe.checkout.sessions.retrieve>>) {
+export async function settleReconciledWalletTopUp(row: TopUpOperationRow, session: StripeCheckoutSession) {
   if (!row.stripe_session_id || session.id !== row.stripe_session_id
-    || session.metadata?.payment_kind !== 'topup'
-    || session.metadata?.user_id !== row.owner_user_id
-    || session.metadata?.topup_operation_id !== row.id
-    || session.payment_status !== 'paid'
-    || session.amount_total !== row.amount_sen
-    || session.currency?.toUpperCase() !== 'MYR'
-    || session.livemode !== row.is_live) {
+    || !matchesTopUpSession(row, session)
+    || session.payment_status !== 'paid') {
     throw new Error('wallet_topup_reconcile_mismatch');
   }
   const service = createServiceClient();

@@ -63,11 +63,11 @@ describe('GET /api/vendor/settlements', () => {
     expect(mocks.resolveVendorForUser).not.toHaveBeenCalled();
   });
 
-  it('reports a failed read instead of an empty list', async () => {
+  it('reports a failed read as retryable 503 instead of an empty list', async () => {
     mocks.getUser.mockResolvedValue({ data: { user: { id: 'u1' } } });
     mocks.isSuperAdmin.mockResolvedValue(false);
     mocks.resolveVendorForUser.mockResolvedValue({ vendorId: 'v1', role: 'vendor_owner' });
     mocks.getVendorSettlements.mockRejectedValue(new Error('unavailable'));
-    expect((await GET(req())).status).toBe(500);
+    expect((await GET(req())).status).toBe(503);
   });
 });

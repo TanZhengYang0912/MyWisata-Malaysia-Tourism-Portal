@@ -8,6 +8,7 @@ import {
   verifyTngWebhookSignature,
 } from '@/lib/payouts/tng-webhook';
 import { createServiceClient } from '@/lib/supabase/service';
+import { readBoundedText, RequestBodyError } from '@/lib/validation/request-body';
 import { notifyApprovedVendorsForWithdrawal } from '@/lib/payouts/notify-vendor';
 
 type SettlementResult = {
@@ -31,12 +32,22 @@ function settlementConflictCode(message: string): string | null {
   return SETTLEMENT_CONFLICT_CODES.find((code) => message.includes(code)) ?? null;
 }
 
+const MAX_TNG_WEBHOOK_BYTES = 65_536;
+
 export async function handleTngPayoutWebhook(request: Request): Promise<Response> {
   if (!isTngMockPayoutEnabled()) {
     return NextResponse.json({ error: 'Not found' }, { status: 404 });
   }
 
-  const rawBody = await request.text();
+  let rawBody: string;
+  try {
+    rawBody = await readBoundedText(request, MAX_TNG_WEBHOOK_BYTES);
+  } catch (err) {
+    if (err instanceof RequestBodyError && err.code === 'too_large') {
+      return NextResponse.json({ error: 'Webhook payload too large' }, { status: 413 });
+    }
+    return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 });
+  }
   const signature = request.headers.get('x-tng-signature');
   const secret = process.env.TNG_MOCK_WEBHOOK_SECRET ?? '';
 

@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 vi.mock('server-only', () => ({}));
 
 import {
+  formatToyyibPayBillDescription,
   ToyyibPayProvider,
   verifyToyyibPayCallback,
 } from '@/lib/payments/toyyibpay';
@@ -190,6 +191,47 @@ describe('ToyyibPay checkout adapter', () => {
     });
   });
 
+  it('ignores malformed non-paid attempts while preserving valid succeeded evidence and flagging duplicates', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([
+      {
+        billpaymentStatus: '3',
+        billpaymentAmount: '0.00',
+        billpaymentInvoiceNo: '',
+        billExternalReferenceNo: request.checkoutSessionId,
+      },
+      {
+        billpaymentStatus: '1',
+        billpaymentAmount: '50.00',
+        billpaymentInvoiceNo: 'TP_OK_1',
+        billExternalReferenceNo: request.checkoutSessionId,
+      },
+      {
+        billpaymentStatus: '1',
+        billpaymentAmount: '50.00',
+        billpaymentInvoiceNo: 'TP_OK_2',
+        billExternalReferenceNo: request.checkoutSessionId,
+      },
+    ])));
+
+    await expect(new ToyyibPayProvider().getPaymentEvidence('A1b2C3d4')).resolves.toEqual({
+      status: 'succeeded',
+      rawStatus: '1',
+      amountSen: 5000,
+      providerEventReference: 'TP_OK_1',
+      externalReference: request.checkoutSessionId,
+      duplicatePaymentReferences: ['TP_OK_2'],
+    });
+
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(Response.json([{
+      billpaymentStatus: '1',
+      billpaymentAmount: '0.00',
+      billpaymentInvoiceNo: 'TP_BAD',
+      billExternalReferenceNo: request.checkoutSessionId,
+    }])));
+    await expect(new ToyyibPayProvider().getPaymentEvidence('A1b2C3d4'))
+      .rejects.toThrow('toyyibpay_invalid_response');
+  });
+
   it('deactivates open ToyyibPay bills with documented secretKey and billCode fields', async () => {
     const fetchMock = vi.fn().mockResolvedValue(
       Response.json({ status: 'success', result: 'Bill status changed to inactive' }),
@@ -242,5 +284,36 @@ describe('ToyyibPay callback verification', () => {
       refno: 'provider-ref',
       receivedHash: 'not-a-hash',
     })).toBe(false);
+  });
+});
+
+describe('formatToyyibPayBillDescription', () => {
+  const orderId = '72a21711-db5a-4834-9651-1286739c284b';
+
+  it('shows item name and quantity for a single ASCII item', () => {
+    expect(formatToyyibPayBillDescription(orderId, [
+      { name: 'Batik stamping demo (20 min)', quantity: 2 },
+    ])).toBe('Batik stamping demo 20 min x2');
+  });
+
+  it('clips long single-item names while keeping the quantity suffix within 100 chars', () => {
+    const result = formatToyyibPayBillDescription(orderId, [
+      { name: 'A'.repeat(120), quantity: 12 },
+    ]);
+    expect(result.length).toBeLessThanOrEqual(100);
+    expect(result.endsWith(' x12')).toBe(true);
+  });
+
+  it('shows total item count separated from the short order id for multi-item orders', () => {
+    expect(formatToyyibPayBillDescription(orderId, [
+      { name: 'Batik stamping demo', quantity: 2 },
+      { name: 'Penang Nyonya Cake', quantity: 2 },
+    ])).toBe('4 items for order 72a21711');
+  });
+
+  it('falls back to the full order id when no items or only non-ASCII names are provided', () => {
+    expect(formatToyyibPayBillDescription(orderId)).toBe('MYLawatan order 72a21711db5a483496511286739c284b');
+    expect(formatToyyibPayBillDescription(orderId, [{ name: '蜡染体验票', quantity: 1 }]))
+      .toBe('MYLawatan order 72a21711db5a483496511286739c284b');
   });
 });

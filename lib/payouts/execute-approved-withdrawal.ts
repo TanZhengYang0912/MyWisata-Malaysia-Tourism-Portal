@@ -49,11 +49,24 @@ export async function executeApprovedWithdrawalPayout({
   amountRm,
 }: ExecutionInput): Promise<PayoutExecutionResult> {
   const db = createServiceClient();
-  const { data: withdrawalRow } = await db
+  const { data: withdrawalRow, error: withdrawalError } = await db
       .from('withdrawal_requests')
       .select('status, payout_provider, destination_provider_reference, payout_provider_event_id, stripe_transfer_id, stripe_payout_id, updated_at')
       .eq('id', withdrawalId)
-      .single();
+      .maybeSingle();
+
+  if (withdrawalError) {
+    console.error('[payout-execution] withdrawal lookup failed:', withdrawalError);
+    return {
+      ok: false,
+      response: apiFail(
+        'PAYOUT_LOOKUP_UNAVAILABLE',
+        'Unable to verify this withdrawal right now. Please try again.',
+        503,
+        { retryable: true },
+      ),
+    };
+  }
 
   const row = withdrawalRow as {
     status: string;
@@ -225,10 +238,23 @@ export async function executeApprovedWithdrawalPayout({
   try {
     if (row.stripe_transfer_id) {
       transfer = await stripe.transfers.retrieve(row.stripe_transfer_id);
-      if (transfer.reversed) {
+      if (transfer.reversed || (transfer.amount_reversed ?? 0) > 0) {
         return persistFailure({
           code: 'TRANSFER_REVERSED',
-          message: 'The Stripe transfer for this withdrawal has already been reversed. Do not retry; reconcile this withdrawal first.',
+          message: 'The Stripe transfer for this withdrawal has already been reversed or partially reversed. Do not retry; reconcile this withdrawal first.',
+          status: 409,
+          retryable: false,
+        });
+      }
+      if (
+        (typeof transfer.amount === 'number' && transfer.amount !== amountSen)
+        || (typeof transfer.currency === 'string' && transfer.currency.toLowerCase() !== 'myr')
+        || (typeof transfer.destination === 'string' && transfer.destination !== connectAccountId)
+        || (transfer.metadata?.withdrawal_id && transfer.metadata.withdrawal_id !== withdrawalId)
+      ) {
+        return persistFailure({
+          code: 'TRANSFER_MISMATCH',
+          message: 'The recorded Stripe transfer does not match this withdrawal amount, currency, destination, or reference. Do not retry; reconcile this withdrawal first.',
           status: 409,
           retryable: false,
         });
@@ -264,6 +290,19 @@ export async function executeApprovedWithdrawalPayout({
         return persistFailure({
           code: 'PAYOUT_TERMINATED',
           message: 'The recorded Stripe payout has already failed or been canceled. Do not retry; reconcile this withdrawal first.',
+          status: 409,
+          category: 'provider_rejected',
+          retryable: false,
+        });
+      }
+      if (
+        (typeof payout.amount === 'number' && payout.amount !== amountSen)
+        || (typeof payout.currency === 'string' && payout.currency.toLowerCase() !== 'myr')
+        || (payout.metadata?.withdrawal_id && payout.metadata.withdrawal_id !== withdrawalId)
+      ) {
+        return persistFailure({
+          code: 'PAYOUT_MISMATCH',
+          message: 'The recorded Stripe payout does not match this withdrawal amount, currency, or reference. Do not retry; reconcile this withdrawal first.',
           status: 409,
           category: 'provider_rejected',
           retryable: false,

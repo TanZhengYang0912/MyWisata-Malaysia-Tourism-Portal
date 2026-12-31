@@ -13,15 +13,34 @@ import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-re
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
+import { readBoundedText, RequestBodyError } from '@/lib/validation/request-body';
 
 export const dynamic = 'force-dynamic';
 
 /** confirm_vendor_event_promotion_stripe_payment outcomes where the charge must be returned. */
 const EVENT_PROMOTION_REFUND_OUTCOMES = new Set(['already_paid', 'not_payable', 'superseded', 'amount_mismatch', 'not_found']);
 
+function deterministicAuditId(key: string): string {
+  return createHash('sha256')
+    .update(key)
+    .digest('hex')
+    .slice(0, 32)
+    .replace(/^(.{8})(.{4})(.{4})(.{4})(.{12})$/, '$1-$2-$3-$4-$5');
+}
+
+const MAX_WEBHOOK_BODY_BYTES = 1_048_576;
+
 export async function POST(req: Request) {
   const requestId = getRequestId(req);
-  const body = await req.text();
+  let body: string;
+  try {
+    body = await readBoundedText(req, MAX_WEBHOOK_BODY_BYTES);
+  } catch (err) {
+    if (err instanceof RequestBodyError && err.code === 'too_large') {
+      return NextResponse.json({ error: 'Webhook payload too large' }, { status: 413 });
+    }
+    return NextResponse.json({ error: 'Invalid webhook payload' }, { status: 400 });
+  }
   const headersList = await headers();
   const sig = headersList.get('stripe-signature');
   const secret = process.env.STRIPE_WEBHOOK_SECRET;
@@ -39,6 +58,10 @@ export async function POST(req: Request) {
       { status: 400 },
     );
   }
+  if (typeof event.livemode === 'boolean' && event.livemode !== isStripeLiveDeployment()) {
+    log('error', '[stripe-webhook] event livemode mismatch', { requestId, eventId: event.id, eventType: event.type });
+    return NextResponse.json({ error: 'Stripe event livemode mismatch', requestId }, { status: 409 });
+  }
 
   if (event.type === 'checkout.session.completed') {
     const session = event.data.object as Stripe.Checkout.Session;
@@ -47,7 +70,7 @@ export async function POST(req: Request) {
     const db = createServiceClient();
 
     if (session.metadata?.payment_kind === 'order' && session.metadata.checkout_session_id) {
-      if (session.payment_status !== 'paid' || !session.amount_total || !session.currency || Boolean(session.livemode) !== isStripeLiveDeployment()) {
+      if (session.payment_status !== 'paid' || !session.amount_total || session.currency?.toUpperCase() !== 'MYR' || Boolean(session.livemode) !== isStripeLiveDeployment()) {
         return NextResponse.json({ error: 'Order payment is not confirmed as paid' }, { status: 409 });
       }
       const { error: environmentError } = await db.rpc('mark_checkout_payment_environment', {
@@ -108,14 +131,51 @@ export async function POST(req: Request) {
         }
       }
       if (finalizeData?.status === 'payment_exception') {
+        let sweepFailure: string | null = null;
         try {
-          await processQueuedEventRefunds(db, 5);
+          const sweep = await processQueuedEventRefunds(db, 5);
+          if (sweep.error) {
+            sweepFailure = sweep.error;
+            log('error', '[stripe-webhook] immediate exception refund dispatch returned error', {
+              requestId,
+              sessionId: session.id,
+              error: sweep.error,
+            });
+          }
         } catch (refundSweepError) {
+          sweepFailure = refundSweepError instanceof Error ? refundSweepError.message : String(refundSweepError);
           log('error', '[stripe-webhook] immediate exception refund dispatch failed', {
             requestId,
             sessionId: session.id,
-            error: refundSweepError instanceof Error ? refundSweepError.message : String(refundSweepError),
+            error: sweepFailure,
           });
+        }
+        if (sweepFailure) {
+          const auditId = deterministicAuditId(`stripe-exception-refund-sweep:${session.id}`);
+          const { error: sweepAuditError } = await db.from('audit_logs').insert({
+            id: auditId,
+            actor_id: null,
+            action: 'payment.exception_refund_sweep_failed',
+            entity_type: orderId ? 'order' : 'stripe_checkout_session',
+            entity_id: orderId ?? auditId,
+            after_data: {
+              session_id: session.id,
+              provider_event_id: event.id,
+              order_id: orderId,
+              error: sweepFailure.slice(0, 500),
+            },
+            note: 'Immediate refund sweep after Stripe payment_exception failed; retry scheduled via webhook/cron',
+          });
+          if (sweepAuditError && sweepAuditError.code !== '23505') {
+            log('error', '[stripe-webhook] exception refund sweep alert insert failed', {
+              requestId,
+              sessionId: session.id,
+              error: sweepAuditError.message,
+            });
+          }
+          // Checkout finalization is already idempotently stored as payment_exception;
+          // returning 503 asks Stripe to retry dispatching the refund sweep.
+          return NextResponse.json({ received: false, error: 'refund_sweep_failed', requestId }, { status: 503 });
         }
       }
       return NextResponse.json({ received: true });
@@ -123,6 +183,30 @@ export async function POST(req: Request) {
 
     if (!userId || !session.amount_total) {
       log('error', '[stripe-webhook] Missing user_id metadata or amount_total', { requestId, sessionId: session.id });
+      if (session.payment_status === 'paid') {
+        const auditId = deterministicAuditId(`missing-checkout-metadata:${event.id}`);
+        const { error: metaAuditError } = await db.from('audit_logs').insert({
+          id: auditId,
+          actor_id: null,
+          action: 'payment.unrecognized_checkout_kind',
+          entity_type: 'stripe_checkout_session',
+          entity_id: auditId,
+          after_data: {
+            session_id: session.id,
+            provider_event_id: event.id,
+            payment_kind: session.metadata?.payment_kind ?? null,
+            promotion_id: session.metadata?.promotion_id ?? null,
+            user_id: userId ?? null,
+            amount_total: session.amount_total ?? null,
+            currency: session.currency ?? null,
+          },
+          note: 'Paid Stripe Checkout session is missing required user_id or amount_total metadata; manual reconciliation required',
+        });
+        if (metaAuditError && metaAuditError.code !== '23505') {
+          log('error', '[stripe-webhook] missing metadata audit failed', { requestId, sessionId: session.id, error: metaAuditError.message });
+          return NextResponse.json({ error: 'Unable to record missing metadata alert', requestId }, { status: 500 });
+        }
+      }
       return NextResponse.json({ error: 'Missing metadata', requestId }, { status: 400 });
     }
 
@@ -197,7 +281,30 @@ export async function POST(req: Request) {
       return NextResponse.json({ received: true, refunded: true });
     }
     if (session.metadata?.payment_kind !== 'topup') {
-      log('warn', '[stripe-webhook] Ignoring unsupported Checkout payment kind', { requestId, sessionId: session.id });
+      log('warn', '[stripe-webhook] Ignoring unsupported Checkout payment kind', { requestId, sessionId: session.id, paymentKind: session.metadata?.payment_kind ?? null });
+      if (session.payment_status === 'paid') {
+        const auditId = deterministicAuditId(`unrecognized-checkout-kind:${event.id}`);
+        const { error: kindAuditError } = await db.from('audit_logs').insert({
+          id: auditId,
+          actor_id: null,
+          action: 'payment.unrecognized_checkout_kind',
+          entity_type: 'stripe_checkout_session',
+          entity_id: auditId,
+          after_data: {
+            session_id: session.id,
+            provider_event_id: event.id,
+            payment_kind: session.metadata?.payment_kind ?? null,
+            promotion_id: session.metadata?.promotion_id ?? null,
+            amount_total: session.amount_total,
+            currency: session.currency ?? null,
+          },
+          note: 'Paid Stripe Checkout session has an unrecognized payment_kind or missing metadata; manual reconciliation required',
+        });
+        if (kindAuditError && kindAuditError.code !== '23505') {
+          log('error', '[stripe-webhook] unrecognized checkout kind audit failed', { requestId, sessionId: session.id, error: kindAuditError.message });
+          return NextResponse.json({ error: 'Unable to record unrecognized payment alert', requestId }, { status: 500 });
+        }
+      }
       return NextResponse.json({ received: true });
     }
     if (session.payment_status !== 'paid' || !session.amount_total || !session.currency
@@ -360,18 +467,55 @@ export async function POST(req: Request) {
     }
   }
 
-  if (event.type === 'charge.dispute.created') {
+  if (event.type === 'charge.refunded') {
+    const charge = event.data.object as Stripe.Charge;
+    if (Boolean(charge.livemode) !== isStripeLiveDeployment()) {
+      log('error', '[stripe-webhook] charge.refunded livemode mismatch', { requestId, chargeId: charge.id, eventId: event.id });
+      return NextResponse.json({ error: 'Refund livemode mismatch', requestId }, { status: 409 });
+    }
+    const paymentIntentId = typeof charge.payment_intent === 'string' ? charge.payment_intent : charge.payment_intent?.id;
+    const refunds = charge.refunds?.data ?? [];
+    const hasOnlyManagedRefunds = !charge.refunds?.has_more
+      && refunds.length > 0
+      && refunds.every((item) => (
+        Boolean(item.metadata?.mylawatan_refund_id || item.metadata?.mywisata_refund_id || item.metadata?.payment_kind === 'event_promotion_refund')
+      ));
+    if (!hasOnlyManagedRefunds) {
+      const db = createServiceClient();
+      const auditId = deterministicAuditId(`charge-refunded:${event.id}`);
+      const { error } = await db.from('audit_logs').insert({
+        id: auditId,
+        actor_id: null,
+        action: 'payment.direct_refund_review_required',
+        entity_type: 'stripe_charge',
+        entity_id: auditId,
+        after_data: {
+          charge_id: charge.id,
+          payment_intent_id: paymentIntentId ?? null,
+          provider_event_id: event.id,
+          amount_refunded: charge.amount_refunded,
+          amount: charge.amount,
+          currency: charge.currency,
+        },
+        note: 'Direct Stripe Dashboard refund detected; verify order and wallet bucket reconciliation',
+      });
+      if (error && error.code !== '23505') {
+        log('error', '[stripe-webhook] direct refund audit failed', { requestId, chargeId: charge.id, error: error.message });
+        return NextResponse.json({ error: 'Unable to record direct refund alert' }, { status: 500 });
+      }
+    }
+  }
+
+  if (event.type === 'charge.dispute.created' || event.type === 'charge.dispute.closed') {
     const dispute = event.data.object as Stripe.Dispute;
+    if (Boolean(dispute.livemode) !== isStripeLiveDeployment()) {
+      return NextResponse.json({ error: 'Dispute livemode mismatch' }, { status: 409 });
+    }
     const chargeId = typeof dispute.charge === 'string' ? dispute.charge : dispute.charge?.id;
     const paymentIntentId = typeof dispute.payment_intent === 'string' ? dispute.payment_intent : dispute.payment_intent?.id;
     const db = createServiceClient();
     let orderId: string | null = null;
-    if (chargeId) {
-      const { data: payment, error: paymentError } = await db.from('payments').select('order_id').eq('provider_payment_id', chargeId).maybeSingle();
-      if (paymentError) return NextResponse.json({ error: 'Unable to match dispute payment' }, { status: 500 });
-      orderId = payment?.order_id ?? null;
-    }
-    if (!orderId && paymentIntentId) {
+    if (paymentIntentId) {
       try {
         const sessions = await stripe.checkout.sessions.list({ payment_intent: paymentIntentId, limit: 1 });
         const matchedSession = sessions.data[0];
@@ -386,24 +530,49 @@ export async function POST(req: Request) {
         return NextResponse.json({ error: 'Unable to look up the disputed payment' }, { status: 500 });
       }
     }
-    if (orderId) {
+    if (event.type === 'charge.dispute.created' && orderId) {
       const { error } = await db.rpc('mark_order_financial_outcome', { p_order_id: orderId, p_status: 'chargeback', p_actor_id: null, p_provider_event_id: event.id });
       if (error) {
         log('error', '[stripe-webhook] dispute outcome failed', { requestId, error: error.message });
         return NextResponse.json({ error: 'Unable to record the dispute' }, { status: 500 });
       }
+    } else if (event.type === 'charge.dispute.closed') {
+      const auditId = deterministicAuditId(`dispute-closed:${event.id}`);
+      const { error } = await db.from('audit_logs').insert({
+        id: auditId,
+        actor_id: null,
+        action: dispute.status === 'won' ? 'payment.dispute_won' : 'payment.dispute_closed',
+        entity_type: orderId ? 'order' : 'stripe_dispute',
+        entity_id: orderId ?? auditId,
+        after_data: {
+          dispute_id: dispute.id,
+          dispute_status: dispute.status,
+          charge_id: chargeId ?? null,
+          payment_intent_id: paymentIntentId ?? null,
+          provider_event_id: event.id,
+          amount: dispute.amount,
+          currency: dispute.currency,
+        },
+        note: `Stripe dispute closed with status ${dispute.status}`,
+      });
+      if (error && error.code !== '23505') {
+        log('error', '[stripe-webhook] dispute closed audit failed', { requestId, disputeId: dispute.id, error: error.message });
+        return NextResponse.json({ error: 'Unable to record the dispute resolution' }, { status: 500 });
+      }
     } else {
       // Not an order payment (for example a wallet top-up): needs a person to follow up in Stripe.
       log('error', '[stripe-webhook] dispute has no matching order', { requestId, disputeId: dispute.id, eventId: event.id });
+      const auditId = deterministicAuditId(`dispute-unmatched:${event.id}`);
       const { error } = await db.from('audit_logs').insert({
+        id: auditId,
         actor_id: null,
         action: 'payment.dispute_unmatched',
         entity_type: 'stripe_dispute',
-        entity_id: crypto.randomUUID(),
+        entity_id: auditId,
         after_data: { dispute_id: dispute.id, charge_id: chargeId ?? null, payment_intent_id: paymentIntentId ?? null, provider_event_id: event.id, amount: dispute.amount, currency: dispute.currency },
         note: 'No order matches this Stripe dispute; review it in Stripe',
       });
-      if (error) return NextResponse.json({ error: 'Unable to record the dispute' }, { status: 500 });
+      if (error && error.code !== '23505') return NextResponse.json({ error: 'Unable to record the dispute' }, { status: 500 });
     }
   }
 

@@ -2,7 +2,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
 import { customerSettlementProof, type SettlementProof } from "@/lib/payouts/settlement-proof";
 import { isAccountSetupFailure } from "@/lib/wallet/withdrawal-capabilities";
-import { apiFail, apiOk } from "@/lib/validation/schemas";
+import { apiFail, apiOk, databaseUuidSchema } from "@/lib/validation/schemas";
 
 export const dynamic = "force-dynamic";
 
@@ -61,6 +61,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail("NOT_FOUND", "Withdrawal receipt not found", 404);
+  }
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user) return apiFail("UNAUTHORIZED", "Sign in required", 401);
@@ -72,9 +75,10 @@ export async function GET(
     .select("id, user_id, amount, payout_fee, status, created_at, updated_at, destination_label, payout_provider, stripe_payout_id, payout_provider_event_id, customer_reason, payout_failure_code, payout_failure_category, payout_failure_retryable")
     .eq("id", id)
     .eq("user_id", user.id)
-    .single();
+    .maybeSingle();
 
-  if (error || !data) return apiFail("NOT_FOUND", "Withdrawal receipt not found", 404);
+  if (error) return apiFail("DB_ERROR", "Unable to load withdrawal receipt", 503);
+  if (!data) return apiFail("NOT_FOUND", "Withdrawal receipt not found", 404);
   const withdrawal = data as WithdrawalRow;
   const { data: proofData, error: proofError } = await db.rpc('get_withdrawal_settlement_proof', {
     p_withdrawal_id: id,
@@ -90,7 +94,7 @@ export async function GET(
   const payoutFeeRm = Number(withdrawal.payout_fee ?? 0);
   const safeFeeRm = Number.isFinite(payoutFeeRm) && payoutFeeRm > 0 ? payoutFeeRm : 0;
 
-  return apiOk({
+  const res = apiOk({
     id: withdrawal.id,
     reference: `WD-${withdrawal.id.slice(-8).toUpperCase()}`,
     amountRm,
@@ -111,4 +115,6 @@ export async function GET(
     statusGuidanceCode: getStatusGuidanceCode(withdrawal),
     settlementProof,
   });
+  res.headers.set('Cache-Control', 'private, no-store');
+  return res;
 }

@@ -153,4 +153,162 @@ describe('wallet top-up and earnings cron scheduling', () => {
       p_state: 'expired',
     }));
   });
+
+  it('reports failed count when mark_wallet_topup_email_queued returns an error', async () => {
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      mocks.rpc.mockImplementation(async (name: string) => {
+        if (name === 'claim_wallet_topup_reconciliation') {
+          return {
+            data: [{
+              id: 'op-email',
+              owner_user_id: 'user-9',
+              amount_sen: 5000,
+              is_live: false,
+              state: 'credited',
+              email_state: 'pending',
+              stripe_session_id: 'cs_email',
+              reconcile_lease_token: 'lease-email',
+              created_at: new Date().toISOString(),
+            }],
+            error: null,
+          };
+        }
+        if (name === 'mark_wallet_topup_email_queued') {
+          return { data: null, error: { code: 'XX000', message: 'db error' } };
+        }
+        return { data: true, error: null };
+      });
+
+      const getTopup = (topupCron as { GET: (req: Request) => Promise<Response> }).GET;
+      const response = await getTopup(new Request('http://localhost/api/cron/reconcile-wallet-topups', {
+        headers: { authorization: 'Bearer cron-secret-test' },
+      }));
+      const body = await response.json() as { data: { failed: number; reconciled: number } };
+      expect(response.status).toBe(200);
+      expect(body.data.failed).toBe(1);
+      expect(body.data.reconciled).toBe(0);
+    } finally {
+      errorSpy.mockRestore();
+    }
+  });
+
+  it('credits a late paid Stripe session after the operation was cancelled without reopening checkout', async () => {
+    const lateCancelledOp = {
+      id: 'op-late-cancelled',
+      owner_user_id: 'user-late',
+      amount_sen: 5000,
+      is_live: false,
+      state: 'cancelled',
+      reconciliation_required: true,
+      stripe_session_id: 'cs_late_paid',
+      reconcile_lease_token: 'lease-late-paid',
+      created_at: new Date().toISOString(),
+    };
+    mocks.rpc.mockImplementation(async (name: string) => {
+      if (name === 'claim_wallet_topup_reconciliation') return { data: [lateCancelledOp], error: null };
+      if (name === 'apply_wallet_topup_payment') return { data: { credited: true }, error: null };
+      return { data: true, error: null };
+    });
+    mocks.retrieve.mockResolvedValue({
+      id: 'cs_late_paid',
+      status: 'complete',
+      payment_status: 'paid',
+      payment_intent: 'pi_late_paid',
+      amount_total: 5000,
+      currency: 'myr',
+      livemode: false,
+      metadata: { payment_kind: 'topup', user_id: 'user-late', topup_operation_id: 'op-late-cancelled' },
+    });
+
+    const getTopup = (topupCron as { GET: (req: Request) => Promise<Response> }).GET;
+    const response = await getTopup(new Request('http://localhost/api/cron/reconcile-wallet-topups', {
+      headers: { authorization: 'Bearer cron-secret-test' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('apply_wallet_topup_payment', expect.objectContaining({
+      p_operation_id: 'op-late-cancelled',
+      p_session_id: 'cs_late_paid',
+      p_payment_status: 'paid',
+    }));
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_wallet_topup_reconciliation', expect.objectContaining({
+      p_operation_id: 'op-late-cancelled',
+      p_state: 'credited',
+    }));
+  });
+
+  it('keeps a late cancelled operation queued while its Stripe session is still open', async () => {
+    const lateCancelledOp = {
+      id: 'op-late-open',
+      owner_user_id: 'user-late',
+      amount_sen: 5000,
+      is_live: false,
+      state: 'cancelled',
+      reconciliation_required: true,
+      stripe_session_id: 'cs_late_open',
+      reconcile_lease_token: 'lease-late-open',
+      created_at: new Date().toISOString(),
+    };
+    mocks.rpc.mockImplementation(async (name: string) => name === 'claim_wallet_topup_reconciliation'
+      ? { data: [lateCancelledOp], error: null }
+      : { data: true, error: null });
+    mocks.retrieve.mockResolvedValue({
+      id: 'cs_late_open',
+      status: 'open',
+      payment_status: 'unpaid',
+      amount_total: 5000,
+      currency: 'myr',
+      livemode: false,
+      metadata: { payment_kind: 'topup', user_id: 'user-late', topup_operation_id: 'op-late-open' },
+    });
+
+    const getTopup = (topupCron as { GET: (req: Request) => Promise<Response> }).GET;
+    const response = await getTopup(new Request('http://localhost/api/cron/reconcile-wallet-topups', {
+      headers: { authorization: 'Bearer cron-secret-test' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_wallet_topup_reconciliation', expect.objectContaining({
+      p_operation_id: 'op-late-open',
+      p_state: null,
+    }));
+  });
+
+  it('clears the private reconciliation marker after Stripe confirms the late session expired', async () => {
+    const lateExpiredOp = {
+      id: 'op-late-expired',
+      owner_user_id: 'user-late',
+      amount_sen: 5000,
+      is_live: false,
+      state: 'cancelled',
+      reconciliation_required: true,
+      stripe_session_id: 'cs_late_expired',
+      reconcile_lease_token: 'lease-late-expired',
+      created_at: new Date().toISOString(),
+    };
+    mocks.rpc.mockImplementation(async (name: string) => name === 'claim_wallet_topup_reconciliation'
+      ? { data: [lateExpiredOp], error: null }
+      : { data: true, error: null });
+    mocks.retrieve.mockResolvedValue({
+      id: 'cs_late_expired',
+      status: 'expired',
+      payment_status: 'unpaid',
+      amount_total: 5000,
+      currency: 'myr',
+      livemode: false,
+      metadata: { payment_kind: 'topup', user_id: 'user-late', topup_operation_id: 'op-late-expired' },
+    });
+
+    const getTopup = (topupCron as { GET: (req: Request) => Promise<Response> }).GET;
+    const response = await getTopup(new Request('http://localhost/api/cron/reconcile-wallet-topups', {
+      headers: { authorization: 'Bearer cron-secret-test' },
+    }));
+
+    expect(response.status).toBe(200);
+    expect(mocks.rpc).toHaveBeenCalledWith('finish_wallet_topup_reconciliation', expect.objectContaining({
+      p_operation_id: 'op-late-expired',
+      p_state: 'terminal_confirmed',
+    }));
+  });
 });

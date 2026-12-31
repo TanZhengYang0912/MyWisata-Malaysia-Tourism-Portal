@@ -49,7 +49,7 @@ describe('vendor invitation preview mapping', () => {
       emailMatched: false,
       phoneVerified: false,
       recommendation: { category: 'Food' },
-      prefill: { businessType: 'Food' },
+      prefill: { businessType: '' },
     });
     expect(preview.categories).toEqual(baseInput.categories);
     expect(preview.prefill).toEqual({
@@ -58,7 +58,7 @@ describe('vendor invitation preview mapping', () => {
       description: 'Local Malaysian food in the heart of Kuala Lumpur.',
       categoryId: 'food-uuid',
       outletName: 'Rasa Malaysia Kitchen',
-      businessType: 'Food',
+      businessType: '',
       contactEmail: null,
       contactPhone: null,
       businessAddress: '12 Jalan Alor, Kuala Lumpur',

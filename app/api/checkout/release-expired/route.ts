@@ -1,10 +1,10 @@
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 
 export async function POST(request: Request) {
-  const cronSecret = process.env.CRON_SECRET;
-  if (cronSecret && request.headers.get('authorization') === `Bearer ${cronSecret}`) {
+  if (isValidCronAuth(request.headers.get('authorization'), process.env.CRON_SECRET)) {
     const service = createServiceClient();
     const { data, error } = await service.rpc('expire_checkout_sessions');
     if (error) return apiFail('DB_ERROR', 'Unable to release expired checkout sessions', 500);

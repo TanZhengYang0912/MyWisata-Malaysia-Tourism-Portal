@@ -42,7 +42,7 @@ function params() { return { params: Promise.resolve({ vendorId, id: promotionId
 function payRequest() {
   return new Request('http://localhost/api/vendors/vendor-1/event-promotions/promo-1/pay', {
     method: 'POST',
-    headers: { origin: 'http://localhost:3000' },
+    headers: { origin: 'http://localhost' },
   });
 }
 

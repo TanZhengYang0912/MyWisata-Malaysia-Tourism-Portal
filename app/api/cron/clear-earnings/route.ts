@@ -1,4 +1,5 @@
 import { NextResponse } from 'next/server';
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { createServiceClient } from '@/lib/supabase/service';
 import { log } from '@/lib/log';
 import { getRequestId } from '@/lib/request-id';
@@ -21,10 +22,10 @@ export async function GET(req: Request) {
 
 export async function POST(req: Request) {
   const requestId = getRequestId(req);
-  const auth = req.headers.get('authorization') ?? '';
+  const auth = req.headers.get('authorization');
   const cronSecret = process.env.CRON_SECRET;
 
-  if (!cronSecret || auth !== `Bearer ${cronSecret}`) {
+  if (!cronSecret || !isValidCronAuth(auth, cronSecret)) {
     return NextResponse.json({ error: 'unauthorized', requestId }, { status: 401 });
   }
 

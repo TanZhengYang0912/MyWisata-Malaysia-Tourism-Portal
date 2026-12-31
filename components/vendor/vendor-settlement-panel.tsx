@@ -4,7 +4,7 @@
 // only — reads GET /api/vendor/settlements (which reads order_settlements); the
 // money movement is DB-owned (migration 20260911000000).
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { BillListIcon } from "@solar-icons/react/linear/bill-list";
 import { useTranslation } from "react-i18next";
 import { formatMYRFromSen } from "@/lib/i18n/format";
@@ -13,20 +13,38 @@ import { feeLabel } from "@/lib/vendor/fee-tiers";
 import { Button } from "@/components/ui/button";
 import { VendorMobileRecordCard } from "@/components/vendor/mobile-record-card";
 
+const SETTLEMENT_LOAD_TIMEOUT_MS = 8_000;
+
 export function VendorSettlementPanel() {
   const { t } = useTranslation("vendor");
   const { t: tCommon } = useTranslation("common");
   const [data, setData] = useState<VendorSettlements | null>(null);
   const [hasFailed, setHasFailed] = useState(false);
+  const isActiveRef = useRef(true);
+  const loadEpochRef = useRef(0);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
 
   const load = useCallback(async () => {
+    const requestEpoch = ++loadEpochRef.current;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), SETTLEMENT_LOAD_TIMEOUT_MS);
     try {
-      const res = await fetch("/api/vendor/settlements");
-      const body = (await res.json()) as { data: VendorSettlements | null };
+      const res = await fetch("/api/vendor/settlements", { cache: "no-store", signal: controller.signal });
+      const body = (await res.json().catch(() => ({}))) as { data?: VendorSettlements | null };
+      if (!isActiveRef.current || requestEpoch !== loadEpochRef.current) return;
       setData(res.ok ? body.data ?? null : null);
       setHasFailed(!res.ok);
     } catch {
+      if (!isActiveRef.current || requestEpoch !== loadEpochRef.current) return;
       setHasFailed(true);
+    } finally {
+      window.clearTimeout(timer);
     }
   }, []);
 

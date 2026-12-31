@@ -3,7 +3,7 @@ import { requireStaffPermission } from '@/lib/staff-permissions/server';
 import { moderateWalletAction } from '@/lib/wallet/moderation-guard';
 import { signWalletModerationCredential } from '@/lib/wallet/moderation-credential';
 import { walletReasonSchema } from '@/lib/validation/wallet-reason-schemas';
-import { apiFail, apiOk, parseBody } from '@/lib/validation/schemas';
+import { apiFail, apiOk, parseBody, databaseUuidSchema } from '@/lib/validation/schemas';
 
 const reviewSchema = z.object({
   reasonCategory: z.string().trim().min(1),
@@ -17,6 +17,9 @@ export async function POST(
   { params }: { params: Promise<{ id: string }> },
 ) {
   const { id } = await params;
+  if (!databaseUuidSchema.safeParse(id).success) {
+    return apiFail('VALIDATION_FAILED', 'Withdrawal id is invalid', 422);
+  }
   const { user, response } = await requireStaffPermission('admin.withdrawal.approve');
   if (response) return response;
 

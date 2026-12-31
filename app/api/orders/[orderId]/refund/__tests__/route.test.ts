@@ -36,7 +36,7 @@ import { POST } from '../route';
 function request(body: unknown) {
   return new Request(`http://localhost/api/orders/${ORDER_ID}/refund`, {
     method: 'POST',
-    headers: { 'content-type': 'application/json' },
+    headers: { 'content-type': 'application/json', origin: 'http://localhost' },
     body: JSON.stringify(body),
   });
 }

@@ -237,11 +237,156 @@ describe('GET /api/cron/reconcile-toyyibpay-checkouts', () => {
     const response = await GET(request());
 
     expect(response.status).toBe(200);
-    await expect(response.json()).resolves.toEqual({ examined: 1, settled: 1, pending: 0, failed: 0, skipped: 0, errors: 0 });
+    await expect(response.json()).resolves.toEqual({ examined: 1, settled: 1, pending: 0, failed: 0, skipped: 0, errors: 0, paymentExceptions: 1 });
     expect(cancelledFailedQuery.in).toHaveBeenCalledWith('status', ['cancelled', 'failed']);
     expect(cancelledFailedQuery.is).toHaveBeenCalledWith('provider_session_expired_at', null);
     expect(sessionsQuery.in).toHaveBeenCalledWith('status', ['pending_payment', 'requires_action', 'expired', 'failed', 'cancelled']);
     expect(mocks.enqueueEmail).not.toHaveBeenCalled();
     expect(mocks.emitVendorEvent).not.toHaveBeenCalled();
+  });
+
+  it('supports POST with cron secret, logs cancelled lookup errors, rotates unpaid bills, and reports duplicate payments', async () => {
+    const { POST } = await import('../route');
+    expect((await POST(new Request('https://mylawatan.example/api/cron/reconcile-toyyibpay-checkouts', { method: 'POST' }))).status).toBe(401);
+
+    const activeQuery = queryResult([
+      { id: 'pay-unpaid-1', order_id: 'order-1', provider_payment_id: 'A1b2C3d4', amount: 50, status: 'requires_action', updated_at: '2026-09-05T00:00:00.000Z' },
+      { id: 'pay-dup-1', order_id: 'order-2', provider_payment_id: 'E5f6G7h8', amount: 50, status: 'requires_action', updated_at: '2026-09-05T00:00:00.000Z' },
+    ]);
+    const cancelledErrorQuery = {
+      select: vi.fn().mockReturnThis(),
+      eq: vi.fn().mockReturnThis(),
+      in: vi.fn().mockReturnThis(),
+      not: vi.fn().mockReturnThis(),
+      lt: vi.fn().mockReturnThis(),
+      is: vi.fn().mockReturnThis(),
+      gte: vi.fn().mockReturnThis(),
+      order: vi.fn().mockReturnThis(),
+      limit: vi.fn().mockResolvedValue({ data: null, error: { message: 'cancelled lookup failed' } }),
+    };
+    const updateEq = vi.fn().mockResolvedValue({ error: null });
+    const updateTable = { update: vi.fn(() => ({ eq: updateEq })) };
+    const sessionsQuery = queryResult([checkout(CHECKOUT_ONE, 'order-1'), checkout(CHECKOUT_TWO, 'order-2')]);
+    let paymentsCalls = 0;
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        paymentsCalls += 1;
+        if (paymentsCalls === 1) return activeQuery;
+        if (paymentsCalls === 2) return cancelledErrorQuery;
+        if (paymentsCalls === 3) return updateTable;
+        return queryResult([]);
+      }
+      if (table === 'checkout_sessions') return sessionsQuery;
+      throw new Error(`unexpected table ${table}`);
+    });
+    mocks.getEvidence.mockReset()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({
+        status: 'succeeded',
+        rawStatus: '1',
+        amountSen: 5000,
+        providerEventReference: 'TP_DUP_1',
+        externalReference: CHECKOUT_TWO,
+        duplicatePaymentReferences: ['TP_DUP_2'],
+      });
+    mocks.rpc.mockResolvedValueOnce({
+      data: { checkout_session_id: CHECKOUT_TWO, order_id: 'order-2', user_id: 'user-2', status: 'paid', idempotent: false },
+      error: null,
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await POST(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      examined: 2, settled: 1, pending: 1, failed: 0, skipped: 0, errors: 0, duplicatePayments: 1,
+    });
+    expect(updateTable.update).toHaveBeenCalledWith({ updated_at: expect.any(String) });
+    expect(updateEq).toHaveBeenCalledWith('id', 'pay-unpaid-1');
+    expect(errorSpy).toHaveBeenCalledWith('[reconcile-toyyibpay] cancelled/failed candidates lookup failed', 'cancelled lookup failed');
+    expect(errorSpy).toHaveBeenCalledWith(
+      '[reconcile-toyyibpay] duplicate succeeded transactions detected on single bill',
+      expect.objectContaining({ billCode: 'E5f6G7h8', duplicateRefs: ['TP_DUP_2'] }),
+    );
+    errorSpy.mockRestore();
+  });
+
+  it('selects the exact checkout by provider externalReference when an order has two same-amount checkouts', async () => {
+    mocks.paymentsQuery = queryResult([payment('order-1', 'A1b2C3d4')]);
+    mocks.sessionsQuery = queryResult([
+      checkout(CHECKOUT_ONE, 'order-1'),
+      checkout(CHECKOUT_TWO, 'order-1'),
+    ]);
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'payments') return mocks.paymentsQuery;
+      if (table === 'checkout_sessions') return mocks.sessionsQuery;
+      throw new Error(`unexpected table ${table}`);
+    });
+    mocks.getEvidence.mockReset().mockResolvedValueOnce({
+      status: 'succeeded',
+      rawStatus: '1',
+      amountSen: 5000,
+      providerEventReference: 'TP_EXACT',
+      externalReference: CHECKOUT_TWO,
+    });
+    mocks.rpc.mockResolvedValueOnce({
+      data: { checkout_session_id: CHECKOUT_TWO, order_id: 'order-1', user_id: 'user-1', status: 'paid', idempotent: false },
+      error: null,
+    });
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({ examined: 1, settled: 1, pending: 0, failed: 0, skipped: 0, errors: 0 });
+    expect(mocks.rpc).toHaveBeenCalledWith('settle_provider_checkout', expect.objectContaining({
+      p_checkout_session_id: CHECKOUT_TWO,
+      p_provider_event_id: 'reconcile:TP_EXACT:1',
+    }));
+  });
+
+  it('queues stale creating ToyyibPay bills into audit_logs for manual review and deduplicates 23505', async () => {
+    const emptyPayments = queryResult([]);
+    const staleRows = queryResult([
+      { id: 'pay-stale-1', order_id: 'order-stale-1', provider_payment_id: null, updated_at: '2026-12-29T08:00:00.000Z' },
+      { id: 'pay-stale-2', order_id: 'order-stale-2', provider_payment_id: null, updated_at: '2026-12-29T08:05:00.000Z' },
+    ]);
+    const insert = vi.fn()
+      .mockResolvedValueOnce({ error: null })
+      .mockResolvedValueOnce({ error: { code: '23505', message: 'duplicate key' } });
+    let paymentsCalls = 0;
+    mocks.from.mockImplementation((table: string) => {
+      if (table === 'payments') {
+        paymentsCalls += 1;
+        return paymentsCalls <= 2 ? emptyPayments : staleRows;
+      }
+      if (table === 'audit_logs') return { insert };
+      return mocks.sessionsQuery;
+    });
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {});
+
+    const response = await GET(request());
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toEqual({
+      examined: 0,
+      settled: 0,
+      pending: 0,
+      failed: 0,
+      skipped: 0,
+      errors: 0,
+      staleCreating: 2,
+      staleCreatingQueued: 1,
+    });
+    expect(insert).toHaveBeenCalledTimes(2);
+    expect(insert).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      action: 'payment.stale_creating_review',
+      entity_type: 'order',
+      entity_id: 'order-stale-1',
+      after_data: expect.objectContaining({
+        payment_id: 'pay-stale-1',
+        resolution_rpc: 'reconcile_indeterminate_toyyibpay_payment',
+      }),
+    }));
+    errorSpy.mockRestore();
   });
 });

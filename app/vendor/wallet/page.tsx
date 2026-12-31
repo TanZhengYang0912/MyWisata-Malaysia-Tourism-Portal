@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useTranslation } from "react-i18next";
 import { BuildingsIcon } from "@solar-icons/react/linear/buildings";
@@ -17,16 +17,17 @@ import { useAuth as useVendorRoleAuth } from "@/hooks/use-auth";
 import {
   getMyActiveWithdrawals,
   getMyWithdrawalById,
+  getVendorWalletTransactionPage,
   getWalletBuckets,
-  getWalletTransactions,
   type WithdrawalHistoryCursor,
   type WithdrawalHistoryPage,
+  type VendorWalletTransactionPage,
 } from "@/backend/domains/commerce";
 import { Button } from "@/components/ui/button";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Pagination } from "@/components/shared/pagination";
-import type { WalletTransaction, WithdrawalRequest } from "@/backend/core/types";
-import { filterTransactions, signedTransactionAmount, transactionTone, type TransactionFilter } from "@/lib/wallet/transaction-display";
+import type { User, WalletTransaction, WithdrawalRequest } from "@/backend/core/types";
+import { signedTransactionAmount, transactionTone, type TransactionFilter } from "@/lib/wallet/transaction-display";
 import { walletSystemNoteKey } from "@/lib/wallet/system-note";
 import { getWithdrawalDisplayGroups } from "@/lib/wallet/withdrawal-display";
 import { isPayoutDestinationInCooldown, selectDefaultPayoutDestination } from "@/lib/payouts/destinations";
@@ -40,6 +41,11 @@ import { VendorPageHeader } from "@/components/vendor/vendor-page-header";
 import { UnderlineTabs, VendorSlideOver } from "@/components/vendor/vendor-primitives";
 import { parseCustomerCapabilityError } from "@/lib/auth/customer-capability-error";
 import { requestErrorMessage } from "@/lib/request-error-message";
+import { toSen } from "@/lib/wallet/amounts";
+
+const WALLET_READ_TIMEOUT_MS = 8_000;
+const WALLET_ACTION_TIMEOUT_MS = 15_000;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 function readPendingVendorWithdrawal(userId: string) {
   if (typeof window === "undefined") return null;
@@ -49,11 +55,15 @@ function readPendingVendorWithdrawal(userId: string) {
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null) return null;
     const candidate = parsed as { requestId?: unknown; amountRm?: unknown; destinationId?: unknown };
-    if (typeof candidate.requestId !== "string" || !candidate.requestId.trim()) return null;
+    if (typeof candidate.requestId !== "string" || !UUID_RE.test(candidate.requestId)) return null;
+    if (typeof candidate.amountRm !== "string" || toSen(candidate.amountRm) === null) return null;
+    const destinationId = typeof candidate.destinationId === "string" && UUID_RE.test(candidate.destinationId)
+      ? candidate.destinationId
+      : "";
     return {
       requestId: candidate.requestId,
-      amountRm: typeof candidate.amountRm === "string" ? candidate.amountRm : "",
-      destinationId: typeof candidate.destinationId === "string" ? candidate.destinationId : "",
+      amountRm: candidate.amountRm,
+      destinationId,
     };
   } catch {
     return null;
@@ -113,6 +123,12 @@ type HistoryFetchState = {
   failed: boolean;
 };
 
+type TransactionFetchState = {
+  key: string;
+  page: VendorWalletTransactionPage | null;
+  failed: boolean;
+};
+
 function walletSummaryEndpoint(destinationId: string) {
   return destinationId
     ? `/api/wallet/summary?destinationId=${encodeURIComponent(destinationId)}`
@@ -148,6 +164,11 @@ function transactionIcon(transaction: WalletTransaction) {
 }
 
 export default function VendorWalletPage() {
+  const { currentUser } = useAuth();
+  return <VendorWalletContent key={currentUser?.id ?? "guest"} currentUser={currentUser} />;
+}
+
+function VendorWalletContent({ currentUser }: { currentUser: User | null }) {
   const { t, i18n } = useTranslation("vendor");
   const locale = i18n.resolvedLanguage || i18n.language;
   const transactionTypeLabel = (type: WalletTransaction["type"]) => t(`ui.wallet.transactionType.${type}`);
@@ -160,11 +181,9 @@ export default function VendorWalletPage() {
     : transaction.withdrawalId
       ? t('ui.wallet.withdrawalReference', { id: transaction.withdrawalId.slice(0, 8).toUpperCase() })
       : t('ui.wallet.walletLedger');
-  const { currentUser } = useAuth();
   const { isEventVendor } = useVendorRoleAuth();
   const [wallet, setWallet] = useState({ topup: 0, earnings: 0, pendingEarnings: 0 });
   const [withdrawals, setWithdrawals] = useState<WithdrawalRequest[]>([]);
-  const [transactions, setTransactions] = useState<WalletTransaction[]>([]);
   const [destinations, setDestinations] = useState<PayoutDestinationItem[]>([]);
   const [payoutCapabilities, setPayoutCapabilities] = useState<PayoutCapabilities>({
     bank_account: { enabled: true, provider: "stripe_connect" },
@@ -190,6 +209,11 @@ export default function VendorWalletPage() {
   const [historyCursors, setHistoryCursors] = useState<Array<WithdrawalHistoryCursor | null>>([null]);
   const [historyResult, setHistoryResult] = useState<HistoryFetchState | null>(null);
   const [historyTotal, setHistoryTotal] = useState<{ userId: string; count: number } | null>(null);
+  const [transactionCursors, setTransactionCursors] = useState<Array<WithdrawalHistoryCursor | null>>([null]);
+  const [transactionResult, setTransactionResult] = useState<TransactionFetchState | null>(null);
+  const [transactionTotal, setTransactionTotal] = useState<{ userId: string; filter: TransactionFilter; count: number } | null>(null);
+  const [transactionAttempt] = useState(0);
+  const [historyAttempt, setHistoryAttempt] = useState(0);
   const [minWithdrawalRm, setMinWithdrawalRm] = useState(DEFAULT_MIN_WITHDRAWAL);
   const [dualApprovalThresholdRm, setDualApprovalThresholdRm] = useState(DEFAULT_DUAL_APPROVAL_THRESHOLD);
   const [readiness, setReadiness] = useState<CustomerWalletCapabilities | null>(null);
@@ -197,15 +221,100 @@ export default function VendorWalletPage() {
   const [onboarding, setOnboarding] = useState(false);
   const [onboardError, setOnboardError] = useState("");
   const [onboardingBanner, setOnboardingBanner] = useState<"complete" | "refresh" | null>(null);
+  const isActiveRef = useRef(true);
+  const withdrawInFlightRef = useRef(false);
+  const onboardInFlightRef = useRef(false);
+  const destinationActionInFlightRef = useRef(false);
+  const destinationsRef = useRef<PayoutDestinationItem[]>([]);
+  const selectedDestinationIdRef = useRef("");
+  const summaryEpochRef = useRef(0);
+  const pendingWithdrawalRef = useRef<{ requestId: string; amountRm: string; destinationId: string } | null>(null);
+  const withdrawalsRef = useRef<WithdrawalRequest[]>([]);
+
+  const refreshWalletData = useCallback(() => {
+    setTransactionCursors([null]);
+    setTransactionTotal(null);
+    setRefreshKey((value) => value + 1);
+  }, []);
+
+  function changeTransactionFilter(nextFilter: TransactionFilter) {
+    setActiveFilter(nextFilter);
+    setTransactionCursors([null]);
+    setTransactionTotal(null);
+  }
+
+  useEffect(() => {
+    withdrawalsRef.current = withdrawals;
+  }, [withdrawals]);
+
+  useEffect(() => {
+    isActiveRef.current = true;
+    return () => {
+      isActiveRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    destinationsRef.current = destinations;
+  }, [destinations]);
+
+  useEffect(() => {
+    selectedDestinationIdRef.current = form.destinationId;
+  }, [form.destinationId]);
+
+  useEffect(() => {
+    if (!currentUser || typeof window === "undefined") return;
+    const handlePageShow = (event: PageTransitionEvent) => {
+      if (!event.persisted || !isActiveRef.current) return;
+      summaryEpochRef.current += 1;
+      withdrawInFlightRef.current = false;
+      onboardInFlightRef.current = false;
+      destinationActionInFlightRef.current = false;
+      setSubmitting(false);
+      setConfirmingWithdrawal(false);
+      setOnboarding(false);
+      setAddingTngDestination(false);
+      setManagingDestinationId(null);
+      const pending = pendingWithdrawalRef.current ?? readPendingVendorWithdrawal(currentUser.id);
+      if (pending) {
+        pendingWithdrawalRef.current = pending;
+        setWithdrawalOutcomePending(true);
+        setForm((current) => ({
+          ...current,
+          amount: pending.amountRm ?? current.amount,
+          destinationId: pending.destinationId ?? current.destinationId,
+        }));
+        setConfirmingWithdrawal(true);
+        void reconcileVendorWithdrawal(currentUser.id, pending.requestId).then((accepted) => {
+          if (!isActiveRef.current) return;
+          if (accepted) {
+            pendingWithdrawalRef.current = null;
+            writePendingVendorWithdrawal(currentUser.id, null);
+            setWithdrawalOutcomePending(false);
+            setError("");
+          }
+          refreshWalletData();
+        }).finally(() => {
+          if (isActiveRef.current) setConfirmingWithdrawal(false);
+        });
+      }
+      refreshWalletData();
+    };
+    window.addEventListener("pageshow", handlePageShow);
+    return () => window.removeEventListener("pageshow", handlePageShow);
+  }, [currentUser, refreshWalletData]);
 
   const refreshConnectStatus = useCallback(async (explicit = false): Promise<CustomerConnectStatus> => {
     if (!currentUser) return "idle";
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_READ_TIMEOUT_MS);
     try {
-      const response = await fetch("/api/stripe/connect-status", { cache: "no-store" });
+      const response = await fetch("/api/stripe/connect-status", { cache: "no-store", signal: controller.signal });
       const body = await response.json().catch(() => ({})) as {
         data?: { accountId?: string | null; payoutStatus?: CustomerConnectStatus };
         error?: { message?: string };
       };
+      if (!isActiveRef.current) return "idle";
       if (!response.ok) {
         if (explicit) {
           setOnboardError(body.error?.message ?? t("ui.wallet.startOnboardingError"));
@@ -223,12 +332,15 @@ export default function VendorWalletPage() {
       setOnboardError("");
       return nextStatus;
     } catch {
+      if (!isActiveRef.current) return "idle";
       if (explicit) {
         setOnboardError(t("ui.wallet.startOnboardingError"));
         setConnectStatus("status_error");
         return "status_error";
       }
       return "idle";
+    } finally {
+      window.clearTimeout(timer);
     }
   }, [currentUser, t]);
 
@@ -241,15 +353,23 @@ export default function VendorWalletPage() {
   }, []);
 
   const fetchSummaryForDestination = useCallback(async (destinationId: string) => {
-    const response = await fetch(walletSummaryEndpoint(destinationId), { cache: "no-store" });
-    if (!response.ok) return null;
-    const body = await response.json().catch(() => ({})) as {
-      data?: CustomerWalletCapabilities & {
-        minimumWithdrawalSen?: number;
-        dualApprovalThresholdSen?: number;
+    const requestEpoch = ++summaryEpochRef.current;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_READ_TIMEOUT_MS);
+    try {
+      const response = await fetch(walletSummaryEndpoint(destinationId), { cache: "no-store", signal: controller.signal });
+      if (!response.ok) return null;
+      const body = await response.json().catch(() => ({})) as {
+        data?: CustomerWalletCapabilities & {
+          minimumWithdrawalSen?: number;
+          dualApprovalThresholdSen?: number;
+        };
       };
-    };
-    return body.data ?? null;
+      if (!isActiveRef.current || requestEpoch !== summaryEpochRef.current) return null;
+      return body.data ?? null;
+    } finally {
+      window.clearTimeout(timer);
+    }
   }, []);
 
   const applySummary = useCallback((summary: (CustomerWalletCapabilities & { minimumWithdrawalSen?: number; dualApprovalThresholdSen?: number }) | null) => {
@@ -268,49 +388,58 @@ export default function VendorWalletPage() {
     let cancelled = false;
 
     const loadDestinations = async () => {
-      const response = await fetch("/api/wallet/destinations", { cache: "no-store" });
-      const payload = await response.json().catch(() => ({})) as {
-        data?: {
-          destinations?: PayoutDestinationItem[];
-          capabilities?: PayoutCapabilities;
-          tngIdentity?: { maskedPhone: string } | null;
+      const controller = new AbortController();
+      const timer = window.setTimeout(() => controller.abort(), WALLET_READ_TIMEOUT_MS);
+      try {
+        const response = await fetch("/api/wallet/destinations", { cache: "no-store", signal: controller.signal });
+        const payload = await response.json().catch(() => ({})) as {
+          data?: {
+            destinations?: PayoutDestinationItem[];
+            capabilities?: PayoutCapabilities;
+            tngIdentity?: { maskedPhone: string } | null;
+          };
+          error?: { message?: string };
         };
-        error?: { message?: string };
-      };
-      if (!response.ok) throw new Error(payload.error?.message || "Failed to load payout destinations");
-      return {
-        destinations: payload.data?.destinations ?? [],
-        capabilities: payload.data?.capabilities,
-        tngIdentity: payload.data?.tngIdentity ?? null,
-      };
+        if (!response.ok) throw new Error(payload.error?.message || "Failed to load payout destinations");
+        return {
+          destinations: payload.data?.destinations ?? [],
+          capabilities: payload.data?.capabilities,
+          tngIdentity: payload.data?.tngIdentity ?? null,
+        };
+      } finally {
+        window.clearTimeout(timer);
+      }
     };
 
+    const bucketController = new AbortController();
+    const bucketTimer = window.setTimeout(() => bucketController.abort(), WALLET_READ_TIMEOUT_MS);
+    const withdrawalsController = new AbortController();
+    const activeWithdrawalsTimer = window.setTimeout(() => withdrawalsController.abort(), WALLET_READ_TIMEOUT_MS);
     Promise.allSettled([
-      getWalletBuckets(currentUser.id),
-      getMyActiveWithdrawals(currentUser.id),
-      getWalletTransactions(currentUser.id),
+      getWalletBuckets(currentUser.id, bucketController.signal).finally(() => window.clearTimeout(bucketTimer)),
+      getMyActiveWithdrawals(currentUser.id, withdrawalsController.signal).finally(() => window.clearTimeout(activeWithdrawalsTimer)),
       loadDestinations(),
-    ]).then(async ([walletResult, withdrawalsResult, transactionsResult, destinationsResult]) => {
+    ]).then(async ([walletResult, withdrawalsResult, destinationsResult]) => {
       if (cancelled) return;
       const failures: string[] = [];
       if (walletResult.status === "fulfilled") setWallet(walletResult.value);
       else failures.push(t('ui.wallet.balance'));
       if (withdrawalsResult.status === "fulfilled") setWithdrawals(withdrawalsResult.value);
       else failures.push(t('ui.wallet.withdrawals'));
-      if (transactionsResult.status === "fulfilled") setTransactions(transactionsResult.value);
-      else failures.push(t('ui.wallet.transactionHistory').toLowerCase());
 
       let nextDestinationId = "";
       if (destinationsResult.status === "fulfilled") {
         const list = destinationsResult.value.destinations;
+        destinationsRef.current = list;
         setDestinations(list);
         if (destinationsResult.value.capabilities) setPayoutCapabilities(destinationsResult.value.capabilities);
         setTngIdentity(destinationsResult.value.tngIdentity);
         const preferred = selectDefaultPayoutDestination(list);
-        const currentSelected = form.destinationId && list.some((item) => item.id === form.destinationId && item.status === "verified")
-          ? form.destinationId
+        const currentSelected = selectedDestinationIdRef.current && list.some((item) => item.id === selectedDestinationIdRef.current && item.status === "verified")
+          ? selectedDestinationIdRef.current
           : (preferred?.id ?? "");
         nextDestinationId = currentSelected;
+        selectedDestinationIdRef.current = currentSelected;
         setForm((current) => ({
           ...current,
           destinationId: currentSelected,
@@ -324,8 +453,9 @@ export default function VendorWalletPage() {
       if (summary) {
         applySummary(summary);
         void refreshConnectStatus();
-      } else if (onboardingBanner) {
-        void refreshConnectStatus(true);
+      } else {
+        failures.push(t('ui.wallet.readiness', 'withdrawal readiness'));
+        if (onboardingBanner) void refreshConnectStatus(true);
       }
       if (failures.length > 0) setLoadError(t('ui.wallet.loadFailed', { items: failures.join(t('ui.wallet.listJoiner')) }));
     }).finally(() => {
@@ -333,17 +463,20 @@ export default function VendorWalletPage() {
     });
 
     return () => { cancelled = true; };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [applySummary, currentUser, fetchSummaryForDestination, onboardingBanner, refreshConnectStatus, refreshKey, t]);
 
   const historyCursor = historyCursors[historyCursors.length - 1];
   const historyCursorKey = historyCursor ? `${historyCursor.createdAt}:${historyCursor.id}` : "first";
-  const historyRequestKey = `${currentUser?.id ?? "guest"}:${historyCursorKey}:${refreshKey}`;
+  const historyRequestKey = `${currentUser?.id ?? "guest"}:${historyCursorKey}:${refreshKey}:${historyAttempt}`;
+  const transactionCursor = transactionCursors[transactionCursors.length - 1];
+  const transactionCursorKey = transactionCursor ? `${transactionCursor.createdAt}:${transactionCursor.id}` : "first";
+  const transactionRequestKey = `${currentUser?.id ?? "guest"}:${activeFilter}:${transactionCursorKey}:${refreshKey}:${transactionAttempt}`;
 
   useEffect(() => {
     if (!currentUser) return;
     let active = true;
     const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_READ_TIMEOUT_MS);
     const params = new URLSearchParams({ pageSize: "25" });
     if (historyCursor) {
       params.set("beforeCreatedAt", historyCursor.createdAt);
@@ -365,12 +498,38 @@ export default function VendorWalletPage() {
       }
     }).catch(() => {
       if (active) setHistoryResult({ key: historyRequestKey, page: null, failed: true });
+    }).finally(() => {
+      window.clearTimeout(timer);
     });
     return () => {
       active = false;
+      window.clearTimeout(timer);
       controller.abort();
     };
   }, [currentUser, historyCursor, historyRequestKey]);
+
+  useEffect(() => {
+    if (!currentUser) return;
+    let active = true;
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_READ_TIMEOUT_MS);
+    getVendorWalletTransactionPage(currentUser.id, activeFilter, transactionCursor, controller.signal).then((page) => {
+      if (!active) return;
+      setTransactionResult({ key: transactionRequestKey, page, failed: false });
+      if (!transactionCursor && typeof page.totalCount === "number") {
+        setTransactionTotal({ userId: currentUser.id, filter: activeFilter, count: page.totalCount });
+      }
+    }).catch(() => {
+      if (active) setTransactionResult({ key: transactionRequestKey, page: null, failed: true });
+    }).finally(() => {
+      window.clearTimeout(timer);
+    });
+    return () => {
+      active = false;
+      window.clearTimeout(timer);
+      controller.abort();
+    };
+  }, [activeFilter, currentUser, transactionAttempt, transactionCursor, transactionRequestKey]);
 
   const currentHistoryResult = historyResult?.key === historyRequestKey ? historyResult : null;
   const historyPage = currentHistoryResult?.page ?? null;
@@ -381,13 +540,28 @@ export default function VendorWalletPage() {
     ? Math.max(1, historyCursors.length + (historyPage?.hasMore ? 1 : 0))
     : Math.max(1, Math.ceil(totalHistoryCount / 25));
 
+  const currentTransactionResult = transactionResult?.key === transactionRequestKey ? transactionResult : null;
+  const transactionPage = currentTransactionResult?.page ?? null;
+  const transactionLoading = Boolean(currentUser) && currentTransactionResult === null;
+  const transactions = transactionPage?.transactions ?? [];
+  const totalTransactionCount = transactionTotal !== null
+    && transactionTotal.userId === currentUser?.id
+    && transactionTotal.filter === activeFilter
+    ? transactionTotal.count
+    : null;
+  const totalTransactionPages = totalTransactionCount === null
+    ? Math.max(1, transactionCursors.length + (transactionPage?.hasMore ? 1 : 0))
+    : Math.max(1, Math.ceil(totalTransactionCount / 25));
+
+  const hasPendingSettlement = withdrawals.some((withdrawal) => isSettlementPending(withdrawal.status));
+
   useEffect(() => {
-    if (!currentUser || !withdrawals.some((withdrawal) => isSettlementPending(withdrawal.status))) return;
+    if (!currentUser || !hasPendingSettlement) return;
     return startSettlementPolling({
-      refresh: async () => { setRefreshKey((value) => value + 1); },
-      shouldContinue: () => withdrawals.some((withdrawal) => isSettlementPending(withdrawal.status)),
+      refresh: async () => { refreshWalletData(); },
+      shouldContinue: () => withdrawalsRef.current.some((withdrawal) => isSettlementPending(withdrawal.status)),
     });
-  }, [currentUser, withdrawals]);
+  }, [currentUser, hasPendingSettlement, refreshWalletData]);
 
   const verifiedDestinations = useMemo(
     () => destinations.filter((item) => item.status === "verified"),
@@ -399,12 +573,12 @@ export default function VendorWalletPage() {
   const canUseStripeDefault = verifiedDestinations.length === 0 && connectStatus === "payouts_enabled";
   const hasUsablePayoutDestination = verifiedDestinations.some((item) => !isPayoutDestinationInCooldown(item)) || canUseStripeDefault;
   const withdrawalBlocked = readiness?.withdrawalBlocked === 'vendor_suspended';
-  const canRequestWithdrawal = !withdrawalBlocked && (withdrawalOutcomePending || (available >= minWithdrawalRm && pending.length === 0 && (readiness ? readiness.canWithdraw || hasUsablePayoutDestination : true)));
-  const filteredTransactions = useMemo(() => filterTransactions(transactions, activeFilter), [transactions, activeFilter]);
+  const canRequestWithdrawal = !withdrawalBlocked && (withdrawalOutcomePending || (available >= minWithdrawalRm && pending.length === 0 && readiness !== null && readiness.canWithdraw && hasUsablePayoutDestination));
 
   function openWithdrawModal() {
-    const pendingStored = currentUser ? readPendingVendorWithdrawal(currentUser.id) : null;
+    const pendingStored = pendingWithdrawalRef.current ?? (currentUser ? readPendingVendorWithdrawal(currentUser.id) : null);
     if (pendingStored) {
+      pendingWithdrawalRef.current = pendingStored;
       setWithdrawalRequestId(pendingStored.requestId);
       setWithdrawalOutcomePending(true);
       setError(t('ui.wallet.withdrawalOutcomeUnknown'));
@@ -424,6 +598,7 @@ export default function VendorWalletPage() {
     if (!currentUser) return;
     const pendingStored = readPendingVendorWithdrawal(currentUser.id);
     if (!pendingStored) return;
+    pendingWithdrawalRef.current = pendingStored;
     let active = true;
     queueMicrotask(() => {
       if (!active) return;
@@ -439,10 +614,11 @@ export default function VendorWalletPage() {
     void reconcileVendorWithdrawal(currentUser.id, pendingStored.requestId).then((accepted) => {
       if (!active) return;
       if (accepted) {
+        pendingWithdrawalRef.current = null;
         writePendingVendorWithdrawal(currentUser.id, null);
         setWithdrawalOutcomePending(false);
         setError("");
-        setRefreshKey((value) => value + 1);
+        refreshWalletData();
       } else {
         setWithdrawalRequestId(pendingStored.requestId);
       }
@@ -450,16 +626,20 @@ export default function VendorWalletPage() {
       if (active) setConfirmingWithdrawal(false);
     });
     return () => { active = false; };
-  }, [currentUser, t]);
+  }, [currentUser, refreshWalletData, t]);
 
   async function handleVendorConnectOnboard() {
-    if (!currentUser || onboarding) return;
+    if (!currentUser || onboarding || onboardInFlightRef.current) return;
+    onboardInFlightRef.current = true;
     setOnboarding(true);
     setOnboardError("");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch("/api/stripe/connect-onboard", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ returnPath: "/vendor/wallet" }),
       });
       const body = await response.json().catch(() => ({})) as {
@@ -467,6 +647,7 @@ export default function VendorWalletPage() {
         status?: string;
         error?: string | { message?: string };
       };
+      if (!isActiveRef.current) return;
       if (!response.ok) {
         // Capability refusals come back in English only; the panel already names the missing step.
         const message = parseCustomerCapabilityError(body)
@@ -479,7 +660,7 @@ export default function VendorWalletPage() {
       }
       if (body.status === "verified") {
         await refreshConnectStatus(true);
-        setRefreshKey((value) => value + 1);
+        if (isActiveRef.current) refreshWalletData();
         return;
       }
       if (body.status === "pending_verification" || body.status === "restricted") {
@@ -490,20 +671,26 @@ export default function VendorWalletPage() {
         window.location.href = body.url;
       }
     } catch {
-      setOnboardError(t("ui.wallet.startOnboardingError"));
+      if (isActiveRef.current) setOnboardError(t("ui.wallet.startOnboardingError"));
     } finally {
-      setOnboarding(false);
+      window.clearTimeout(timer);
+      onboardInFlightRef.current = false;
+      if (isActiveRef.current) setOnboarding(false);
     }
   }
 
   async function handleAddTngDestination() {
-    if (!currentUser) return;
+    if (!currentUser || addingTngDestination || destinationActionInFlightRef.current) return;
     setTngDestinationError("");
+    destinationActionInFlightRef.current = true;
     setAddingTngDestination(true);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch("/api/wallet/destinations", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ type: "e_wallet" }),
       });
       const body = await response.json().catch(() => ({})) as {
@@ -516,27 +703,37 @@ export default function VendorWalletPage() {
           : body.error?.message ?? t("ui.wallet.verifyTngDetailsError");
         throw new Error(message);
       }
+      if (!isActiveRef.current) return;
       const saved = body.data.destination;
-      setDestinations((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      const nextList = [saved, ...destinationsRef.current.filter((item) => item.id !== saved.id)];
+      destinationsRef.current = nextList;
+      setDestinations(nextList);
+      selectedDestinationIdRef.current = saved.id;
       setForm((current) => ({ ...current, destinationId: saved.id }));
       setShowAddTngDestination(false);
       const summary = await fetchSummaryForDestination(saved.id).catch(() => null);
-      if (summary) applySummary(summary);
+      if (summary && isActiveRef.current) applySummary(summary);
     } catch (err) {
-      setTngDestinationError(requestErrorMessage(err, t("ui.wallet.verifyTngError")));
+      if (isActiveRef.current) setTngDestinationError(requestErrorMessage(err, t("ui.wallet.verifyTngError")));
     } finally {
-      setAddingTngDestination(false);
+      window.clearTimeout(timer);
+      destinationActionInFlightRef.current = false;
+      if (isActiveRef.current) setAddingTngDestination(false);
     }
   }
 
   async function handleSaveBankDestination() {
-    if (!currentUser) return;
+    if (!currentUser || managingDestinationId !== null || destinationActionInFlightRef.current) return;
     setDestinationActionError("");
+    destinationActionInFlightRef.current = true;
     setManagingDestinationId("stripe_connect");
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch("/api/wallet/destinations", {
         method: "POST",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ type: "bank_account" }),
       });
       const body = await response.json().catch(() => ({})) as {
@@ -549,26 +746,36 @@ export default function VendorWalletPage() {
           : body.error?.message ?? t("ui.wallet.destinationActionFailed");
         throw new Error(message);
       }
+      if (!isActiveRef.current) return;
       const saved = body.data.destination;
-      setDestinations((current) => [saved, ...current.filter((item) => item.id !== saved.id)]);
+      const nextList = [saved, ...destinationsRef.current.filter((item) => item.id !== saved.id)];
+      destinationsRef.current = nextList;
+      setDestinations(nextList);
+      selectedDestinationIdRef.current = saved.id;
       setForm((current) => ({ ...current, destinationId: saved.id }));
       const summary = await fetchSummaryForDestination(saved.id).catch(() => null);
-      if (summary) applySummary(summary);
+      if (summary && isActiveRef.current) applySummary(summary);
     } catch (err) {
-      setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
+      if (isActiveRef.current) setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
     } finally {
-      setManagingDestinationId(null);
+      window.clearTimeout(timer);
+      destinationActionInFlightRef.current = false;
+      if (isActiveRef.current) setManagingDestinationId(null);
     }
   }
 
   async function handleSetDefaultDestination(destinationId: string) {
-    if (!currentUser) return;
+    if (!currentUser || managingDestinationId !== null || destinationActionInFlightRef.current) return;
     setDestinationActionError("");
+    destinationActionInFlightRef.current = true;
     setManagingDestinationId(destinationId);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch("/api/wallet/destinations", {
         method: "PATCH",
         headers: { "content-type": "application/json" },
+        signal: controller.signal,
         body: JSON.stringify({ destinationId }),
       });
       const body = await response.json().catch(() => ({})) as {
@@ -581,25 +788,35 @@ export default function VendorWalletPage() {
           : body.error?.message ?? t("ui.wallet.destinationActionFailed");
         throw new Error(message);
       }
+      if (!isActiveRef.current) return;
       const updated = body.data.destination;
-      setDestinations((current) => current.map((item) => ({ ...item, isDefault: item.id === updated.id })));
+      const nextList = destinationsRef.current.map((item) => ({ ...item, isDefault: item.id === updated.id }));
+      destinationsRef.current = nextList;
+      setDestinations(nextList);
+      selectedDestinationIdRef.current = updated.id;
       setForm((current) => ({ ...current, destinationId: updated.id }));
       const summary = await fetchSummaryForDestination(updated.id).catch(() => null);
-      if (summary) applySummary(summary);
+      if (summary && isActiveRef.current) applySummary(summary);
     } catch (err) {
-      setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
+      if (isActiveRef.current) setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
     } finally {
-      setManagingDestinationId(null);
+      window.clearTimeout(timer);
+      destinationActionInFlightRef.current = false;
+      if (isActiveRef.current) setManagingDestinationId(null);
     }
   }
 
   async function handleRemoveDestination(destinationId: string) {
-    if (!currentUser) return;
+    if (!currentUser || managingDestinationId !== null || destinationActionInFlightRef.current) return;
     setDestinationActionError("");
+    destinationActionInFlightRef.current = true;
     setManagingDestinationId(destinationId);
+    const controller = new AbortController();
+    const timer = window.setTimeout(() => controller.abort(), WALLET_ACTION_TIMEOUT_MS);
     try {
       const response = await fetch(`/api/wallet/destinations?destinationId=${encodeURIComponent(destinationId)}`, {
         method: "DELETE",
+        signal: controller.signal,
       });
       const body = await response.json().catch(() => ({})) as {
         error?: { message?: string } | string;
@@ -610,31 +827,42 @@ export default function VendorWalletPage() {
           : body.error?.message ?? t("ui.wallet.destinationActionFailed");
         throw new Error(message);
       }
-      const nextList = destinations.filter((item) => item.id !== destinationId);
+      if (!isActiveRef.current) return;
+      const nextList = destinationsRef.current.filter((item) => item.id !== destinationId);
+      destinationsRef.current = nextList;
       setDestinations(nextList);
       const nextDefaultId = selectDefaultPayoutDestination(nextList)?.id ?? "";
+      selectedDestinationIdRef.current = nextDefaultId;
       setForm((current) => ({ ...current, destinationId: nextDefaultId }));
       const summary = await fetchSummaryForDestination(nextDefaultId).catch(() => null);
-      if (summary) applySummary(summary);
+      if (summary && isActiveRef.current) applySummary(summary);
     } catch (err) {
-      setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
+      if (isActiveRef.current) setDestinationActionError(requestErrorMessage(err, t("ui.wallet.destinationActionFailed")));
     } finally {
-      setManagingDestinationId(null);
+      window.clearTimeout(timer);
+      destinationActionInFlightRef.current = false;
+      if (isActiveRef.current) setManagingDestinationId(null);
     }
   }
 
   async function handleWithdraw(e: React.FormEvent) {
     e.preventDefault();
-    if (!currentUser || submitting || confirmingWithdrawal) return;
+    if (!currentUser || submitting || confirmingWithdrawal || withdrawInFlightRef.current || destinationActionInFlightRef.current || managingDestinationId !== null || addingTngDestination) return;
     if (!withdrawalOutcomePending && showAddTngDestination) return;
     setError("");
+    const parsedAmountSen = toSen(form.amount);
+    const minWithdrawalSen = Math.round(minWithdrawalRm * 100);
+    const availableSen = Math.round(available * 100);
     if (!withdrawalOutcomePending) {
-      const amount = parseFloat(form.amount);
-      if (!amount || amount < minWithdrawalRm) {
+      if (parsedAmountSen === null) {
         setError(t('ui.wallet.minimumError', { amount: formatMYRNumber(minWithdrawalRm) }));
         return;
       }
-      if (amount > available) {
+      if (parsedAmountSen < minWithdrawalSen) {
+        setError(t('ui.wallet.minimumError', { amount: formatMYRNumber(minWithdrawalRm) }));
+        return;
+      }
+      if (parsedAmountSen > availableSen) {
         setError(t('ui.wallet.insufficientBalance'));
         return;
       }
@@ -647,21 +875,20 @@ export default function VendorWalletPage() {
         return;
       }
     }
-    const existingPending = readPendingVendorWithdrawal(currentUser.id);
+    const existingPending = pendingWithdrawalRef.current ?? readPendingVendorWithdrawal(currentUser.id);
     const requestId = withdrawalOutcomePending && existingPending ? existingPending.requestId : withdrawalRequestId;
     const destinationId = withdrawalOutcomePending && existingPending
       ? existingPending.destinationId
       : (verifiedDestinations.length > 0 ? form.destinationId : "");
     const amountRm = withdrawalOutcomePending && existingPending
       ? existingPending.amountRm
-      : parseFloat(form.amount).toFixed(2);
-    writePendingVendorWithdrawal(currentUser.id, {
-      requestId,
-      amountRm,
-      destinationId,
-    });
+      : ((parsedAmountSen ?? 0) / 100).toFixed(2);
+    const nextPending = { requestId, amountRm, destinationId };
+    pendingWithdrawalRef.current = nextPending;
+    withdrawInFlightRef.current = true;
+    writePendingVendorWithdrawal(currentUser.id, nextPending);
     const controller = new AbortController();
-    const timeout = window.setTimeout(() => controller.abort(), 15_000);
+    const timeout = window.setTimeout(() => controller.abort(), WALLET_ACTION_TIMEOUT_MS);
     setSubmitting(true);
     try {
       const response = await fetch("/api/wallet/withdrawals", {
@@ -675,17 +902,20 @@ export default function VendorWalletPage() {
         }),
       });
       const payload = await response.json().catch(() => ({})) as { error?: { message?: string } };
+      if (!isActiveRef.current) return;
       if (!response.ok) {
         if (response.status >= 500) {
           setConfirmingWithdrawal(true);
           const accepted = await reconcileVendorWithdrawal(currentUser.id, requestId);
+          if (!isActiveRef.current) return;
           if (accepted) {
+            pendingWithdrawalRef.current = null;
             writePendingVendorWithdrawal(currentUser.id, null);
             setWithdrawalOutcomePending(false);
             setShowModal(false);
             setForm((current) => ({ ...current, amount: "" }));
             setWithdrawalRequestId(createRequestId());
-            setRefreshKey((value) => value + 1);
+            refreshWalletData();
             return;
           }
           setWithdrawalOutcomePending(true);
@@ -693,51 +923,62 @@ export default function VendorWalletPage() {
           return;
         }
         if (response.status >= 400 && response.status < 500) {
+          pendingWithdrawalRef.current = null;
           writePendingVendorWithdrawal(currentUser.id, null);
           setWithdrawalOutcomePending(false);
           setWithdrawalRequestId(createRequestId());
+          if (response.status === 409) {
+            refreshWalletData();
+          }
         }
         setError(payload.error?.message || t('ui.wallet.submissionFailed'));
         return;
       }
+      pendingWithdrawalRef.current = null;
       writePendingVendorWithdrawal(currentUser.id, null);
       setWithdrawalOutcomePending(false);
       setShowModal(false);
       setForm((current) => ({ ...current, amount: "" }));
       setWithdrawalRequestId(createRequestId());
-      setRefreshKey((value) => value + 1);
+      refreshWalletData();
     } catch (err) {
       if (err instanceof Error && (err.name === "AbortError" || err instanceof TypeError)) {
-        setConfirmingWithdrawal(true);
+        if (isActiveRef.current) setConfirmingWithdrawal(true);
         const accepted = await reconcileVendorWithdrawal(currentUser.id, requestId);
+        if (!isActiveRef.current) return;
         if (accepted) {
+          pendingWithdrawalRef.current = null;
           writePendingVendorWithdrawal(currentUser.id, null);
           setWithdrawalOutcomePending(false);
           setShowModal(false);
           setForm((current) => ({ ...current, amount: "" }));
           setWithdrawalRequestId(createRequestId());
-          setRefreshKey((value) => value + 1);
+          refreshWalletData();
           return;
         }
         setWithdrawalOutcomePending(true);
         setError(t('ui.wallet.withdrawalOutcomeUnknown'));
         return;
       }
-      setError(t('ui.wallet.submissionFailed'));
+      if (isActiveRef.current) setError(t('ui.wallet.submissionFailed'));
     } finally {
       window.clearTimeout(timeout);
-      setConfirmingWithdrawal(false);
-      setSubmitting(false);
+      withdrawInFlightRef.current = false;
+      if (isActiveRef.current) {
+        setConfirmingWithdrawal(false);
+        setSubmitting(false);
+      }
     }
   }
 
-  const amountNum = parseFloat(form.amount) || 0;
-  const amountExceedsBalance = amountNum > available;
-  const amountBelowMin = amountNum > 0 && amountNum < minWithdrawalRm;
+  const amountSen = form.amount.trim() === "" ? null : toSen(form.amount);
+  const amountInvalidFormat = form.amount.trim() !== "" && amountSen === null;
+  const amountExceedsBalance = amountSen !== null && amountSen > Math.round(available * 100);
+  const amountBelowMin = amountSen !== null && amountSen < Math.round(minWithdrawalRm * 100);
   const withdrawalHelp = withdrawalBlocked ? t('ui.wallet.withdrawalsPaused') : pending.length > 0
     ? t('ui.wallet.activeUnderReview')
     : t('ui.wallet.minimumError', { amount: formatMYRNumber(minWithdrawalRm) });
-  const refresh = () => { setLoadError(""); setRefreshKey((value) => value + 1); };
+  const refresh = () => { setLoadError(""); refreshWalletData(); };
 
   return (
     <div className="w-full space-y-8">
@@ -860,7 +1101,7 @@ export default function VendorWalletPage() {
               ) : currentHistoryResult?.failed ? (
                 <div role="alert" className="flex items-center justify-between gap-3 rounded-[20px] border border-border/70 px-5 py-4 text-sm text-rose-700 dark:text-rose-300">
                   <span>{t('ui.wallet.pastWithdrawalsError')}</span>
-                  <Button type="button" size="sm" variant="outline" onClick={() => setRefreshKey((v) => v + 1)}>{t('ui.wallet.tryAgainHistory')}</Button>
+                  <Button type="button" size="sm" variant="outline" onClick={() => setHistoryAttempt((value) => value + 1)}>{t('ui.wallet.tryAgainHistory')}</Button>
                 </div>
               ) : (
                 <div className="rounded-[20px] border border-border/70 px-5">
@@ -909,24 +1150,29 @@ export default function VendorWalletPage() {
                 ariaLabel={t('ui.wallet.transactionFilters')}
                 borderless
                 value={activeFilter}
-                onChange={setActiveFilter}
+                onChange={changeTransactionFilter}
                 options={FILTERS.map((filter) => ({ value: filter, label: t(`ui.wallet.filters.${filter}`) }))}
               />
             </div>
             <div key={activeFilter} className="vp-panel-enter">
-              {loading ? (
+              {transactionLoading ? (
                 <div className="flex items-center justify-center gap-2 py-14 text-sm text-muted-foreground">
                   <RefreshIcon size={18} className="animate-spin" /> {t('ui.wallet.loadingTransactions')}
                 </div>
-              ) : filteredTransactions.length === 0 ? (
+              ) : currentTransactionResult?.failed ? (
+                <div role="alert" className="flex items-center justify-between gap-3 rounded-[20px] border border-border/70 px-5 py-4 text-sm text-rose-700 dark:text-rose-300">
+                  <span>{t('ui.wallet.transactionHistoryError')}</span>
+                  <Button type="button" size="sm" variant="outline" onClick={refreshWalletData}>{t('ui.wallet.tryAgainHistory')}</Button>
+                </div>
+              ) : transactions.length === 0 ? (
                 <div className="py-14 text-center">
                   <div className="mx-auto flex size-12 items-center justify-center rounded-2xl bg-[var(--vp-surface-tint,rgba(15,27,76,0.03))] text-primary dark:bg-white/[0.06] dark:text-foreground"><WalletMoneyIcon size={22} /></div>
-                  <h3 className="mt-4 text-sm font-semibold text-foreground">{transactions.length === 0 ? t('ui.wallet.noActivity') : t('ui.wallet.noMatches')}</h3>
-                  <p className="mx-auto mt-1.5 max-w-sm text-sm leading-6 text-muted-foreground">{transactions.length === 0 ? t('ui.wallet.noActivityDescription') : t('ui.wallet.noMatchesDescription')}</p>
-                  {transactions.length === 0 ? (
+                  <h3 className="mt-4 text-sm font-semibold text-foreground">{activeFilter === "all" ? t('ui.wallet.noActivity') : t('ui.wallet.noMatches')}</h3>
+                  <p className="mx-auto mt-1.5 max-w-sm text-sm leading-6 text-muted-foreground">{activeFilter === "all" ? t('ui.wallet.noActivityDescription') : t('ui.wallet.noMatchesDescription')}</p>
+                  {activeFilter === "all" ? (
                     <a href="/vendor/orders" className="vp-btn-secondary mt-4 inline-flex items-center justify-center px-4 py-2 text-sm font-semibold outline-none max-lg:min-h-11">{t('ui.wallet.viewOrders')}</a>
                   ) : (
-                    <button type="button" onClick={() => setActiveFilter("all")} className="vp-btn-secondary mt-4 inline-flex cursor-pointer items-center justify-center px-4 py-2 text-sm font-semibold outline-none max-lg:min-h-11">{t('ui.wallet.showAll')}</button>
+                    <button type="button" onClick={() => changeTransactionFilter("all")} className="vp-btn-secondary mt-4 inline-flex cursor-pointer items-center justify-center px-4 py-2 text-sm font-semibold outline-none max-lg:min-h-11">{t('ui.wallet.showAll')}</button>
                   )}
                 </div>
               ) : (
@@ -943,7 +1189,7 @@ export default function VendorWalletPage() {
                         </tr>
                       </thead>
                       <tbody className="divide-y divide-border/60">
-                        {filteredTransactions.map((transaction) => (
+                        {transactions.map((transaction) => (
                           <tr key={transaction.id} className="vp-row-interactive">
                             <td className="whitespace-nowrap py-4 pr-2.5 text-sm tabular-nums text-muted-foreground">{formatDate(transaction.createdAt, locale)}</td>
                             <td className="px-2.5 py-4">
@@ -964,7 +1210,7 @@ export default function VendorWalletPage() {
                     </table>
                   </div>
                   <div data-mobile-wallet-tx-list className="grid gap-3 py-3 sm:grid-cols-2 xl:hidden">
-                    {filteredTransactions.map((transaction) => (
+                    {transactions.map((transaction) => (
                       <VendorMobileRecordCard
                         key={transaction.id}
                         header={
@@ -995,6 +1241,27 @@ export default function VendorWalletPage() {
                 </>
               )}
             </div>
+            {!transactionLoading && !currentTransactionResult?.failed && transactions.length > 0 && (
+              <div className="border-t border-border/60 pt-2">
+                <Pagination
+                  stepOnly
+                  ariaLabel={t('ui.wallet.transactionHistory')}
+                  currentPage={transactionCursors.length}
+                  totalPages={totalTransactionPages}
+                  totalItems={totalTransactionCount ?? totalTransactionPages * 25}
+                  showSummary={totalTransactionCount !== null}
+                  pageSize={25}
+                  onPageChange={(next) => {
+                    if (next < transactionCursors.length) {
+                      setTransactionCursors((current) => current.slice(0, -1));
+                    } else if (transactionPage?.hasMore && transactionPage.nextCursor) {
+                      const nextCursor = transactionPage.nextCursor;
+                      setTransactionCursors((current) => [...current, nextCursor]);
+                    }
+                  }}
+                />
+              </div>
+            )}
           </section>
         </div>
 
@@ -1043,11 +1310,12 @@ export default function VendorWalletPage() {
           <div className="space-y-1.5">
             <div className="flex items-center justify-between">
               <label htmlFor="withdrawal-amount" className="text-xs font-semibold text-muted-foreground">{t('ui.wallet.amountRm')}</label>
-              <button type="button" disabled={withdrawalOutcomePending || submitting} onClick={() => { if (currentUser) writePendingVendorWithdrawal(currentUser.id, null); setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, amount: available.toFixed(2) })); }} className="vp-btn-secondary cursor-pointer px-2.5 py-1 text-[11px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50">
+              <button type="button" disabled={withdrawalOutcomePending || submitting} onClick={() => { pendingWithdrawalRef.current = null; if (currentUser) writePendingVendorWithdrawal(currentUser.id, null); setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, amount: available.toFixed(2) })); }} className="vp-btn-secondary cursor-pointer px-2.5 py-1 text-[11px] font-semibold outline-none disabled:cursor-not-allowed disabled:opacity-50">
                 {t('ui.wallet.withdrawAll')}
               </button>
             </div>
-            <input id="withdrawal-amount" type="number" min={minWithdrawalRm} step="0.01" required disabled={withdrawalOutcomePending || submitting} value={form.amount} onChange={(event) => { if (currentUser) writePendingVendorWithdrawal(currentUser.id, null); setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, amount: event.target.value })); }} placeholder={t('ui.wallet.minimumPlaceholder', { amount: formatMYRNumber(minWithdrawalRm) })} className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background" />
+            <input id="withdrawal-amount" type="number" min={minWithdrawalRm} step="0.01" required disabled={withdrawalOutcomePending || submitting} value={form.amount} onChange={(event) => { pendingWithdrawalRef.current = null; if (currentUser) writePendingVendorWithdrawal(currentUser.id, null); setWithdrawalRequestId(createRequestId()); setForm((current) => ({ ...current, amount: event.target.value })); }} placeholder={t('ui.wallet.minimumPlaceholder', { amount: formatMYRNumber(minWithdrawalRm) })} className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none transition focus:border-primary focus:ring-4 focus:ring-primary/10 disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background" />
+            {amountInvalidFormat && <p className="text-xs text-destructive">{t('ui.wallet.minimumError', { amount: formatMYRNumber(minWithdrawalRm) })}</p>}
             {amountExceedsBalance && <p className="text-xs text-destructive">{t('ui.wallet.insufficientBalance')}</p>}
             {amountBelowMin && <p className="text-xs text-destructive">{t('ui.wallet.minimumError', { amount: formatMYRNumber(minWithdrawalRm) })}</p>}
           </div>
@@ -1061,13 +1329,18 @@ export default function VendorWalletPage() {
                   value={form.destinationId}
                   onChange={(event) => {
                     const nextId = event.target.value;
+                    pendingWithdrawalRef.current = null;
                     if (currentUser) writePendingVendorWithdrawal(currentUser.id, null);
+                    selectedDestinationIdRef.current = nextId;
                     setDestinationActionError("");
+                    setReadiness(null);
                     setWithdrawalRequestId(createRequestId());
                     setForm((current) => ({ ...current, destinationId: nextId }));
                     void fetchSummaryForDestination(nextId).then((summary) => {
-                      if (summary) applySummary(summary);
-                    }).catch(() => {});
+                      if (summary && isActiveRef.current) applySummary(summary);
+                    }).catch(() => {
+                      if (isActiveRef.current) setDestinationActionError(t('ui.wallet.destinationActionFailed'));
+                    });
                   }}
                   className="w-full rounded-xl border border-input bg-card px-3.5 py-2.5 text-sm text-foreground outline-none focus:border-primary disabled:cursor-not-allowed disabled:opacity-60 dark:border-border dark:bg-background"
                 >
@@ -1198,14 +1471,14 @@ export default function VendorWalletPage() {
               </div>
             )}
           </div>
-          {parseFloat(form.amount) >= dualApprovalThresholdRm && (
+          {(amountSen ?? 0) >= Math.round(dualApprovalThresholdRm * 100) && (
             <div className="rounded-2xl bg-amber-500/10 px-3.5 py-3 text-xs text-amber-800 ring-1 ring-amber-500/20 dark:text-amber-200">
               {t('ui.wallet.largeWithdrawalNotice', { amount: formatMYR(dualApprovalThresholdRm) })}
             </div>
           )}
           {(error || withdrawalOutcomePending) && <p role="alert" className="text-xs text-destructive">{error || t('ui.wallet.withdrawalOutcomeUnknown')}</p>}
           <div className="flex gap-2 pt-2">
-            <Button type="submit" disabled={submitting || confirmingWithdrawal || showAddTngDestination || (!withdrawalOutcomePending && (amountExceedsBalance || amountBelowMin || !hasUsablePayoutDestination || (readiness !== null && !readiness.canWithdraw)))} className="flex-1 rounded-full">
+            <Button type="submit" disabled={submitting || confirmingWithdrawal || managingDestinationId !== null || addingTngDestination || showAddTngDestination || (!withdrawalOutcomePending && (amountInvalidFormat || amountExceedsBalance || amountBelowMin || !hasUsablePayoutDestination || (readiness !== null && !readiness.canWithdraw)))} className="flex-1 rounded-full">
               {confirmingWithdrawal ? t('ui.wallet.confirmingWithdrawal') : submitting ? t('ui.wallet.submitting') : withdrawalOutcomePending ? t('ui.wallet.retrySameWithdrawal') : t('ui.wallet.submitRequest')}
             </Button>
             <Button type="button" variant="outline" onClick={() => { setShowModal(false); setError(""); }} className="rounded-full">

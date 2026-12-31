@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { CalendarCheck, Loader2 } from "lucide-react";
@@ -11,7 +11,7 @@ import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
-import { PAYMENT_CHOICES } from "@/lib/checkout/payment-choices";
+import { defaultPaymentChoiceId, PAYMENT_CHOICES } from "@/lib/checkout/payment-choices";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
 import { getCheckoutErrorCode, getCheckoutErrorTranslationKey } from "@/lib/checkout/errors";
 import {
@@ -118,6 +118,22 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const [contactName, setContactName] = useState("");
   const [contactPhone, setContactPhone] = useState("");
   const [phoneEdited, setPhoneEdited] = useState(false);
+  const [trackedUserId, setTrackedUserId] = useState<string | null>(currentUser?.id ?? null);
+  const currentUserId = currentUser?.id ?? null;
+  if (trackedUserId !== currentUserId) {
+    setTrackedUserId(currentUserId);
+    setContactEmail("");
+    setContactName("");
+    setContactPhone("");
+    setPhoneEdited(false);
+    setActiveOrderId(null);
+    setWalletSummary(null);
+    setWalletSummaryState("idle");
+    setError(null);
+    if (!currentUserId && ["wallet", "wallet_split"].includes(methodId)) {
+      setMethodId(defaultPaymentChoiceId(PAYMENT_CHOICES));
+    }
+  }
   const resolvedPhone = phoneEdited ? contactPhone : (contactPhone || currentUser?.phone || "");
   const choices = currentUser ? PAYMENT_CHOICES : PAYMENT_CHOICES.filter(choice => !["wallet", "wallet_split"].includes(choice.paymentMethod));
   const selectedChoice = choices.find((entry) => entry.id === methodId) ?? choices[0];
@@ -129,23 +145,38 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const walletSummaryLoaded = walletSummaryState !== "idle";
   const walletSummaryFailed = Boolean(currentUser && !isFree && walletSummaryState === "error");
   const walletInsufficient = !isFree && walletSummaryState === "loaded" && walletSpendableSen < totalSen;
-  const walletSplitUnavailable = !isFree && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0);
   const walletSplitCoverSen = Math.min(totalSen, Math.max(0, walletSpendableSen));
   const walletSplitRemainderSen = Math.max(0, totalSen - walletSplitCoverSen);
+  const walletSplitBelowMinimum = !isFree && walletSummaryState === "loaded" && walletSplitRemainderSen > 0 && walletSplitRemainderSen < 200;
+  const walletSplitUnavailable = !isFree && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0 || walletSplitBelowMinimum);
+  const selectedExternalMinimumBlocked = !isFree && (
+    (selectedChoice?.paymentProvider === "toyyibpay" && totalSen > 0 && totalSen < 100)
+    || (selectedChoice?.paymentMethod === "stripe_card" && totalSen > 0 && totalSen < 200)
+  );
 
-  const loadWalletSummary = useCallback(async () => {
-    if (!currentUser || isFree) return;
-    try {
-      const response = await fetch("/api/wallet/summary", { cache: "no-store" });
-      if (!response.ok) throw new Error("wallet_summary_failed");
-      const body = await response.json() as { data?: WalletSummary };
-      setWalletSummary(body.data ?? null);
-      setWalletSummaryState(body.data ? "loaded" : "error");
-    } catch {
-      setWalletSummary(null);
-      setWalletSummaryState("error");
-    }
-  }, [currentUser, isFree]);
+  const [walletSummaryRetry, setWalletSummaryRetry] = useState(0);
+  useEffect(() => {
+    if (!open || !currentUserId || isFree) return;
+    let active = true;
+    const controller = new AbortController();
+    fetch("/api/wallet/summary", { cache: "no-store", signal: controller.signal })
+      .then(async (response) => {
+        if (!response.ok) throw new Error("wallet_summary_failed");
+        const body = (await response.json()) as { data?: WalletSummary };
+        if (!active) return;
+        setWalletSummary(body.data ?? null);
+        setWalletSummaryState(body.data ? "loaded" : "error");
+      })
+      .catch((err) => {
+        if (!active || (err instanceof Error && err.name === "AbortError")) return;
+        setWalletSummary(null);
+        setWalletSummaryState("error");
+      });
+    return () => {
+      active = false;
+      controller.abort();
+    };
+  }, [open, currentUserId, isFree, walletSummaryRetry]);
 
   async function loadAvailability(pickupDate: string) {
     const keep = (value: Availability | "loading" | "failed") => setByDate((previous) => ({ ...previous, [pickupDate]: value }));
@@ -175,7 +206,6 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
     setHoldReleasedNotice(false);
     setContactPhone((previous) => previous || currentUser?.phone || "");
     if (!ended) void loadAvailability(date);
-    if (currentUser && !isFree) void loadWalletSummary();
   }
 
   function changeDate(value: string) {
@@ -260,8 +290,14 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
     };
     try {
       if (!currentUser) {
-        const ready = await fetch("/api/guest/session", { method: "POST" });
-        if (!ready.ok) throw new Error(t("guestCheckout.unavailable"));
+        const guestController = new AbortController();
+        const guestTimer = window.setTimeout(() => guestController.abort(), 15_000);
+        try {
+          const ready = await fetch("/api/guest/session", { method: "POST", signal: guestController.signal });
+          if (!ready.ok) throw new Error(t("guestCheckout.unavailable"));
+        } finally {
+          window.clearTimeout(guestTimer);
+        }
       }
       const payload = {
         contact: currentUser ? (resolvedPhone ? { email: currentUser.email, phone: resolvedPhone } : undefined) : { email: contactEmail, name: contactName || null, phone: resolvedPhone || null },
@@ -277,26 +313,35 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
         EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY,
         fingerprint,
       );
-      const submitReserve = (key: string) => fetch("/api/customer/event-reservations", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", "Idempotency-Key": key },
-        body: JSON.stringify({
-          ...payload,
-          idempotencyKey: key,
-        }),
-      });
+      const submitReserve = async (key: string) => {
+        const reserveController = new AbortController();
+        const reserveTimer = window.setTimeout(() => reserveController.abort(), 30_000);
+        try {
+          return await fetch("/api/customer/event-reservations", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", "Idempotency-Key": key },
+            signal: reserveController.signal,
+            body: JSON.stringify({
+              ...payload,
+              idempotencyKey: key,
+            }),
+          });
+        } finally {
+          window.clearTimeout(reserveTimer);
+        }
+      };
       let response = await submitReserve(idempotencyKey);
       if (await gate.handleResponse(response, pathname)) return;
       type ReserveBody = {
         data?: { checkout_session_id?: string; order_id?: string; status?: string; stripeUrl?: string; toyyibpayUrl?: string; simulatorUrl?: string; externalAmountSen?: number };
         error?: { code?: string; activeOrderId?: string };
       };
-      let body = await response.json() as ReserveBody;
+      let body = ((await response.json().catch(() => null)) as ReserveBody | null) ?? {};
       if (!response.ok && response.status === 409 && body.error?.code === "CHECKOUT_CLOSED") {
         idempotencyKey = rotateClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY, fingerprint);
         response = await submitReserve(idempotencyKey);
         if (await gate.handleResponse(response, pathname)) return;
-        body = await response.json() as ReserveBody;
+        body = ((await response.json().catch(() => null)) as ReserveBody | null) ?? {};
       }
       if (!response.ok || !body.data?.order_id) {
         const code = body.error?.code ?? "";
@@ -311,6 +356,9 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
         if (KNOWN_ERRORS.includes(code)) {
           throw new Error(t(`ui.reserve.errors.${code}`));
         }
+        if (response.status >= 500 && !body.error) {
+          throw new Error(t(getCheckoutErrorTranslationKey("PAYMENT_STATUS_UNCERTAIN")));
+        }
         const mappedCheckoutCode = getCheckoutErrorCode(body.error ?? code);
         throw new Error(mappedCheckoutCode !== "CHECKOUT_FAILED"
           ? t(getCheckoutErrorTranslationKey(mappedCheckoutCode))
@@ -324,12 +372,23 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
       }
       if (body.data.status !== "paid") {
         // Wallet payments are settled right away, the same way the cart checkout does.
-        const finalized = await fetch("/api/checkout/finalize", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ checkoutSessionId: body.data.checkout_session_id, outcome: "succeeded" }),
-        });
-        if (!finalized.ok) throw new Error(t("ui.reserve.errors.generic"));
+        const finalizeController = new AbortController();
+        const finalizeTimer = window.setTimeout(() => finalizeController.abort(), 20_000);
+        let finalized: Response;
+        try {
+          finalized = await fetch("/api/checkout/finalize", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            signal: finalizeController.signal,
+            body: JSON.stringify({ checkoutSessionId: body.data.checkout_session_id, outcome: "succeeded" }),
+          });
+        } finally {
+          window.clearTimeout(finalizeTimer);
+        }
+        if (!finalized.ok) {
+          setActiveOrderId(body.data.order_id);
+          throw new Error(t("ui.reserve.errors.generic"));
+        }
       }
       clearClientIdempotencyKey(EVENT_RESERVE_IDEMPOTENCY_STORAGE_KEY);
       armNavigationLock();
@@ -429,6 +488,8 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                               <span className="mt-0.5 block text-xs text-muted-foreground">
                                 {walletSpendableSen <= 0
                                   ? t("ui.checkout.walletSplitUnavailable")
+                                  : walletSplitBelowMinimum
+                                    ? t("ui.checkout.walletSplitMinimumCard", "Remaining card payment must be at least RM2.00.")
                                   : walletSplitRemainderSen === 0
                                     ? t("ui.checkout.walletSplitFull", { wallet: formatMYRFromSen(walletSplitCoverSen) })
                                     : t("ui.checkout.walletSplitBreakdown", {
@@ -450,13 +511,20 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                   {walletSummaryFailed && (
                     <div role="alert" className="flex flex-wrap items-center justify-between gap-2 text-xs text-destructive">
                       <span>{t("ui.checkout.walletLoadFailed")}</span>
-                      <Button type="button" variant="outline" size="sm" onClick={() => void loadWalletSummary()} className="h-7 px-3 text-xs">
+                      <Button type="button" variant="outline" size="sm" onClick={() => setWalletSummaryRetry((n) => n + 1)} className="h-7 px-3 text-xs">
                         {t("ui.actions.retry")}
                       </Button>
                     </div>
                   )}
                   {!walletSummaryFailed && walletInsufficient && (
                     <p className="text-xs text-muted-foreground">{t("ui.checkout.walletInsufficient")}</p>
+                  )}
+                  {selectedExternalMinimumBlocked && (
+                    <p role="alert" className="text-xs font-medium text-destructive">
+                      {selectedChoice?.paymentProvider === "toyyibpay"
+                        ? t("ui.checkout.toyyibpayMinimumAmount", "Online banking payments must be at least RM1.00.")
+                        : t("ui.checkout.stripeMinimumAmount", "Card payments must be at least RM2.00.")}
+                    </p>
                   )}
                 </fieldset>
               )}
@@ -500,6 +568,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                   || quantity > maxQuantity
                   || (!isFree && selectedChoice?.id === "wallet" && (walletSummaryFailed || walletInsufficient))
                   || (!isFree && selectedChoice?.id === "wallet_split" && walletSplitUnavailable)
+                  || selectedExternalMinimumBlocked
                 }
                 onClick={() => void reserve()}
               >

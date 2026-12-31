@@ -40,7 +40,10 @@ const userId = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
 function queryResult(data: unknown) {
   return {
     select: vi.fn().mockReturnValue({
-      eq: vi.fn().mockReturnValue({ single: vi.fn().mockResolvedValue({ data, error: null }) }),
+      eq: vi.fn().mockReturnValue({
+        single: vi.fn().mockResolvedValue({ data, error: null }),
+        maybeSingle: vi.fn().mockResolvedValue({ data, error: null }),
+      }),
     }),
   };
 }
@@ -164,6 +167,35 @@ describe('executeApprovedWithdrawalPayout', () => {
     expect(rpcNames.indexOf('record_stripe_payout')).toBeLessThan(rpcNames.indexOf('record_withdrawal_payout_fee'));
   });
 
+  it('blocks payout execution when the existing transfer was partially reversed', async () => {
+    mocks.from.mockImplementation((table: string) => table === 'users'
+      ? queryResult({ stripe_connect_account_id: 'acct_test' })
+      : queryResult({
+          status: 'approved', payout_provider: 'stripe_connect', destination_provider_reference: 'acct_test',
+          stripe_transfer_id: 'tr_test', stripe_payout_id: null, updated_at: new Date().toISOString(),
+        }));
+    mocks.accountsRetrieve.mockResolvedValue({ payouts_enabled: true });
+    mocks.transfersRetrieve.mockResolvedValue({
+      id: 'tr_test',
+      amount: 7000,
+      currency: 'myr',
+      destination: 'acct_test',
+      reversed: false,
+      amount_reversed: 1500,
+      metadata: { withdrawal_id: withdrawalId },
+    });
+
+    const result = await executeApprovedWithdrawalPayout({ withdrawalId, userId, amountRm: 70 });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.response.status).toBe(409);
+    await expect(result.response.json()).resolves.toMatchObject({
+      error: { code: 'TRANSFER_REVERSED', details: { retryable: false } },
+    });
+    expect(mocks.payoutsCreate).not.toHaveBeenCalled();
+  });
+
   it('blocks retry when Stripe created a payout but its id could not be recorded', async () => {
     mocks.from.mockImplementation((table: string) => table === 'users'
       ? queryResult({ stripe_connect_account_id: 'acct_test' })
@@ -271,6 +303,39 @@ describe('executeApprovedWithdrawalPayout', () => {
     expect(mocks.rpc).not.toHaveBeenCalledWith('clear_withdrawal_payout_claim', expect.anything());
   });
 
+  it('keeps an ambiguous TNG claim locked when recording the provider failure also fails', async () => {
+    mocks.from.mockReturnValue(queryResult({
+      status: 'approved',
+      payout_provider: 'tng_direct_credit',
+      destination_provider_reference: 'tng_dest_opaque',
+      payout_provider_event_id: null,
+      stripe_transfer_id: null,
+      stripe_payout_id: null,
+      updated_at: new Date().toISOString(),
+    }));
+    mocks.createTngPayout.mockRejectedValue(new Error('response lost after request'));
+    mocks.rpc.mockImplementation((name: string) => Promise.resolve(name === 'start_withdrawal_payout_attempt'
+      ? { data: { acquired: true, started_at: new Date().toISOString() }, error: null }
+      : name === 'record_withdrawal_execution_failure'
+        ? { data: null, error: { message: 'database unavailable' } }
+        : { data: null, error: null }));
+
+    const result = await executeApprovedWithdrawalPayout({ withdrawalId, userId, amountRm: 50 });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.response.status).toBe(503);
+    expect(await result.response.json()).toMatchObject({
+      error: { code: 'RECONCILIATION_LOCKED', details: { retryable: false } },
+    });
+    expect(mocks.rpc).toHaveBeenCalledWith('start_withdrawal_payout_attempt', expect.anything());
+    expect(mocks.rpc).toHaveBeenCalledWith('record_withdrawal_execution_failure', expect.objectContaining({
+      p_failure_code: 'TNG_PAYOUT_RESULT_UNKNOWN',
+      p_retryable: false,
+    }));
+    expect(mocks.rpc).not.toHaveBeenCalledWith('clear_withdrawal_payout_claim', expect.anything());
+  });
+
   it('marks a TNG state persistence failure as unsafe to retry', async () => {
     mocks.from.mockImplementation((table: string) => table === 'users'
       ? queryResult({ stripe_connect_account_id: null })
@@ -317,5 +382,38 @@ describe('executeApprovedWithdrawalPayout', () => {
       p_available_at: expect.any(String),
       p_outcome: 'paid',
     });
+  });
+
+  it('returns retryable 503 when the initial withdrawal lookup fails instead of 404', async () => {
+    mocks.from.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      for (const method of ['select', 'eq']) builder[method] = () => builder;
+      builder.maybeSingle = () => Promise.resolve({ data: null, error: { message: 'db timeout' } });
+      return builder;
+    });
+
+    const result = await executeApprovedWithdrawalPayout({ withdrawalId, userId, amountRm: 70 });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.response.status).toBe(503);
+    expect(await result.response.json()).toMatchObject({
+      error: { code: 'PAYOUT_LOOKUP_UNAVAILABLE', details: { retryable: true } },
+    });
+  });
+
+  it('returns 404 when the withdrawal row does not exist', async () => {
+    mocks.from.mockImplementation(() => {
+      const builder: Record<string, unknown> = {};
+      for (const method of ['select', 'eq']) builder[method] = () => builder;
+      builder.maybeSingle = () => Promise.resolve({ data: null, error: null });
+      return builder;
+    });
+
+    const result = await executeApprovedWithdrawalPayout({ withdrawalId, userId, amountRm: 70 });
+
+    expect(result.ok).toBe(false);
+    if (result.ok) return;
+    expect(result.response.status).toBe(404);
   });
 });

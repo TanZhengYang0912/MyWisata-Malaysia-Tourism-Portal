@@ -16,6 +16,14 @@ import Link from "next/link";
 import { CustomerField, CustomerPageShell, CustomerPageTitle, CustomerPanel } from "@/components/customer/customer-page-shell";
 import { GooglePlacePicker, type RecommendationLocation } from "@/components/recommendations/google-place-picker";
 import { allowRecommendationImageSelection, appendSelectedRecommendationImages, partitionRecommendationImages, type EditableRecommendation } from "@/lib/recommendations/submission";
+import {
+  BUSINESS_TYPE_TO_CATEGORY_SLUG,
+  CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE,
+  isVendorBusinessType,
+  VENDOR_BUSINESS_TYPE_OPTION_KEYS,
+  VENDOR_BUSINESS_TYPES,
+  type VendorBusinessType,
+} from "@/lib/validation/vendor-schemas";
 import { unicodeCharLength } from "@/lib/verification/eligibility";
 import { useTranslation } from "react-i18next";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
@@ -31,6 +39,7 @@ type RecommendationResponse = {
   vendor_name: string;
   status: VendorRecommendation["status"];
   state: string | null;
+  business_type?: string | null;
   categories: { name: string; slug: string | null } | null;
   author: {
     id: string;
@@ -66,6 +75,7 @@ export default function RecommendationsPage() {
 function RecommendationsContent() {
   const { t: tCustomer } = useTranslation("customer");
   const { t: tCommon } = useTranslation("common");
+  const { t: tVendor } = useTranslation("vendor");
   const { currentUser } = useAuth();
   const gate = useCustomerCapabilityGate();
   const { showFeedback } = useActionFeedback();
@@ -122,7 +132,9 @@ function RecommendationsContent() {
         if (page > body.data.totalPages) { setPage(body.data.totalPages); return; }
         setRecs(body.data.items.map((r) => ({
           id: r.id, submittedBy: currentUser.id, name: r.vendor_name,
-          category: r.categories?.slug ? getDiscoveryCategoryLabel(r.categories.slug) : r.categories?.name ?? "",
+          category: isVendorBusinessType(r.business_type)
+            ? tVendor(VENDOR_BUSINESS_TYPE_OPTION_KEYS[r.business_type])
+            : r.categories?.slug ? getDiscoveryCategoryLabel(r.categories.slug) : r.categories?.name ?? "",
           state: r.state ?? "", status: r.status, qualityScore: 0, duplicate: false,
           author: r.author ? { id: r.author.id, name: r.author.name, avatarUrl: r.author.avatarUrl ?? undefined,
             city: r.author.city ?? undefined, country: r.author.country ?? undefined, isVerifiedContributor: Boolean(r.author.isVerifiedContributor) } : undefined,
@@ -131,7 +143,7 @@ function RecommendationsContent() {
       }).catch(() => { if (active) { setRecs([]); setList({ key: requestKey, total: 0, pages: 1, error: true }); } })
       .finally(() => window.clearTimeout(timeout));
     return () => { active = false; controller.abort(); window.clearTimeout(timeout); };
-  }, [currentUser, page, statusFilter, requestKey]);
+  }, [currentUser, page, statusFilter, requestKey, tVendor]);
 
   const openEditor = useCallback(async (id: string) => {
     if (!currentUser?.id) return;
@@ -148,23 +160,32 @@ function RecommendationsContent() {
       const detail = body.data;
       const value = detail.editable!;
       setEditing({ id: detail.id, version: value.version });
-      setForm({ name: detail.name, description: detail.description ?? "", whyRecommend: detail.whyRecommend ?? "", category: value.categoryId ?? "", phone: value.contact.phone ?? "", email: value.contact.email ?? "", website: value.contact.website ?? "", imageAttested: false });
+      const editCategorySlug = categories.find((category) => category.id === value.categoryId)?.slug;
+      const initialBusinessType = isVendorBusinessType(value.businessType)
+        ? value.businessType
+        : editCategorySlug && editCategorySlug in CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE
+          ? CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE[editCategorySlug as keyof typeof CATEGORY_SLUG_TO_DEFAULT_BUSINESS_TYPE]
+          : "";
+      setForm({ name: detail.name, description: detail.description ?? "", whyRecommend: detail.whyRecommend ?? "", category: initialBusinessType, phone: value.contact.phone ?? "", email: value.contact.email ?? "", website: value.contact.website ?? "", imageAttested: false });
       setLocation(value.location);
       setImages([]);
       setRetainedImages(value.images);
       stagedImages.current.clear();
       setShowForm(true);
     } catch {
-      if (!controller.signal.aborted) setError(tCustomer("ui.recommendations.editUnavailable"));
+      if (!controller.signal.aborted) {
+        if (requestedEdit.current === id) requestedEdit.current = null;
+        setError(tCustomer("ui.recommendations.editUnavailable"));
+      }
     } finally {
       if (!controller.signal.aborted) setEditingLoading(false);
     }
-  }, [currentUser?.id, tCustomer]);
+  }, [categories, currentUser?.id, tCustomer]);
 
   useEffect(() => {
     const id = new URL(window.location.href).searchParams.get("edit");
-    if (id && requestedEdit.current !== id) { requestedEdit.current = id; void openEditor(id); }
-  }, [openEditor]);
+    if (id && categories.length > 0 && requestedEdit.current !== id) { requestedEdit.current = id; void openEditor(id); }
+  }, [categories.length, openEditor]);
   useEffect(() => () => editorRequest.current?.abort(), []);
 
   async function handleSubmit(e: React.FormEvent) {
@@ -175,8 +196,12 @@ function RecommendationsContent() {
 
     if (unicodeCharLength(form.name.trim()) < 3) { setError(tCustomer("ui.recommendations.vendorNameMin")); return; }
     if (unicodeCharLength(form.description.trim()) < 20 || unicodeCharLength(form.whyRecommend.trim()) < 20) { setError(tCustomer("ui.recommendations.descriptionMin")); return; }
-    const selectedCategory = categories.find((category) => category.id === form.category);
-    if (!selectedCategory) { setError(tCustomer("ui.recommendations.selectCategory")); return; }
+    const selectedBusinessType = isVendorBusinessType(form.category) ? form.category : null;
+    const mappedSlug = selectedBusinessType ? BUSINESS_TYPE_TO_CATEGORY_SLUG[selectedBusinessType] : null;
+    const selectedCategory = mappedSlug
+      ? categories.find((category) => category.slug === mappedSlug)
+      : undefined;
+    if (!selectedBusinessType || !selectedCategory) { setError(tCustomer("ui.recommendations.selectCategory")); return; }
     if (!location) { setError(tCustomer("ui.recommendations.selectLocation")); return; }
     if (images.length + retainedImages.length < 1 || images.length + retainedImages.length > 5) { setError(tCustomer("ui.recommendations.addPhoto")); return; }
     if (!form.phone.trim() && !form.email.trim() && !form.website.trim()) { setError(tCustomer("ui.recommendations.addContact")); return; }
@@ -231,6 +256,7 @@ function RecommendationsContent() {
           description: form.description.trim(),
           whyRecommend: form.whyRecommend.trim(),
           categoryId:  selectedCategory.id,
+          businessType: selectedBusinessType,
           location,
           contact: { phone: form.phone.trim() || undefined, email: form.email.trim() || undefined, website: form.website.trim() || undefined },
           stagedImageIds,
@@ -425,10 +451,15 @@ function RecommendationsContent() {
                           value={form.category}
                           onChange={(e) => setForm((f) => ({ ...f, category: e.target.value }))}
                           disabled={categories.length === 0}
-                          className={`${fieldInputClass} appearance-none pr-9`}
+                          style={{ WebkitAppearance: "none", appearance: "none" }}
+                          className="w-full appearance-none rounded-xl border border-slate-200/90 bg-white px-3.5 py-2.5 pr-9 text-sm leading-5 text-foreground outline-none transition focus:border-primary/60 focus:ring-4 focus:ring-primary/10 dark:border-border dark:bg-background"
                         >
                           <option value="">{tCustomer("ui.recommendations.selectCategoryOption")}</option>
-                          {categories.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                          {VENDOR_BUSINESS_TYPES.map((businessType: VendorBusinessType) => (
+                            <option key={businessType} value={businessType}>
+                              {tVendor(VENDOR_BUSINESS_TYPE_OPTION_KEYS[businessType])}
+                            </option>
+                          ))}
                         </select>
                         <ChevronDown size={16} aria-hidden="true" className="pointer-events-none absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground" />
                       </div>

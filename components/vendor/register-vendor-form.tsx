@@ -30,6 +30,7 @@ import { zodResolver } from '@hookform/resolvers/zod';
 import {
   isVendorRegisterValidationKey,
   MAX_VENDOR_BUSINESS_TYPES,
+  VENDOR_BUSINESS_TYPE_OPTION_KEYS,
   VENDOR_BUSINESS_TYPES,
   vendorRegisterSchema,
   type VendorBusinessType,
@@ -41,15 +42,7 @@ interface Props {
   onClose?: () => void;
 }
 
-const BUSINESS_TYPE_OPTION_KEYS: Record<VendorBusinessType, string> = {
-  restaurant: 'registration.options.restaurant',
-  tour_operator: 'registration.options.tourOperator',
-  accommodation: 'registration.options.accommodation',
-  retail: 'registration.options.retail',
-  wellness: 'registration.options.wellness',
-  adventure: 'registration.options.adventure',
-  other: 'registration.options.other',
-};
+const BUSINESS_TYPE_OPTION_KEYS = VENDOR_BUSINESS_TYPE_OPTION_KEYS;
 
 function SectionHelp({ label, children }: { label: string; children: string }) {
   return (

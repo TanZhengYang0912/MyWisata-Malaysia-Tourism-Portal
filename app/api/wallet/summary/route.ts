@@ -120,5 +120,5 @@ export async function GET(request: Request) {
       withdrawalBlocked: isSuspendedOwner ? 'vendor_suspended' : null,
     },
     error: null,
-  });
+  }, { headers: { 'Cache-Control': 'private, no-store' } });
 }

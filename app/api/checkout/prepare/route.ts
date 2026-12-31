@@ -430,9 +430,10 @@ export async function POST(request: Request) {
   if (prepareError) {
     const rawMessage = prepareError.message ?? 'checkout_failed';
     const code = getCheckoutErrorCode(rawMessage);
+    const status = code === 'CHECKOUT_FAILED' || code === 'CHECKOUT_SERVICE_UNAVAILABLE' ? 503 : 409;
     return privateCheckoutJson(
       { error: { code, message: getCheckoutErrorMessage(code), ...(code === 'ACTIVE_CHECKOUT_EXISTS' ? { activeOrderId: activeCheckoutOrderId(prepareError.details) } : {}) } },
-      { status: 409 },
+      { status },
     );
   }
 

@@ -11,6 +11,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { ownsSuspendedVendor } from '@/lib/wallet/suspension-block';
 import { CUSTOMER_CAPABILITY, resolveCustomerCapability } from '@/lib/auth/customer-capabilities';
 import { customerCapabilityFailure, resolveServerCustomerCapability } from '@/lib/auth/customer-capabilities.server';
+import { isSameOriginMutation } from '@/lib/checkout/guest-session';
 
 const submitSchema = z.object({
   requestId: databaseUuidSchema,
@@ -59,10 +60,13 @@ function withdrawalError(message: string) {
   if (message.includes('insufficient_earnings')) {
     return apiFail('INSUFFICIENT_EARNINGS', 'Your available earnings are not sufficient for this withdrawal', 409);
   }
-  return apiFail('WITHDRAWAL_FAILED', 'Unable to submit the withdrawal request', 409);
+  return apiFail('WITHDRAWAL_SERVICE_UNAVAILABLE', 'Unable to submit the withdrawal request right now. Please check your withdrawal list before retrying.', 503);
 }
 
 export async function POST(request: Request) {
+  if (!isSameOriginMutation(request)) {
+    return apiFail('FORBIDDEN', 'Same-origin request required', 403);
+  }
   const db = await createClient();
   const { data: { user }, error: authError } = await db.auth.getUser();
   if (authError || !user) return customerCapabilityFailure(
@@ -148,7 +152,9 @@ export async function POST(request: Request) {
     }
 
     if (destination.dest_type === 'bank') {
-      if (!accountId) return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe payout account setup before requesting a withdrawal', 403);
+      if (!accountId || destination.provider_reference !== accountId) {
+        return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe payout account setup before requesting a withdrawal', 403);
+      }
       let connectStatus;
       try {
         connectStatus = await retrieveConnectAccountStatus(accountId);
@@ -174,6 +180,19 @@ export async function POST(request: Request) {
     const { error: syncError } = await service.rpc('update_connect_status', { p_connect_account_id: accountId, p_payouts_enabled: connectStatus.payoutsEnabled });
     if (syncError) return apiFail('STRIPE_STATUS_UNAVAILABLE', 'We could not verify your payout account. Please try again.', 503);
     if (!connectStatus.payoutsEnabled) return apiFail('PAYOUT_ACCOUNT_REQUIRED', 'Complete Stripe payout account setup before requesting a withdrawal', 403);
+    const { data: existingDefault, error: defaultLookupError } = await service
+      .from('payout_destinations')
+      .select('id,provider,provider_reference')
+      .eq('user_id', user.id)
+      .eq('verification_status', 'verified')
+      .eq('is_default', true)
+      .maybeSingle();
+    if (defaultLookupError) {
+      console.error('[wallet-withdrawal] default destination lookup failed:', defaultLookupError.message);
+      return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to verify payout destination', 503);
+    }
+    const keepDefault = !existingDefault?.id
+      || (existingDefault.provider === 'stripe_connect' && existingDefault.provider_reference === accountId);
     const { data: destination, error: destinationError } = await service.rpc(
       'save_verified_payout_destination',
       {
@@ -183,7 +202,7 @@ export async function POST(request: Request) {
         p_provider_reference: accountId,
         p_label: 'Stripe Connect bank account',
         p_masked_ref: 'Bank account on file',
-        p_is_default: true,
+        p_is_default: keepDefault,
       },
     );
     if (destinationError || !destination) return apiFail('PAYOUT_DESTINATION_UNAVAILABLE', 'Unable to verify payout destination', 503);
@@ -199,15 +218,26 @@ export async function POST(request: Request) {
     p_expected_provider_reference: expectedProviderReference,
   });
   if (error) return withdrawalError(error.message ?? 'withdrawal_failed');
+  if (!data || typeof (data as { request_id?: unknown }).request_id !== 'string') {
+    console.error('[wallet-withdrawal] submit RPC returned empty or malformed payload');
+    return apiFail('WITHDRAWAL_FAILED', 'Unable to confirm the withdrawal request. Please check your wallet before retrying.', 503);
+  }
   const result = data as { request_id: string; replayed?: boolean };
   if (result.replayed) {
     scheduleEmailDelivery();
     return apiOk(result, { status: 201 });
   }
   scheduleEmailDelivery();
-  await notifyWithdrawalApprovers({
-    withdrawalId: result.request_id,
-    approvalCycle: 1,
-  });
+  try {
+    await notifyWithdrawalApprovers({
+      withdrawalId: result.request_id,
+      approvalCycle: 1,
+    });
+  } catch (notifyError) {
+    console.error('[wallet-withdrawal] approver notification failed after commit:', {
+      withdrawalId: result.request_id,
+      message: notifyError instanceof Error ? notifyError.message : 'unknown',
+    });
+  }
   return apiOk(result, { status: 201 });
 }

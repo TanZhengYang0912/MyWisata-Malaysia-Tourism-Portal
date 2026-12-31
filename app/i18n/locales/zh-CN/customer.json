@@ -598,7 +598,10 @@
       "priceChangedSummary": "总价已从 {{previous}} 更新为 {{current}}。",
       "priceChangedConfirm": "确认 {{total}} 并继续付款",
       "vouchersNotApplied": "未使用：{{codes}}",
-      "secureProtection": "全程加密传输与交易安全保护"
+      "secureProtection": "全程加密传输与交易安全保护",
+      "walletSplitMinimumCard": "剩余银行卡支付金额必须至少为 RM2.00。",
+      "toyyibpayMinimumAmount": "网上银行支付金额必须至少为 RM1.00。",
+      "stripeMinimumAmount": "银行卡支付金额必须至少为 RM2.00。"
     },
     "booking": {
       "notFound": "找不到预订",
@@ -2268,6 +2271,7 @@
         "approved": "已批准",
         "rejected": "已拒绝"
       },
+      "changeEmail": "更改邮箱",
       "changePhone": "更改电话",
       "dangerZone": "危险区域",
       "closeWarning": "关闭账户会退出登录并隐藏你的资料。个人出行资料、常用同行人与头像将在 20 天恢复期内保留，逾期将自动永久清除；订单、钱包记录和 KYC 审计记录会保留。",

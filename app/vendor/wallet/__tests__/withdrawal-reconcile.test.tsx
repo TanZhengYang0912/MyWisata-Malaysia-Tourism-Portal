@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   getMyActiveWithdrawals: vi.fn(),
   getMyWithdrawalById: vi.fn(),
   getWalletTransactions: vi.fn(),
+  getVendorWalletTransactionPage: vi.fn(),
   currentUser: { id: 'vendor-user-1', role: 'vendor_owner' },
   t: (key: string) => key,
 }));
@@ -35,6 +36,7 @@ vi.mock('@/backend/domains/commerce', () => ({
   getMyActiveWithdrawals: mocks.getMyActiveWithdrawals,
   getMyWithdrawalById: mocks.getMyWithdrawalById,
   getWalletTransactions: mocks.getWalletTransactions,
+  getVendorWalletTransactionPage: mocks.getVendorWalletTransactionPage,
 }));
 vi.mock('@/components/vendor/vendor-settlement-panel', () => ({ VendorSettlementPanel: () => null }));
 vi.mock('@/components/vendor/vendor-page-header', () => ({
@@ -80,6 +82,13 @@ beforeEach(() => {
   mocks.getWalletBuckets.mockResolvedValue({ topup: 0, earnings: 250, pendingEarnings: 0 });
   mocks.getMyActiveWithdrawals.mockResolvedValue([]);
   mocks.getWalletTransactions.mockResolvedValue([]);
+  mocks.getVendorWalletTransactionPage.mockResolvedValue({
+    transactions: [],
+    pageSize: 25,
+    totalCount: 0,
+    hasMore: false,
+    nextCursor: null,
+  });
   mocks.getMyWithdrawalById.mockResolvedValue(null);
   mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
     const url = String(input);
@@ -107,6 +116,9 @@ beforeEach(() => {
     }
     if (url.startsWith('/api/wallet/withdrawals/history')) {
       return Response.json({ data: { requests: [], hasMore: false, nextCursor: null, totalCount: 0 } });
+    }
+    if (url.startsWith('/api/wallet/summary')) {
+      return Response.json({ data: { canWithdraw: true, reason: null, minAmountRm: 50, feeRm: 0 } });
     }
     return Response.json({ error: { message: 'Temporary error' } }, { status: 503 });
   });

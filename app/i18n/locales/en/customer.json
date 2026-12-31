@@ -598,7 +598,10 @@
       "priceChangedSummary": "Updated from {{previous}} to {{current}}.",
       "priceChangedConfirm": "Confirm {{total}} & continue",
       "vouchersNotApplied": "Not applied: {{codes}}",
-      "secureProtection": "Encrypted checkout and fraud protection"
+      "secureProtection": "Encrypted checkout and fraud protection",
+      "walletSplitMinimumCard": "Remaining card payment must be at least RM2.00.",
+      "toyyibpayMinimumAmount": "Online banking payments must be at least RM1.00.",
+      "stripeMinimumAmount": "Card payments must be at least RM2.00."
     },
     "booking": {
       "notFound": "Booking not found",
@@ -2268,6 +2271,7 @@
         "approved": "Approved",
         "rejected": "Rejected"
       },
+      "changeEmail": "Change email",
       "changePhone": "Change phone",
       "dangerZone": "Danger Zone",
       "closeWarning": "Closing your account signs you out and hides your profile. Personal travel details, saved travellers and your profile photo remain recoverable for 20 days before automatic permanent deletion. Orders, wallet history and KYC audit records are retained.",

@@ -61,6 +61,9 @@ export async function PATCH(request: Request) {
     p_settings: Object.fromEntries(changes.map((key) => [KEYS[key], parsed.data[key]])),
     p_reason: parsed.data.reason,
   });
+  if (settingsError?.message?.includes('super_admin_required')) {
+    return apiFail('FORBIDDEN', 'Wallet settings permission required', 403);
+  }
   if (settingsError || !committed) return apiFail('SETTINGS_UPDATE_FAILED', 'Unable to update wallet settings and audit record', 500);
   let notificationSent = true;
   try {
