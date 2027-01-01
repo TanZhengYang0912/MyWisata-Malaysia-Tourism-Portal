@@ -19,7 +19,7 @@ import { InternationalPhoneInput } from "@/components/profile/international-phon
 import { Button } from "@/components/ui/button";
 import { getCheckoutErrorCode, getCheckoutErrorRecovery, getCheckoutErrorTranslationKey, type CheckoutErrorCode, type CheckoutErrorPayload } from "@/lib/checkout/errors";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
-import { checkVoucher, vouchersInUse, type VoucherCheck } from "@/lib/customer/cart-vouchers";
+import { checkVoucher, mergeVoucherCodes, vouchersInUse, type VoucherCheck } from "@/lib/customer/cart-vouchers";
 import { attributeCheckout } from "@/lib/checkout/attribute-checkout";
 import type { BookingSlot, Voucher } from "@/backend/core/types";
 import { formatMYRFromSen } from "@/lib/i18n/format";
@@ -29,6 +29,7 @@ import { useCustomerCapabilityGate } from "@/components/customer/use-customer-ca
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import {getSelectedOutletStock} from "@/lib/customer/outlet-shop";
 import {getCartLineAvailability,resolveBookingSlotLookupStatus,type BookingSlotLookupState} from "@/lib/customer/cart-availability";
+import { isBelowMinimumCharge, MINIMUM_CHARGE_SEN } from "@/lib/checkout/payment-minimum";
 import { defaultPaymentChoiceId, PAYMENT_CHOICES as METHODS, TOYYIBPAY_SANDBOX } from "@/lib/checkout/payment-choices";
 import { NAV_FORWARD } from "@/lib/customer/page-transitions";
 import {
@@ -53,7 +54,7 @@ export default function CheckoutPage() {
   const router = useRouter();
   const { currentUser, capabilities } = useAuth();
   const gate = useCustomerCapabilityGate();
-  const { selectedItems, selectedKeys, activities = [], activitiesReady = true, activitiesFailed = false, reloadActivities, totals, itemsLoading = false, voucherCodes = NO_CODES } = useCart();
+  const { selectedItems, selectedKeys, activities = [], activitiesReady = true, activitiesFailed = false, reloadActivities, totals, itemsLoading = false, voucherCodes = NO_CODES, asideVoucherCodes = NO_CODES } = useCart();
   const [voucherLookup, setVoucherLookup] = useState<{ key: string; vouchers: Voucher[]; failed: boolean }>({ key: "", vouchers: [], failed: false });
   const [voucherRetry, setVoucherRetry] = useState(0);
   // A refusal holds for one lookup only: the customer's own unpaid order can cause it, and releasing that order lifts it.
@@ -189,10 +190,12 @@ export default function CheckoutPage() {
     return () => window.clearTimeout(timer);
   }, [currentUser, findActiveCheckoutOrder]);
 
-  const voucherLookupKey = currentUser && voucherCodes.length > 0 ? `${voucherRetry}:${JSON.stringify(voucherCodes)}` : "";
+  const lookupCodes = mergeVoucherCodes(voucherCodes, asideVoucherCodes);
+  const voucherLookupKey = currentUser && lookupCodes.length > 0 ? `${voucherRetry}:${JSON.stringify(lookupCodes)}` : "";
   // Until this is "ready" the total may miss a discount, so the customer cannot pay. CartProvider reads the chosen codes
-  // in an effect, so in the first render for a customer "no codes" can still mean "not read yet".
-  const voucherLookupStatus = currentUser && choiceReadFor !== currentUser.id ? "loading" : !voucherLookupKey ? "ready" : voucherLookup.key !== voucherLookupKey ? "loading" : voucherLookup.failed ? "error" : "ready";
+  // in an effect, so in the first render for a customer "no codes" can still mean "not read yet". Codes set aside take
+  // nothing off this order, so they never hold Pay back.
+  const voucherLookupStatus = currentUser && choiceReadFor !== currentUser.id ? "loading" : voucherCodes.length === 0 ? "ready" : voucherLookup.key !== voucherLookupKey ? "loading" : voucherLookup.failed ? "error" : "ready";
   useEffect(() => {
     if (!voucherLookupKey) return;
     let active = true;
@@ -299,6 +302,10 @@ export default function CheckoutPage() {
     const vendorId = voucherLookup.vouchers.find((voucher) => voucher.code === code)?.vendorId;
     return !vendorId || orderVendorIds.has(vendorId);
   };
+  // Buy now pays for one item alone and leaves the chosen vouchers in the cart. Say so, or the full price looks like a fault.
+  const keptForCartCodes = pricingReady && voucherLookup.key === voucherLookupKey
+    ? asideVoucherCodes.filter((code) => !voucherCodes.includes(code) && isForThisOrder(code))
+    : [];
   const droppedCodes = voucherLookupKey && voucherLookupStatus === "ready" && pricingReady ? voucherCodes.filter((code) => !usableCodes.includes(code) && isForThisOrder(code)) : [];
   const priceConfirmationSelectionKey = useMemo(
     () => `${[...selectedKeys].sort().join(",")}|${voucherCodes.join(",")}|${selectedItems.map((i) => `${i.cartItemId ?? i.activityId}:${i.qty}:${i.nights ?? 1}`).join(";")}`,
@@ -312,13 +319,13 @@ export default function CheckoutPage() {
   const walletInsufficient = !isFreeReservation && walletSummaryState === "loaded" && walletSpendableSen < totalSen;
   const walletSplitCoverSen = Math.min(walletSpendableSen, totalSen);
   const walletSplitRemainderSen = Math.max(0, totalSen - walletSplitCoverSen);
-  const walletSplitBelowMinimum = !isFreeReservation && walletSummaryState === "loaded" && walletSplitRemainderSen > 0 && walletSplitRemainderSen < 200;
+  // What Pay asks for: once the server names a new total, that one.
+  const amountDueSen = activePriceChange ? Math.round(activePriceChange.authoritativeTotalRm * 100) : totalSen;
+  const walletSplitBelowMinimum = !isFreeReservation && walletSummaryState === "loaded" && isBelowMinimumCharge("stripe", amountDueSen - walletSpendableSen);
   const walletSplitUnavailable = !isFreeReservation && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0 || walletSplitBelowMinimum);
   const selectedMethod = availableMethods.find((choice) => choice.id === methodId) ?? availableMethods[0]!;
-  const selectedExternalMinimumBlocked = !isFreeReservation && (
-    (selectedMethod.paymentProvider === "toyyibpay" && totalSen > 0 && totalSen < 100)
-    || (selectedMethod.paymentMethod === "stripe_card" && totalSen > 0 && totalSen < 200)
-  );
+  const isWalletSplit = selectedMethod.paymentMethod === "wallet_split";
+  const selectedExternalMinimumBlocked = !isFreeReservation && !isWalletSplit && isBelowMinimumCharge(selectedMethod.checkoutProvider, amountDueSen);
   const foodOutletGroups = useMemo(() => {
     const ids = new Set<string>();
     for (const item of selectedItems) {
@@ -629,6 +636,8 @@ export default function CheckoutPage() {
         if (prepareResponse.status >= 400 && prepareResponse.status < 500 && prepareResponse.status !== 429 && code !== 'ACTIVE_CHECKOUT_EXISTS') {
           clearClientIdempotencyKey(CHECKOUT_IDEMPOTENCY_STORAGE_KEY);
         }
+        // The balance may have changed since the page read it; a fresh one shows which methods are left.
+        if (["wallet", "wallet_split"].includes(selectedMethod.paymentMethod)) retryLoadWalletSummary();
         reportCheckoutError(prepareResponse.status === 429 ? 'CHECKOUT_RATE_LIMITED' : code === 'CHECKOUT_FAILED' && prepareResponse.status >= 500 ? 'CHECKOUT_SERVICE_UNAVAILABLE' : code);
         return;
       }
@@ -759,7 +768,7 @@ export default function CheckoutPage() {
           )}
 
           {activePriceChange && (
-            <div ref={checkoutErrorRef} tabIndex={-1} role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 outline-none dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+            <div ref={!checkoutError || checkoutError === "CHECKOUT_PRICE_CHANGED" ? checkoutErrorRef : undefined} tabIndex={-1} role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-950 outline-none dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
               <p className="font-semibold">{tCustomer("ui.checkout.priceChangedTitle")}</p>
               <p className="mt-1 text-xs leading-relaxed opacity-90">
                 {tCustomer("ui.checkout.priceChangedSummary", {
@@ -768,7 +777,7 @@ export default function CheckoutPage() {
                 })}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
-                <Button type="button" size="sm" disabled={paying} onClick={() => void handlePay()}>
+                <Button type="button" size="sm" disabled={paying || selectedExternalMinimumBlocked || (isWalletSplit && walletSplitBelowMinimum)} onClick={() => void handlePay()}>
                   {tCustomer("ui.checkout.priceChangedConfirm", {
                     total: formatMYRFromSen(Math.round(activePriceChange.authoritativeTotalRm * 100)),
                   })}
@@ -961,7 +970,7 @@ export default function CheckoutPage() {
             </section>
           )}
 
-          {(stayDetailsMissing || voucherLookupStatus === "error" || droppedCodes.length > 0) && (
+          {(stayDetailsMissing || voucherLookupStatus === "error" || droppedCodes.length > 0 || keptForCartCodes.length > 0) && (
             <div className="space-y-3">
               {stayDetailsMissing && (
                 <div role="alert" className="rounded-2xl border border-amber-300/80 bg-amber-50/90 p-4 text-sm text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
@@ -980,6 +989,12 @@ export default function CheckoutPage() {
               {droppedCodes.length > 0 && (
                 <div role="status" className="break-words rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
                   {tCustomer("ui.checkout.vouchersNotApplied", { codes: droppedCodes.join(", ") })}
+                </div>
+              )}
+              {keptForCartCodes.length > 0 && (
+                <div role="status" className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-amber-300/80 bg-amber-50/90 px-4 py-3 text-xs font-medium text-amber-900 dark:border-amber-500/40 dark:bg-amber-950/35 dark:text-amber-200">
+                  <span className="min-w-0 break-words">{tCustomer("ui.checkout.vouchersKeptForCart", { codes: keptForCartCodes.join(", ") })}</span>
+                  <Button type="button" variant="outline" size="sm" onClick={() => router.push(cartHref)}>{tCustomer("strictMigration.checkout.returnToCart")}</Button>
                 </div>
               )}
             </div>
@@ -1156,7 +1171,7 @@ export default function CheckoutPage() {
                               {walletSpendableSen <= 0
                                 ? tCustomer("ui.checkout.walletSplitUnavailable")
                                 : walletSplitBelowMinimum
-                                  ? tCustomer("ui.checkout.walletSplitMinimumCard", "Remaining card payment must be at least RM2.00.")
+                                  ? tCustomer("ui.checkout.walletSplitMinimumCard", { amount: formatMYRFromSen(MINIMUM_CHARGE_SEN.stripe) })
                                 : walletSplitRemainderSen === 0
                                   ? tCustomer("ui.checkout.walletSplitFull", { wallet: formatMYRFromSen(walletSplitCoverSen) })
                                   : tCustomer("ui.checkout.walletSplitBreakdown", {
@@ -1193,9 +1208,7 @@ export default function CheckoutPage() {
                   )}
                   {selectedExternalMinimumBlocked && (
                     <p role="alert" className="text-xs font-medium text-destructive">
-                      {selectedMethod.paymentProvider === "toyyibpay"
-                        ? tCustomer("ui.checkout.toyyibpayMinimumAmount", "Online banking payments must be at least RM1.00.")
-                        : tCustomer("ui.checkout.stripeMinimumAmount", "Card payments must be at least RM2.00.")}
+                      {tCustomer("ui.checkout.methodMinimumAmount", { amount: formatMYRFromSen(MINIMUM_CHARGE_SEN[selectedMethod.checkoutProvider]) })}
                     </p>
                   )}
                   <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -1208,7 +1221,7 @@ export default function CheckoutPage() {
           </section>
 
           {/* 5. Error Banner (Stays in left column before primary Pay CTA) */}
-          {checkoutError && !activePriceChange && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
+          {checkoutError && !(activePriceChange && checkoutError === "CHECKOUT_PRICE_CHANGED") && !["email", "phone", "name"].includes(checkoutRecovery ?? "") && (
             <div ref={checkoutErrorRef} tabIndex={-1} role="alert" className="rounded-2xl border border-destructive/25 bg-destructive/5 p-4 text-sm text-destructive outline-none">
               <div className="flex items-start gap-2.5">
                 <AlertCircle size={16} className="mt-0.5 shrink-0" />

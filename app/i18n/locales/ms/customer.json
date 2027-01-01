@@ -598,10 +598,10 @@
       "priceChangedSummary": "Dikemas kini daripada {{previous}} kepada {{current}}.",
       "priceChangedConfirm": "Sahkan {{total}} & teruskan",
       "vouchersNotApplied": "Tidak digunakan: {{codes}}",
+      "vouchersKeptForCart": "Disimpan untuk troli anda, tidak digunakan di sini: {{codes}}",
       "secureProtection": "Pembayaran disulitkan dan perlindungan penipuan",
-      "walletSplitMinimumCard": "Baki bayaran kad mestilah sekurang-kurangnya RM2.00.",
-      "toyyibpayMinimumAmount": "Bayaran perbankan dalam talian mestilah sekurang-kurangnya RM1.00.",
-      "stripeMinimumAmount": "Bayaran kad mestilah sekurang-kurangnya RM2.00."
+      "walletSplitMinimumCard": "Baki bayaran kad mestilah sekurang-kurangnya {{amount}}.",
+      "methodMinimumAmount": "Kaedah pembayaran ini memerlukan sekurang-kurangnya {{amount}}."
     },
     "booking": {
       "notFound": "Tempahan tidak ditemui",
@@ -4886,6 +4886,7 @@
     "CONTACT_NAME_INVALID": "Nama untuk dihubungi mestilah tidak melebihi 100 aksara, atau boleh dibiarkan kosong.",
     "PAYMENT_SERVICE_UNAVAILABLE": "Perkhidmatan pembayaran tidak tersedia buat sementara waktu. Cuba lagi kemudian atau pilih kaedah lain yang tersedia.",
     "PAYMENT_METHOD_UNAVAILABLE": "Kaedah pembayaran ini tidak tersedia. Pilih kaedah pembayaran lain.",
+    "PAYMENT_AMOUNT_TOO_LOW": "Jumlah ini terlalu kecil untuk kaedah pembayaran ini. Pilih kaedah pembayaran lain.",
     "PAYMENT_STATUS_UNCERTAIN": "Persediaan pembayaran belum dapat disahkan. Semak pesanan anda sebelum memulakan pembayaran lain.",
     "CHECKOUT_SERVICE_UNAVAILABLE": "Butiran pembayaran belum dapat disahkan buat masa ini. Cuba lagi kemudian.",
     "CHECKOUT_DETAILS_INVALID": "Semak butiran pembayaran dan betulkan medan yang tidak sah sebelum meneruskan.",

@@ -12,6 +12,7 @@ export type CheckoutErrorCode =
   | "CONTACT_NAME_INVALID"
   | "PAYMENT_SERVICE_UNAVAILABLE"
   | "PAYMENT_METHOD_UNAVAILABLE"
+  | "PAYMENT_AMOUNT_TOO_LOW"
   | "PAYMENT_STATUS_UNCERTAIN"
   | "CHECKOUT_SERVICE_UNAVAILABLE"
   | "CHECKOUT_DETAILS_INVALID"
@@ -65,6 +66,7 @@ const errorAliases: Record<string, CheckoutErrorCode> = {
   TOYYIBPAY_PHONE_REQUIRED: "CONTACT_PHONE_REQUIRED",
   PAYMENT_PROVIDER_MISMATCH: "PAYMENT_METHOD_UNAVAILABLE",
   PAID_METHOD_REQUIRES_POSITIVE_TOTAL: "PAYMENT_METHOD_UNAVAILABLE",
+  STRIPE_REQUEST_INVALID: "PAYMENT_METHOD_UNAVAILABLE",
   PAYMENT_SIMULATOR_UNAVAILABLE: "PAYMENT_SERVICE_UNAVAILABLE",
   PAYMENT_SIMULATOR_PREPARE_FAILED: "PAYMENT_SERVICE_UNAVAILABLE",
   TOYYIBPAY_UNAVAILABLE: "PAYMENT_SERVICE_UNAVAILABLE",
@@ -101,7 +103,7 @@ export function getCheckoutErrorCode(payload: CheckoutErrorPayload): CheckoutErr
   const text = payloadText(payload).toLowerCase();
   const canonicalCodes = [
     ...contactErrorCodes, 'CONTACT_PHONE_REQUIRED', 'PAYMENT_SERVICE_UNAVAILABLE', 'PAYMENT_METHOD_UNAVAILABLE',
-    'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_SERVICE_UNAVAILABLE', 'CHECKOUT_DETAILS_INVALID', 'CHECKOUT_CONNECTION_FAILED',
+    'PAYMENT_AMOUNT_TOO_LOW', 'PAYMENT_STATUS_UNCERTAIN', 'CHECKOUT_SERVICE_UNAVAILABLE', 'CHECKOUT_DETAILS_INVALID', 'CHECKOUT_CONNECTION_FAILED',
     'CHECKOUT_RATE_LIMITED', 'GUEST_SESSION_UNAVAILABLE', 'CHECKOUT_CLOSED', 'CART_EMPTY', 'CART_SELECTION_REQUIRED',
     'STAY_DETAILS_REQUIRED', 'FOOD_SERVICE_MODE_REQUIRED', 'FOOD_SERVICE_MODE_UNAVAILABLE', 'WALLET_RESERVATION_UNAVAILABLE',
     'STAY_NIGHT_UNAVAILABLE', 'CHECKOUT_PRICE_CHANGED', 'CHECKOUT_HOLD_ACTIVE',
@@ -151,6 +153,7 @@ export function getCheckoutErrorMessage(payload: CheckoutErrorPayload): string {
     case 'CONTACT_NAME_INVALID': return 'Enter a contact name of up to 100 characters, or leave it blank.';
     case 'PAYMENT_SERVICE_UNAVAILABLE': return 'Payment service is temporarily unavailable. Try again later or choose another available payment method.';
     case 'PAYMENT_METHOD_UNAVAILABLE': return 'This payment method is unavailable. Choose another payment method.';
+    case 'PAYMENT_AMOUNT_TOO_LOW': return 'This amount is too small for this payment method. Choose another payment method.';
     case 'PAYMENT_STATUS_UNCERTAIN': return 'We could not confirm the payment setup. Check your order before starting another payment.';
     case 'CHECKOUT_SERVICE_UNAVAILABLE': return 'We cannot verify your checkout right now. Please try again later.';
     case 'CHECKOUT_DETAILS_INVALID': return 'Review your checkout details and correct any invalid fields before continuing.';

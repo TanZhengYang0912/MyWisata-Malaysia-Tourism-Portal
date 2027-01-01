@@ -302,4 +302,44 @@ describe('ToyyibPay checkout presentation', () => {
     act(() => root.unmount());
     document.body.removeChild(container);
   });
+
+  describe('after the customer is asked to confirm a new total', () => {
+    const openWithNewTotal = async (authoritativeTotalRm: number) => {
+      let attempt = 0;
+      mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+        const url = String(input);
+        if (url === '/api/wallet/summary') return Response.json({ data: { topupSen: 0, earningsSen: 0 } });
+        if (url !== '/api/checkout/prepare') return Response.json({});
+        attempt += 1;
+        return attempt === 1
+          ? Response.json({ error: { code: 'CHECKOUT_PRICE_CHANGED', message: '', authoritativeTotalRm } }, { status: 409 })
+          : Response.json({ error: { code: 'INVENTORY_UNAVAILABLE', message: '' } }, { status: 409 });
+      });
+      const container = document.createElement('div');
+      document.body.appendChild(container);
+      const root = createRoot(container as unknown as Element);
+      const button = (text: string) => findOne(container, (element) => element.tagName === 'BUTTON' && element.textContent.includes(text));
+      const press = (element: ReturnType<typeof button>) => act(async () => { element.dispatchEvent(new TestEvent('click', { bubbles: true })); await settle(); });
+      await act(async () => { root.render(<CheckoutPage />); await settle(); });
+      await press(findOne(container, (element) => element.getAttribute('role') === 'radio' && element.textContent.includes('ToyyibPay — Sandbox')));
+      await press(button('Continue to ToyyibPay Sandbox'));
+      return { container, button, press, close: () => { act(() => root.unmount()); document.body.removeChild(container); } };
+    };
+
+    it('shows the next refusal beside the new total instead of hiding it', async () => {
+      const page = await openWithNewTotal(75);
+      expect(page.container.textContent).not.toContain('checkoutErrors.INVENTORY_UNAVAILABLE');
+      await page.press(page.button('ui.checkout.priceChangedConfirm'));
+      expect(page.container.textContent).toContain('checkoutErrors.INVENTORY_UNAVAILABLE');
+      expect(page.container.textContent).toContain('ui.checkout.priceChangedTitle');
+      page.close();
+    });
+
+    it('does not let the customer confirm a total that the payment method refuses', async () => {
+      const page = await openWithNewTotal(0.5);
+      expect(page.button('ui.checkout.priceChangedConfirm').hasAttribute('disabled')).toBe(true);
+      expect(page.container.textContent).toContain('ui.checkout.methodMinimumAmount');
+      page.close();
+    });
+  });
 });

@@ -598,10 +598,10 @@
       "priceChangedSummary": "总价已从 {{previous}} 更新为 {{current}}。",
       "priceChangedConfirm": "确认 {{total}} 并继续付款",
       "vouchersNotApplied": "未使用：{{codes}}",
+      "vouchersKeptForCart": "已留给购物车，此订单未使用：{{codes}}",
       "secureProtection": "全程加密传输与交易安全保护",
-      "walletSplitMinimumCard": "剩余银行卡支付金额必须至少为 RM2.00。",
-      "toyyibpayMinimumAmount": "网上银行支付金额必须至少为 RM1.00。",
-      "stripeMinimumAmount": "银行卡支付金额必须至少为 RM2.00。"
+      "walletSplitMinimumCard": "剩余银行卡支付金额必须至少为 {{amount}}。",
+      "methodMinimumAmount": "此付款方式的最低金额为 {{amount}}。"
     },
     "booking": {
       "notFound": "找不到预订",
@@ -4886,6 +4886,7 @@
     "CONTACT_NAME_INVALID": "联系人姓名最多 100 个字符，也可以留空。",
     "PAYMENT_SERVICE_UNAVAILABLE": "付款服务暂时不可用，请稍后再试，或选择其他可用的付款方式。",
     "PAYMENT_METHOD_UNAVAILABLE": "此付款方式目前不可用，请选择其他付款方式。",
+    "PAYMENT_AMOUNT_TOO_LOW": "金额低于此付款方式的最低要求，请选择其他付款方式。",
     "PAYMENT_STATUS_UNCERTAIN": "暂时无法确认付款是否已建立。请先查看订单，再发起另一笔付款。",
     "CHECKOUT_SERVICE_UNAVAILABLE": "暂时无法核实结账资料，请稍后再试。",
     "CHECKOUT_DETAILS_INVALID": "请检查结账资料，并修正填写有误的字段。",

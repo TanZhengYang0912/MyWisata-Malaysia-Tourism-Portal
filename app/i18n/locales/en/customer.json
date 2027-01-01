@@ -598,10 +598,10 @@
       "priceChangedSummary": "Updated from {{previous}} to {{current}}.",
       "priceChangedConfirm": "Confirm {{total}} & continue",
       "vouchersNotApplied": "Not applied: {{codes}}",
+      "vouchersKeptForCart": "Kept for your cart, not used here: {{codes}}",
       "secureProtection": "Encrypted checkout and fraud protection",
-      "walletSplitMinimumCard": "Remaining card payment must be at least RM2.00.",
-      "toyyibpayMinimumAmount": "Online banking payments must be at least RM1.00.",
-      "stripeMinimumAmount": "Card payments must be at least RM2.00."
+      "walletSplitMinimumCard": "Remaining card payment must be at least {{amount}}.",
+      "methodMinimumAmount": "This payment method needs at least {{amount}}."
     },
     "booking": {
       "notFound": "Booking not found",
@@ -4886,6 +4886,7 @@
     "CONTACT_NAME_INVALID": "Enter a contact name of up to 100 characters, or leave it blank.",
     "PAYMENT_SERVICE_UNAVAILABLE": "Payment service is temporarily unavailable. Try again later or choose another available payment method.",
     "PAYMENT_METHOD_UNAVAILABLE": "This payment method is unavailable. Choose another payment method.",
+    "PAYMENT_AMOUNT_TOO_LOW": "This amount is too small for this payment method. Choose another payment method.",
     "PAYMENT_STATUS_UNCERTAIN": "We could not confirm the payment setup. Check your order before starting another payment.",
     "CHECKOUT_SERVICE_UNAVAILABLE": "We cannot verify your checkout right now. Please try again later.",
     "CHECKOUT_DETAILS_INVALID": "Review your checkout details and correct any invalid fields before continuing.",

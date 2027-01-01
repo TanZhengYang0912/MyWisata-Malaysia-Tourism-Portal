@@ -1,10 +1,10 @@
 import React, { act } from "react";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { installTestDom, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
+import { TestEvent, findOne, installTestDom, type TestDocument, type TestElement } from "@/components/shared/__tests__/render-test-dom";
 
-const mocks = vi.hoisted(() => ({ requireRole: vi.fn(), fetch: vi.fn() }));
+const mocks = vi.hoisted(() => ({ requireRole: vi.fn(), fetch: vi.fn(), replace: vi.fn() }));
 const passThrough = vi.hoisted(() => ({ children }: { children: unknown }) => children);
-vi.mock("next/navigation", () => ({ usePathname: () => "/customer", useRouter: () => ({ replace: vi.fn(), push: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ usePathname: () => "/customer", useRouter: () => ({ replace: mocks.replace, push: vi.fn() }) }));
 vi.mock("next/link", () => ({ default: () => null }));
 vi.mock("next/image", () => ({ default: () => null }));
 vi.mock("next/dynamic", () => ({ default: () => () => null }));
@@ -36,7 +36,7 @@ let container: TestElement;
 
 const supportRequests = () => mocks.fetch.mock.calls.filter(([url]) => url === "/api/support/unread-count").length;
 
-async function renderAs(currentUser: { id: string; name: string }) {
+async function renderAs(currentUser: { id: string; name: string } | null) {
   mocks.requireRole.mockReturnValue({ currentUser, roles: ["customer"], loading: false });
   await act(async () => {
     root?.render(<CustomerLayout><p>page</p></CustomerLayout>);
@@ -84,5 +84,27 @@ describe("customer layout support unread count", () => {
   it("still polls every 30 seconds", async () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
     expect(supportRequests()).toBe(2);
+  });
+});
+
+describe("customer layout sign in", () => {
+  it("returns a guest to the whole address, so a voucher in it is not lost", async () => {
+    document = installTestDom();
+    vi.useFakeTimers();
+    vi.stubGlobal("fetch", mocks.fetch);
+    Object.assign(window, { location: { pathname: "/customer", search: "?voucher=A10&claim=c1", href: "https://shop.test/customer?voucher=A10&claim=c1" } });
+    container = document.createElement("div");
+    document.body.appendChild(container);
+    root = createRoot(container as unknown as Element);
+    const press = async (match: (element: TestElement) => boolean) => act(async () => { findOne(container, match).dispatchEvent(new TestEvent("click", { bubbles: true })); });
+    await renderAs(null);
+    await press((element) => element.tagName === "BUTTON" && element.getAttribute("aria-label") === "account.guestMenu");
+    await press((element) => element.tagName === "BUTTON" && element.textContent === "account.signIn");
+    expect(mocks.replace).toHaveBeenCalledWith("/login?next=%2Fcustomer%3Fvoucher%3DA10%26claim%3Dc1");
+    act(() => root?.unmount());
+    root = undefined;
+    document.body.removeChild(container);
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
   });
 });

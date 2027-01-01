@@ -1,3 +1,5 @@
+import { readFileSync } from "node:fs";
+import { resolve } from "node:path";
 import { describe, expect, it } from "vitest";
 import { activeCheckoutOrderId, getCheckoutErrorCode, getCheckoutErrorMessage, getCheckoutErrorRecovery, getCheckoutErrorTranslationKey } from "../errors";
 import { checkoutContactSchema } from "../contact";
@@ -44,6 +46,21 @@ describe("checkout error handling", () => {
     expect(getCheckoutErrorCode({ code })).toBe(code);
     expect(getCheckoutErrorMessage(code)).not.toBe(getCheckoutErrorMessage('CHECKOUT_FAILED'));
     expect(getCheckoutErrorRecovery(code)).toBe('cart');
+  });
+  // Reads the source on purpose: it also catches the next code that is written there and not added here.
+  it('explains every refusal that starting a payment can answer', () => {
+    const source = readFileSync(resolve(process.cwd(), 'lib/checkout/start-payment.ts'), 'utf8');
+    const codes = new Set([...source.matchAll(/'([A-Z]+(?:_[A-Z]+)+)'/g)].map(match => match[1]));
+    // Known gap, kept for its own change: a session that ended should say "sign in".
+    codes.delete('GUEST_ACCOUNT_FEATURE_DENIED');
+    expect(codes.size).toBeGreaterThan(10);
+    expect([...codes].filter(code => getCheckoutErrorCode({ code }) === 'CHECKOUT_FAILED')).toEqual([]);
+  });
+  it('tells the customer to choose another method when the amount is too small', () => {
+    expect(getCheckoutErrorCode({ code: 'PAYMENT_AMOUNT_TOO_LOW' })).toBe('PAYMENT_AMOUNT_TOO_LOW');
+    expect(getCheckoutErrorMessage('PAYMENT_AMOUNT_TOO_LOW')).toBe('This amount is too small for this payment method. Choose another payment method.');
+    expect(getCheckoutErrorRecovery('PAYMENT_AMOUNT_TOO_LOW')).toBe('retry');
+    expect(getCheckoutErrorCode({ code: 'STRIPE_REQUEST_INVALID' })).toBe('PAYMENT_METHOD_UNAVAILABLE');
   });
   it('provides pending-order recovery without exposing arbitrary SQL detail', () => {
     expect(getCheckoutErrorCode('active_checkout_exists')).toBe('ACTIVE_CHECKOUT_EXISTS');

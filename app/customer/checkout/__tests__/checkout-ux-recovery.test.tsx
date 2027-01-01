@@ -226,4 +226,40 @@ describe('Checkout UX honest states & recovery', () => {
     const payBtn = findElements(container, (n) => n.tagName === 'BUTTON').at(-1)!;
     expect(payBtn.hasAttribute('disabled')).toBe(false);
   });
+
+  it('says why a too small card part was refused, reads the wallet again and closes Pay', async () => {
+    mocks.cart.mockReturnValue({
+      itemsLoading: false,
+      selectedItems: [{ activityId: 'retail-1', variantId: 'v1', outletId: 'outlet-1', qty: 1 }],
+      selectedKeys: new Set(['retail-1::v1']),
+      activities: [{
+        id: 'retail-1', outletId: 'outlet-1', name: 'Batik Tote', categorySlug: 'retail', price: 120,
+        variants: [{ id: 'v1', label: 'Regular', priceDelta: 0, stock: 5 }], requiresBooking: false,
+      }],
+      totals: () => ({ subtotal: 120, discount: 0, total: 120, vouchers: [] }),
+    });
+    // A refund reached the wallet after the page had read it, so the card would only have to pay RM1.
+    const balances = [4500, 11900];
+    let reads = 0;
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url === '/api/wallet/summary') return Response.json({ data: { topupSen: balances[Math.min(reads++, 1)], earningsSen: 0 } });
+      if (url === '/api/checkout/prepare') return Response.json({ data: null, error: { code: 'PAYMENT_AMOUNT_TOO_LOW', message: '' } }, { status: 422 });
+      return Response.json({ data: {} });
+    });
+    const press = (match: (n: TestElement) => boolean) => act(async () => {
+      findElements(container, match).at(-1)!.dispatchEvent(new TestEvent('click', { bubbles: true }));
+      await settle();
+    });
+    await act(async () => { root.render(<CheckoutPage />); await settle(); });
+    await press((n) => n.getAttribute('role') === 'radio' && Boolean(n.textContent?.includes('Wallet first + card remainder')));
+    expect(reads).toBe(1);
+    await press((n) => n.tagName === 'BUTTON');
+
+    expect(container.textContent).toContain('This amount is too small for this payment method. Choose another payment method.');
+    expect(container.textContent).not.toContain(en.checkoutErrors.CHECKOUT_FAILED);
+    expect(reads).toBe(2);
+    expect(container.textContent).toContain('Remaining card payment must be at least RM2.00.');
+    expect(findElements(container, (n) => n.tagName === 'BUTTON').at(-1)!.hasAttribute('disabled')).toBe(true);
+  });
 });

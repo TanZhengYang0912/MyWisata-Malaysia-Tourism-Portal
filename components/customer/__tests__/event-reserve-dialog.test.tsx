@@ -64,10 +64,10 @@ vi.mock('@/components/ui/dialog', () => ({
 vi.mock('@/lib/checkout/payment-choices', () => ({
   TOYYIBPAY_SANDBOX: false,
   PAYMENT_CHOICES: [
-    { id: 'stripe_card', labelKey: 'strictMigration.checkout.methods.stripeCard', icon: () => null, paymentMethod: 'stripe_card', paymentProvider: null },
-    { id: 'toyyibpay', labelKey: 'strictMigration.checkout.methods.toyyibpay', icon: () => null, paymentMethod: 'bank_transfer', paymentProvider: 'toyyibpay' },
-    { id: 'wallet', labelKey: 'strictMigration.checkout.methods.wallet', icon: () => null, paymentMethod: 'wallet', paymentProvider: null },
-    { id: 'wallet_split', labelKey: 'strictMigration.checkout.methods.walletSplit', icon: () => null, paymentMethod: 'wallet_split', paymentProvider: null },
+    { id: 'stripe_card', labelKey: 'strictMigration.checkout.methods.stripeCard', icon: () => null, paymentMethod: 'stripe_card', paymentProvider: null, checkoutProvider: 'stripe' },
+    { id: 'toyyibpay', labelKey: 'strictMigration.checkout.methods.toyyibpay', icon: () => null, paymentMethod: 'bank_transfer', paymentProvider: 'toyyibpay', checkoutProvider: 'toyyibpay' },
+    { id: 'wallet', labelKey: 'strictMigration.checkout.methods.wallet', icon: () => null, paymentMethod: 'wallet', paymentProvider: null, checkoutProvider: 'platform_wallet' },
+    { id: 'wallet_split', labelKey: 'strictMigration.checkout.methods.walletSplit', icon: () => null, paymentMethod: 'wallet_split', paymentProvider: null, checkoutProvider: 'stripe' },
   ],
 }));
 
@@ -123,7 +123,7 @@ function setupDefaultFetch(overrides?: { walletTopupSen?: number; walletEarnings
   });
 }
 
-async function openReserveDialog() {
+async function openReserveDialog(price = 40) {
   container = document.createElement('div');
   (container as unknown as { querySelectorAll?: () => unknown[] }).querySelectorAll = () => [];
   (document as unknown as { querySelectorAll?: () => unknown[] }).querySelectorAll = () => [];
@@ -134,7 +134,7 @@ async function openReserveDialog() {
         registrationId="reg-1"
         listingId="listing-1"
         itemName="Durian Platter"
-        price={40}
+        price={price}
         locationName="KLCC Hall"
         startsOn="2026-01-01"
         endsOn="2027-12-31"
@@ -265,6 +265,74 @@ describe('EventReserveButton parity with Checkout UX', () => {
     expect(reservePost).toBeDefined();
     const body = JSON.parse(String((reservePost?.[1] as RequestInit).body));
     expect(body.contact).toEqual({ email: 'aisyah@example.com', phone: '+60177143951' });
+  });
+
+  it('says why a wallet split was refused, reads the wallet again and closes Pay', async () => {
+    let walletReads = 0;
+    mocks.fetch.mockImplementation(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.startsWith('/api/customer/event-reservations/availability')) {
+        return new Response(JSON.stringify({
+          data: {
+            slots: [{ id: 'slot-1', startsAt: '14:00', endsAt: '15:00', remaining: 5 }],
+            items: [{ id: 'listing-1', remaining: 5 }],
+          },
+        }), { status: 200 });
+      }
+      if (url === '/api/wallet/summary') {
+        walletReads += 1;
+        return new Response(JSON.stringify({ data: { topupSen: walletReads === 1 ? 1500 : 3900, earningsSen: 0 } }), { status: 200 });
+      }
+      if (url === '/api/customer/event-reservations' && init?.method === 'POST') {
+        return new Response(JSON.stringify({ error: { code: 'PAYMENT_AMOUNT_TOO_LOW' } }), { status: 422 });
+      }
+      return new Response('{}', { status: 404 });
+    });
+
+    await openReserveDialog();
+    const slotInput = findElements(container, (el) => el.tagName === 'INPUT' && el.type === 'radio')[0];
+    await act(async () => {
+      slotInput.dispatchEvent(new TestEvent('click', { bubbles: true }));
+      await settle();
+    });
+    const splitRadio = findElements(container, (el) =>
+      el.tagName === 'BUTTON'
+      && el.getAttribute('role') === 'radio'
+      && el.textContent.includes(enCustomer.strictMigration.checkout.methods.walletSplit),
+    )[0];
+    await act(async () => {
+      splitRadio.dispatchEvent(new TestEvent('click', { bubbles: true }));
+      await settle();
+    });
+    const payButton = () => findElements(container, (el) => el.tagName === 'BUTTON' && el.textContent.includes('Pay RM'))[0];
+    expect(payButton().disabled).toBe(false);
+    await act(async () => {
+      payButton().dispatchEvent(new TestEvent('click', { bubbles: true }));
+      await settle();
+    });
+
+    expect(container.textContent).toContain(enCustomer.checkoutErrors.PAYMENT_AMOUNT_TOO_LOW);
+    expect(walletReads).toBe(2);
+    expect(container.textContent).toContain('Remaining card payment must be at least RM2.00.');
+    expect(payButton().disabled).toBe(true);
+  });
+
+  it.each([
+    ['stripeCard', 1.99, 'RM2.00'],
+    ['toyyibpay', 0.99, 'RM1.00'],
+  ] as const)('states the minimum of %s from the shared table', async (method, price, minimum) => {
+    setupDefaultFetch();
+    await openReserveDialog(price);
+    const radio = findElements(container, (el) =>
+      el.tagName === 'BUTTON'
+      && el.getAttribute('role') === 'radio'
+      && el.textContent.includes(enCustomer.strictMigration.checkout.methods[method]),
+    )[0];
+    await act(async () => {
+      radio.dispatchEvent(new TestEvent('click', { bubbles: true }));
+      await settle();
+    });
+    expect(container.textContent).toContain(`This payment method needs at least ${minimum}.`);
   });
 
   it('allows cancelling an active hold inline on ACTIVE_CHECKOUT_EXISTS and clears blocker', async () => {
