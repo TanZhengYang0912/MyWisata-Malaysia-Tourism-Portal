@@ -67,6 +67,7 @@ lint-results.json
 
 # Local agent reports, reviews, and scratch output
 /.superpowers/
+/.megapowers/
 
 # Ignore local assets and temp files
 public/assets/
