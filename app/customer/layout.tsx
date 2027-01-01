@@ -32,7 +32,7 @@ import { ACCOUNT_MENU_GROUPS, getPartnerMenuItems, getVendorPortalMenuItem, getC
 import { CustomerPrimaryNavigation } from "@/components/customer/customer-primary-navigation";
 import { CustomerBreadcrumbs } from "@/components/customer/customer-breadcrumbs";
 import { LOGO_BRAND_NAME } from "@/lib/i18n/invariant-tokens";
-import { guestProtectedCustomerPath } from "@/lib/auth/guest-mode";
+import { guestLoginHref, guestProtectedCustomerPath } from "@/lib/auth/guest-mode";
 import { CUSTOMER_CAPABILITY } from "@/lib/auth/customer-capabilities";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { isCustomerBrowsePath, isPublicCustomerPath } from "@/lib/auth/public-customer-paths";
@@ -180,7 +180,7 @@ function CustomerLayoutInner({ children }: { children: React.ReactNode }) {
       if (error) return;
       router.replace("/login");
     } else {
-      router.replace(`/login?next=${encodeURIComponent(pathname)}`);
+      router.replace(guestLoginHref(pathname + window.location.search));
     }
   }
 

@@ -9,6 +9,7 @@ import { RestartIcon } from '@solar-icons/react/linear/restart';
 import { SquareArrowRightUpIcon } from '@solar-icons/react/linear/square-arrow-right-up';
 import { UploadMinimalisticIcon } from '@solar-icons/react/linear/upload-minimalistic';
 import { Button } from '@/components/ui/button';
+import { useAuth } from '@/hooks/use-auth';
 import { requestErrorMessage } from '@/lib/request-error-message';
 
 export const ONBOARDING_DOCUMENT_ACCEPTED_TYPES = [
@@ -53,6 +54,7 @@ interface Props {
 export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = false }: Props) {
   const { t, i18n } = useTranslation('vendor');
   const router = useRouter();
+  const { refreshUser } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [documents, setDocuments] = useState<VendorOnboardingDocument[]>([]);
   const [request, setRequest] = useState<InformationRequest | null>(null);
@@ -138,6 +140,7 @@ export default function VendorOnboardingDocumentsPanel({ vendorId, readOnly = fa
       setNotice(t('registration.documents.uploaded'));
       // The upload sends the application back to review, so the status shown around this panel changes too.
       router.refresh();
+      void refreshUser();
       const refreshed = await fetchDocuments();
       setDocuments(refreshed.items);
       setRequest(refreshed.request);

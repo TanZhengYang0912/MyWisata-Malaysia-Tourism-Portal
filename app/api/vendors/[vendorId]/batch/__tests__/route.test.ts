@@ -246,6 +246,14 @@ describe('select all filtered matches the list on screen', () => {
     }));
   });
 
+  it('selects everything of the one outlet a manager works in, and nothing of their other outlet', async () => {
+    mocks.authorizeVendor.mockResolvedValue({ ok: true, access: { userId: 'manager', isOwner: false, isOutletManager: true, outletIds: [assigned], serviceDb: { ...db(), rpc } } });
+    rpc.mockResolvedValue({ data: { total: 1, ids: [booking] }, error: null });
+    mocks.rows.bookings = [{ id: booking, status: 'confirmed', order_items: { vendor_id: 'vendor', outlet_id: assigned } }];
+    expect((await (await selectAll('bookings', 'check_in', {})).json()).data.updated).toBe(1);
+    expect(rpc).toHaveBeenCalledWith('vendor_booking_page', expect.objectContaining({ p_outlets: [assigned] }));
+  });
+
   it('selects nothing for an outlet outside the caller scope', async () => {
     const response = await selectAll('bookings', 'check_in', { outletId: '00000000-0000-4000-8000-000000000009' });
     expect((await response.json()).data.requested).toBe(0);

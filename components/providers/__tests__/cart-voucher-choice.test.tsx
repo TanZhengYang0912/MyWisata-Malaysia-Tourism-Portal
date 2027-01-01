@@ -28,6 +28,9 @@ vi.mock("@/backend/domains/commerce", () => ({
     server.lines = server.lines.filter((line) => line.cartItemId !== cartItemId);
     return [...server.lines];
   },
+  clearCartItems: async (_userId: string, keys: string[]) => {
+    server.lines = server.lines.filter((line) => !keys.includes(`cart-item:${line.cartItemId}`));
+  },
 }));
 vi.mock("@/lib/customer/guest-cart", () => ({ getGuestCart: async () => [] }));
 
@@ -158,23 +161,49 @@ describe("the vouchers the customer chose", () => {
     expect(window.location.search).toBe("");
   });
 
-  describe("forgets the vouchers once every ticked line has left the cart", () => {
-    it("live", async () => {
-      await choose("A10");
-      await act(async () => cart.removeItem(0));
+  it("keeps the vouchers when the customer removes the last item and adds another", async () => {
+    await choose("A10");
+    await act(async () => cart.removeItem(0));
+    await act(async () => cart.removeItem(0));
+    expect(cart.items).toEqual([]);
+    expect(cart.voucherCodes).toEqual(["A10"]);
+    await reload("/customer/cart");
+    await act(async () => { await cart.addItem(wanted("c")); });
+    expect(cart.voucherCodes).toEqual(["A10"]);
+  });
+
+  it("keeps the vouchers when the customer removes the last ticked item", async () => {
+    await act(async () => cart.toggleSelected("cart-item:c-b"));
+    await choose("A10");
+    await act(async () => cart.removeItem(0));
+    expect(cart.items).toHaveLength(1);
+    expect(cart.voucherCodes).toEqual(["A10"]);
+  });
+
+  it("keeps the vouchers when the customer clears several items at once", async () => {
+    await choose("A10");
+    await act(async () => cart.removeItems(["cart-item:c-a", "cart-item:c-b"]));
+    expect(cart.items).toEqual([]);
+    expect(cart.voucherCodes).toEqual(["A10"]);
+  });
+
+  describe("forgets the vouchers once every ticked line was bought", () => {
+    it("live, also when the codes came with the link to checkout", async () => {
+      await open("/customer/checkout?voucher=A10");
       expect(cart.voucherCodes).toEqual(["A10"]);
-      await act(async () => cart.removeItem(0));
-      expect(cart.voucherCodes).toEqual([]);
-      await reload("/customer/cart");
+      server.lines = [];
+      await open("/customer/orders/o1");
+      expect(cart.items).toEqual([]);
       expect(cart.voucherCodes).toEqual([]);
     });
 
-    it("live, when only unticked lines remain", async () => {
-      await act(async () => cart.toggleSelected("cart-item:c-b"));
+    it("live, but not while a ticked line is still in the cart", async () => {
       await choose("A10");
-      await act(async () => cart.removeItem(0));
+      await open("/customer/checkout");
+      server.lines = [line("b")];
+      await open("/customer/orders/o1");
       expect(cart.items).toHaveLength(1);
-      expect(cart.voucherCodes).toEqual([]);
+      expect(cart.voucherCodes).toEqual(["A10"]);
     });
 
     it("after a reload", async () => {

@@ -149,6 +149,7 @@ const approvedForwardMigrations = [
   "20261230153343_harden_refund_leases_and_non_event_claims.sql",
   "20261231000100_recommendation_business_type.sql",
   "20261231000200_atomic_business_type_rpcs.sql",
+  "20270101181410_open_operational_job_keys.sql",
 ];
 
 function migrationFiles() {

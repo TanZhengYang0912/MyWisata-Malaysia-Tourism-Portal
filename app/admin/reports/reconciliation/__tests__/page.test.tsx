@@ -165,4 +165,15 @@ describe('financial reconciliation pagination', () => {
     expect(findOne(container, e => e.tagName === 'BUTTON' && e.textContent.includes('reconciliation.exportCsv')).disabled).toBe(true);
   });
 
+  it('names all three timed jobs', async () => {
+    vi.mocked(fetch).mockResolvedValueOnce({ ok: true, json: async () => ({ data: {
+      rows, totals: {}, eventOperations: { cases: [], summary: { open: 0, unassigned: 0, undated: 0, overdue: 0, outstandingSen: 0 },
+        jobs: ['expire_checkout_sessions', 'process_event_refunds', 'vendor_suspension_deadlines'].map(jobKey => ({ jobKey, status: 'succeeded', finishedAt: null })),
+        total: 0, matchingOutstandingSen: 0, page: 1, pageSize: 25 },
+    } }) } as Response);
+    await click(findOne(container, e => e.tagName === 'BUTTON' && e.textContent.includes('reconciliation.reload')));
+    for (const label of ['expiryJob', 'refundJob', 'deadlineJob']) {
+      expect(findElements(container, e => e.tagName === 'P' && e.textContent.startsWith(`eventOperations.${label}:`))).toHaveLength(1);
+    }
+  });
 });

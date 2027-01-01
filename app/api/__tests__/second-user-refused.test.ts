@@ -81,6 +81,7 @@ const client = () => ({
   },
 });
 
+vi.mock('next/headers', async (original) => ({ ...(await original<typeof import('next/headers')>()), headers: async () => new Headers() }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: async () => client() }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => client() }));
 vi.mock('@/lib/affiliate/admin-guard', async (original) => ({

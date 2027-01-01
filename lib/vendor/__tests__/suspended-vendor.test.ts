@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 vi.mock('server-only', () => ({}));
 vi.mock('@/backend/supabase', () => ({ supabase: {} }));
-const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createServiceClient: vi.fn(), cookie: null as string | null }));
+const mocks = vi.hoisted(() => ({ createClient: vi.fn(), createServiceClient: vi.fn(), shop: null as string | null }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: mocks.createClient }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: mocks.createServiceClient }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (mocks.cookie ? { value: mocks.cookie } : undefined) }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(mocks.shop ? { 'x-mw-shop': mocks.shop } : {}) }));
 
 import { getActivities } from '@/backend/domains/catalogue';
 import { resolveVendorForUser } from '@/lib/affiliate/vendor-share-stats';
@@ -71,7 +71,7 @@ describe('which shop a portal view opens', () => {
     user_id: 'user-1', outlets: { id: outletId, name: outletId, status: 'active', vendors: { id: vendorId, name: vendorId, status, kind: 'shop' } },
   });
 
-  beforeEach(() => { mocks.cookie = null; });
+  beforeEach(() => { mocks.shop = null; });
 
   describe.each(views)('%s', (_name, open) => {
     it.each(['approved', 'suspended'])('opens the only shop of its owner while it is %s', async (status) => {
@@ -94,11 +94,11 @@ describe('which shop a portal view opens', () => {
     it('never guesses between two: it opens the chosen one', async () => {
       signIn([owned('suspended-1', 'suspended')], [managed('outlet-1', 'managed-1', 'approved')]);
       expect(await open()).toBeUndefined();
-      mocks.cookie = 'outlet:outlet-1';
+      mocks.shop = 'outlet:outlet-1';
       expect(await open()).toBe('managed-1');
-      mocks.cookie = 'owner:suspended-1';
+      mocks.shop = 'owner:suspended-1';
       expect(await open()).toBe('suspended-1');
-      mocks.cookie = 'owner:somebody-elses-shop';
+      mocks.shop = 'owner:somebody-elses-shop';
       expect(await open()).toBeUndefined();
     });
   });

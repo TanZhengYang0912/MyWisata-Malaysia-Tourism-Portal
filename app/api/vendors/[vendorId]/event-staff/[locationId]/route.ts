@@ -1,7 +1,7 @@
 import { z } from "zod";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { apiFail, apiOk, databaseUuidSchema, parseBody } from "@/lib/validation/schemas";
-import { authorizeVendor } from "@/lib/vendor-authorization";
+import { authorizeVendor, type VendorAuthorizationOptions } from "@/lib/vendor-authorization";
 import { approvedStall, stallAccessEndsAt } from "@/lib/events/event-staff";
 import { signEventStaffLinkToken } from "@/lib/events/event-staff-link-token";
 
@@ -12,10 +12,10 @@ const bodySchema = z.object({ rotate: z.boolean().optional() }).strict();
 type Scope = { db: SupabaseClient; userId: string; vendorId: string; campaignId: string; locationId: string; expiresAt: string };
 
 /** Owner of a vendor with an approved stall at this event location. */
-async function ownerScope({ params }: Props): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response }> {
+async function ownerScope({ params }: Props, options: VendorAuthorizationOptions = {}): Promise<{ ok: true; scope: Scope } | { ok: false; response: Response }> {
   const { vendorId, locationId } = await params;
   if (!databaseUuidSchema.safeParse(locationId).success) return { ok: false, response: apiFail("NOT_FOUND", "Stall not found", 404) };
-  const access = await authorizeVendor(vendorId, ["vendor_owner"], { allowEventVendor: true, requireApproved: true });
+  const access = await authorizeVendor(vendorId, ["vendor_owner"], { ...options, allowEventVendor: true, requireApproved: true });
   if (!access.ok) return access;
   const db = access.access.serviceDb;
   const { stall, error } = await approvedStall(db, vendorId, locationId);
@@ -37,7 +37,7 @@ const linkBody = (scope: Scope, linkId: string) => ({ token: signEventStaffLinkT
 
 /** GET: this stall's current staff link (re-copyable at any time) and every member with their status. */
 export async function GET(_request: Request, props: Props) {
-  const result = await ownerScope(props);
+  const result = await ownerScope(props, { allowSuspended: true });
   if (!result.ok) return result.response;
   const { scope } = result;
   const [link, members] = await Promise.all([

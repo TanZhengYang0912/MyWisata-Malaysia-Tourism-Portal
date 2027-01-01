@@ -77,4 +77,11 @@ describe("VendorSidebar workspace context", () => {
     });
     expect(renderToStaticMarkup(<VendorSidebar />)).toContain('<p data-context-label="true">shell.managedOutlets</p>');
   });
+
+  it("names the shop and the outlet for a person with several", () => {
+    mockUseAuth.mockReturnValue({ workspaces: [{}, {}], shopLabel: "Batik House, Ipoh", user: { activeOutletName: "Ipoh" }, isOutletManager: true });
+    const markup = renderToStaticMarkup(<VendorSidebar />);
+    expect(markup).toContain('<p data-context-label="true">Batik House, Ipoh</p>');
+    expect(markup).toContain('<p data-context-detail="true">shell.roles.outletManager</p>');
+  });
 });

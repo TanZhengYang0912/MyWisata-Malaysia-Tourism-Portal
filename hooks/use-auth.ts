@@ -1,6 +1,7 @@
 'use client';
 
 import { useAuth as useProviderAuth } from '@/components/providers/auth';
+import { workspaceLabel } from '@/lib/vendor/workspace-key';
 import type { AuthUser } from '@/types';
 
 export function useAuth() {
@@ -51,6 +52,7 @@ export function useAuth() {
   // Event vendors sell only at events: their own portal, never shop pages.
   const isEventVendor = !isInternalStaff && ((user?.roles.includes('event_vendor') ?? false) || activeVendorKind === 'event');
   const isVendor = isVendorOwner || isOutletManager || isEventVendor;
+  const activeWorkspace = workspaces?.find(({ key }) => key === activeWorkspaceKey) ?? null;
   const isKyc = user?.kycStatus === 'approved';
   const canEarn = isKyc && !!user?.profileComplete;
 
@@ -68,6 +70,9 @@ export function useAuth() {
     vendorHomeHref,
     workspaces: workspaces ?? [],
     activeWorkspaceKey: activeWorkspaceKey ?? null,
+    activeWorkspace,
+    /** "Shop, outlet" for a person with several, who has to see which one this tab shows. */
+    shopLabel: activeWorkspace && workspaces.length > 1 ? workspaceLabel(activeWorkspace) : null,
     workspaceChoiceNeeded: workspaceChoiceNeeded ?? false,
     isKyc,
     canEarn,

@@ -135,14 +135,15 @@
       "manager": "MYLawatan telah menggantung kedai ini, jadi pelanggan tidak dapat melihatnya atau membuat pesanan. Sila tanya pemilik kedai.",
       "appeal": "Rayuan"
     },
+    "documentsDue": {
+      "text": "Hantar dokumen yang diminta sebelum {{date}}, atau kedai anda akan digantung.",
+      "action": "Hantar dokumen"
+    },
     "choose": {
       "title": "Anda mahu ke mana?",
       "switch": "Tukar kedai",
       "owner": "Pemilik, semua cawangan",
-      "manager": "Pengurus cawangan",
-      "failed": "Tidak berjaya. Sila cuba lagi.",
-      "changed": "Anda menukar kedai di tab lain",
-      "reload": "Muat semula"
+      "manager": "Pengurus cawangan"
     },
     "workspace": "Ruang kerja vendor"
   },
@@ -873,7 +874,6 @@
       }
     },
     "analytics": {
-      "noVendor": "Tiada vendor diluluskan dipautkan kepada akaun ini.",
       "malaysiaPerformance": "Prestasi seluruh Malaysia",
       "title": "Analitik",
       "revenueSelectedPeriod": "Hasil dalam tempoh dipilih",

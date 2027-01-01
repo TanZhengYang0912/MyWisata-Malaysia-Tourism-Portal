@@ -1,9 +1,11 @@
-import { cookies } from 'next/headers';
+import { headers } from 'next/headers';
 import { createServiceClient } from '@/lib/supabase/service';
 import { vendorImageUrl } from '@/lib/storage/vendor-image';
-import { pickWorkspace, WORKSPACE_COOKIE, type VendorWorkspace } from '@/lib/vendor/workspace-key';
+import { pickWorkspace, TAB_SHOP_HEADER, type VendorWorkspace } from '@/lib/vendor/workspace-key';
 
 type VendorRow = { id: string; name: string | null; kind: string | null; status: string; logo_url: string | null };
+type Onboarding = { status: string; information_due_at: string | null };
+type OwnedVendorRow = VendorRow & { vendor_onboarding_profiles?: Onboarding | Onboarding[] | null };
 type OutletRow = { id: string; name: string | null; status: string | null; vendors: VendorRow | VendorRow[] | null };
 type AssignmentRow = { outlets: OutletRow | OutletRow[] | null };
 
@@ -28,7 +30,7 @@ function vendorFields(vendor: VendorRow) {
 export async function listVendorWorkspaces(userId: string): Promise<VendorWorkspace[]> {
   const db = createServiceClient();
   const [owned, managed] = await Promise.all([
-    db.from('vendors').select('id,name,kind,status,logo_url').eq('owner_id', userId),
+    db.from('vendors').select('id,name,kind,status,logo_url,vendor_onboarding_profiles(status,information_due_at)').eq('owner_id', userId),
     db.from('outlet_managers')
       .select('outlets(id,name,status,vendors!outlets_vendor_id_fkey(id,name,kind,status,logo_url))')
       .eq('user_id', userId),
@@ -38,10 +40,14 @@ export async function listVendorWorkspaces(userId: string): Promise<VendorWorksp
 
   const byName = (a: VendorWorkspace, b: VendorWorkspace) => a.vendorName.localeCompare(b.vendorName)
     || (a.outletName ?? '').localeCompare(b.outletName ?? '') || a.key.localeCompare(b.key);
-  const owners = ((owned.data ?? []) as VendorRow[]).map((vendor): VendorWorkspace => ({
-    key: `owner:${vendor.id}`, role: 'vendor_owner', ...vendorFields(vendor),
-    outletId: null, outletName: null, outletClosed: false, canEnter: true,
-  }));
+  const owners = ((owned.data ?? []) as OwnedVendorRow[]).map((vendor): VendorWorkspace => {
+    const onboarding = single(vendor.vendor_onboarding_profiles ?? null);
+    return {
+      key: `owner:${vendor.id}`, role: 'vendor_owner', ...vendorFields(vendor),
+      outletId: null, outletName: null, outletClosed: false, canEnter: true,
+      informationDueAt: vendor.status === 'approved' && onboarding?.status === 'needs_information' ? onboarding.information_due_at : null,
+    };
+  });
   const managers = ((managed.data ?? []) as unknown as AssignmentRow[]).flatMap((row): VendorWorkspace[] => {
     const outlet = single(row.outlets);
     const vendor = outlet && single(outlet.vendors);
@@ -49,14 +55,16 @@ export async function listVendorWorkspaces(userId: string): Promise<VendorWorksp
     return [{
       key: `outlet:${outlet.id}`, role: 'outlet_manager', ...vendorFields(vendor),
       outletId: outlet.id, outletName: outlet.name, outletClosed: outlet.status === 'closed',
+      informationDueAt: null,
       canEnter: vendor.status === 'approved',
     }];
   });
   return [...owners.sort(byName), ...managers.sort(byName)];
 }
 
-export async function getWorkspaceCookie(): Promise<string | null> {
-  return (await cookies()).get(WORKSPACE_COOKIE)?.value ?? null;
+/** The shop the calling page was opened for. A full page load names none. */
+export async function getRequestShop(): Promise<string | null> {
+  return (await headers()).get(TAB_SHOP_HEADER);
 }
 
 /**
@@ -64,8 +72,8 @@ export async function getWorkspaceCookie(): Promise<string | null> {
  * Null when there is none, or when the person still has to choose one.
  */
 export async function getActiveVendorWorkspace(userId: string): Promise<VendorWorkspace | null> {
-  const [list, cookie] = await Promise.all([listVendorWorkspaces(userId), getWorkspaceCookie()]);
-  const workspace = pickWorkspace(list, cookie);
+  const [list, shop] = await Promise.all([listVendorWorkspaces(userId), getRequestShop()]);
+  const workspace = pickWorkspace(list, shop);
   if (!workspace?.canEnter) return null;
   return workspace.vendorStatus === 'approved' || workspace.vendorStatus === 'suspended' ? workspace : null;
 }

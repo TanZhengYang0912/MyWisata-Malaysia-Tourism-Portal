@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => ({
   reserveVendorMediaObject: vi.fn(),
 }));
 
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('@/lib/supabase/server', () => ({
   createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.authFrom })),
 }));

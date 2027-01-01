@@ -10,15 +10,13 @@ import {
   createSimulatorPaymentSession,
   isSimulatorCheckoutProvider,
   resolveCheckoutProvider,
+  type CheckoutProviderName,
   type SimulatorCheckoutProvider,
 } from '@/lib/payments/providers';
 import { isPaymentSimulatorEnabled } from '@/lib/payments/simulator-config';
 import { ToyyibPayProvider } from '@/lib/payments/toyyibpay';
 import { resolvePaymentAppUrl, resolveToyyibPayActionUrl } from '@/lib/payments/app-url';
-import { STRIPE_TOP_UP_MINIMUM_RM } from '@/lib/stripe/top-up-limits';
-
-const STRIPE_MIN_CHARGE_SEN = STRIPE_TOP_UP_MINIMUM_RM * 100;
-const TOYYIBPAY_MIN_CHARGE_SEN = 100;
+import { isBelowMinimumCharge } from '@/lib/checkout/payment-minimum';
 
 // Shared by the cart checkout (app/api/checkout/prepare) and the event
 // reserve-now checkout (app/api/events/checkout): both create the order and
@@ -30,6 +28,7 @@ export type CheckoutPaymentPlan = {
   walletReservation: boolean;
   isToyyibPay: boolean;
   simulatorProvider: SimulatorCheckoutProvider | null;
+  checkoutProvider: CheckoutProviderName;
 };
 
 export type PreparedCheckout = Record<string, unknown> & {
@@ -102,6 +101,7 @@ export function planCheckoutPayment(
       walletReservation: walletSplit || paymentMethod === 'wallet',
       isToyyibPay,
       simulatorProvider,
+      checkoutProvider,
     },
   };
 }
@@ -117,7 +117,7 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
 }): Promise<NextResponse> {
   if (!['pending_payment', 'requires_action', 'paid'].includes(prepared.status)) return privateCheckoutJson({ error: { code: 'CHECKOUT_CLOSED', message: 'This checkout has closed. Check your order before paying again.' } }, { status: 409 });
   const buyer: CheckoutBuyer = 'subject' in user ? user : { subject: { kind: 'account', userId: user.id }, contact: { email: user.email ?? '', phone: user.phone ?? null, name: typeof user.user_metadata?.full_name === 'string' ? user.user_metadata.full_name : null } };
-  const { paymentMethod, walletSplit, walletReservation, isToyyibPay, simulatorProvider } = plan;
+  const { paymentMethod, walletSplit, walletReservation, isToyyibPay, simulatorProvider, checkoutProvider } = plan;
   const releasePreparedCheckout = async (checkoutSessionId: string) => {
     const { error: releaseError } = await createServiceClient().rpc('finalize_checkout', {
       p_checkout_session_id: checkoutSessionId,
@@ -160,33 +160,14 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
         error: { code: 'WALLET_INSUFFICIENT', message: 'Your wallet balance is not enough for this order.' },
       }, { status: 409 });
     }
-    if (walletSplit && reservedExternalAmountSen > 0 && reservedExternalAmountSen < STRIPE_MIN_CHARGE_SEN) {
-      await releasePreparedCheckout(prepared.checkout_session_id);
-      return privateCheckoutJson({
-        error: {
-          code: 'STRIPE_MINIMUM_AMOUNT',
-          message: `The remaining card amount must be at least RM${STRIPE_TOP_UP_MINIMUM_RM.toFixed(2)}.`,
-        },
-      }, { status: 422 });
-    }
     response = { ...response, walletAmountSen, externalAmountSen: reservedExternalAmountSen };
   }
   const externalAmountSen = walletSplit ? Number(response.externalAmountSen) : Math.round(total * 100);
-  if (isToyyibPay && prepared?.status !== 'paid' && externalAmountSen > 0 && externalAmountSen < TOYYIBPAY_MIN_CHARGE_SEN) {
-    await releasePreparedCheckout(String(prepared.checkout_session_id));
+  if (prepared.status !== 'paid' && isBelowMinimumCharge(checkoutProvider, externalAmountSen)) {
+    await releasePreparedCheckout(prepared.checkout_session_id);
     return privateCheckoutJson({
       data: null,
-      error: { code: 'TOYYIBPAY_MINIMUM_AMOUNT', message: 'Online banking payments must be at least RM1.00.' },
-    }, { status: 422 });
-  }
-  if (!isToyyibPay && !simulatorProvider && (paymentMethod === 'stripe_card' || walletSplit) && prepared?.status !== 'paid' && externalAmountSen > 0 && externalAmountSen < STRIPE_MIN_CHARGE_SEN) {
-    await releasePreparedCheckout(String(prepared.checkout_session_id));
-    return privateCheckoutJson({
-      data: null,
-      error: {
-        code: 'STRIPE_MINIMUM_AMOUNT',
-        message: `Card payments must be at least RM${STRIPE_TOP_UP_MINIMUM_RM.toFixed(2)}.`,
-      },
+      error: { code: 'PAYMENT_AMOUNT_TOO_LOW', message: 'This amount is too small for this payment method.' },
     }, { status: 422 });
   }
   if (isToyyibPay && prepared?.status !== 'paid') {
@@ -534,9 +515,9 @@ export async function startCheckoutPayment({ db, user, prepared, total, plan }: 
         return privateCheckoutJson({
           data: null,
           error: {
-            code: errorCode === 'amount_too_small' ? 'STRIPE_MINIMUM_AMOUNT' : 'STRIPE_REQUEST_INVALID',
+            code: errorCode === 'amount_too_small' ? 'PAYMENT_AMOUNT_TOO_LOW' : 'STRIPE_REQUEST_INVALID',
             message: errorCode === 'amount_too_small'
-              ? `Card payments must be at least RM${STRIPE_TOP_UP_MINIMUM_RM.toFixed(2)}.`
+              ? 'This amount is too small for this payment method.'
               : 'Stripe rejected this payment request. Please check your order and try again.',
           },
         }, { status: 422 });

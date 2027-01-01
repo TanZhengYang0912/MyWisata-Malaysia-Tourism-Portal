@@ -80,6 +80,12 @@ describe("translation resources", () => {
     expect(malay.admin.kyc.operations.continueNext).toContain("pemohon seterusnya");
   });
 
+  it("uses one Chinese word for suspension", async () => {
+    const chinese = await loadLocaleResources("zh-CN");
+    const entries = APP_NAMESPACES.flatMap((namespace) => [...flattenJson(chinese[namespace], namespace)]);
+    expect(entries.filter(([, value]) => String(value).includes("停权"))).toEqual([]);
+  });
+
   it("keeps translated review and money statuses distinct", async () => {
     const [english, chinese, malay] = await Promise.all([
       loadTestResources("en"),

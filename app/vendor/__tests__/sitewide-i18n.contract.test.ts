@@ -7,7 +7,6 @@ const read = (file: string) =>
 
 /** The checked-in Task 8 scope. Keep this list in lockstep with task-8-brief.md. */
 export const VENDOR_I18N_FILES = [
-  'app/vendor/analytics/page.tsx',
   'app/vendor/announcements/page.tsx',
   'app/vendor/announcements/[id]/page.tsx',
   'app/vendor/bookings/page.tsx',
@@ -27,7 +26,6 @@ export const VENDOR_I18N_FILES = [
   'app/vendor/outlets/studio/page.tsx',
   'app/vendor/products/page.tsx',
   'app/vendor/choose/page.tsx',
-  'components/layout/workspace-guard.tsx',
   'app/vendor/suspension/page.tsx',
   'app/vendor/profile/page.tsx',
   'app/vendor/register/page.tsx',
@@ -100,6 +98,8 @@ const priorTaskFiles = new Set([
   'app/vendor/layout.tsx',
   'app/vendor/page.tsx',
   'app/vendor/loading.tsx',
+  // Its words are in vendor-analytics-workspace.
+  'app/vendor/analytics/page.tsx',
   'app/vendor/redemptions/page.tsx',
   'app/vendor/scanner/page.tsx',
   'components/layout/portal-sidebar.tsx',
@@ -308,7 +308,6 @@ describe('vendor and outlet sitewide i18n contract', () => {
   it('covers high-risk vendor clusters with the vendor namespace', () => {
     for (const file of [
       'app/vendor/dashboard/page.tsx',
-      'app/vendor/analytics/page.tsx',
       'app/vendor/outlets/page.tsx',
       'app/vendor/products/page.tsx',
       'app/vendor/vouchers/page.tsx',

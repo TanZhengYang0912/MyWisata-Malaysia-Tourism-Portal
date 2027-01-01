@@ -1725,6 +1725,7 @@
     },
     "lastRefreshed": "Kali terakhir dimuat semula",
     "lastSevenDays": "Tujuh hari terakhir",
+    "lateJobs": "Tugas berjadual lewat: {{jobs}}",
     "liveWorkspace": "Data langsung daripada ruang kerja semasa",
     "loading": "Memuatkan barisan tadbir urus…",
     "metrics": {
@@ -2843,6 +2844,8 @@
         "advisory": "AI merangka sebab — semak dan sunting sebelum mengesahkan.",
         "cancel": "Batal",
         "error": "Tidak dapat merangka sebab sekarang — tulis secara manual.",
+        "suspendEffect": "Jualan dan pengeluaran dihentikan sekarang. Gerai acara dikeluarkan dan pelanggan dibayar balik selepas 5 hari, atau 1 hari sebelum acara. Jika acara kurang sehari lagi, ini berlaku serta-merta.",
+        "requestEffect": "Kedai kekal dibuka. Ia digantung secara automatik jika tiada apa-apa dihantar dalam 7 hari.",
         "close": "Tutup"
       },
       "eventVendor": {
@@ -4719,6 +4722,7 @@
     "conflict": "Rekod berubah atau tindakan tidak dibenarkan. Muat semula untuk semakan.",
     "expiryJob": "Pembersihan tempahan tamat",
     "refundJob": "Pemprosesan bayaran balik acara",
+    "deadlineJob": "Tarikh akhir penggantungan kedai",
     "neverRun": "Belum ada rekod pelaksanaan",
     "running": "Sedang berjalan",
     "failed": "Pelaksanaan terakhir gagal",

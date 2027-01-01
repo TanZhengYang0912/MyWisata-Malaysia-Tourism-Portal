@@ -222,6 +222,7 @@ describe("Concurrency hardening unit suites", () => {
         walletReservation: false,
         isToyyibPay: false,
         simulatorProvider: null,
+        checkoutProvider: "stripe" as const,
       },
     });
 
@@ -259,7 +260,7 @@ describe("Concurrency hardening unit suites", () => {
         ...baseArgs(),
         db: { rpc } as unknown as Parameters<typeof startCheckoutPayment>[0]["db"],
         prepared: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: "paid" },
-        plan: { paymentMethod: "wallet", walletSplit: false, walletReservation: true, isToyyibPay: false, simulatorProvider: null },
+        plan: { paymentMethod: "wallet", walletSplit: false, walletReservation: true, isToyyibPay: false, simulatorProvider: null, checkoutProvider: "platform_wallet" },
       });
       expect(res.status).toBe(200);
       await expect(res.json()).resolves.toMatchObject({ data: { order_id: ORDER_ID, status: "paid" } });
@@ -300,6 +301,51 @@ describe("Concurrency hardening unit suites", () => {
         expect.objectContaining({ idempotencyKey: `stripe-checkout:${CHECKOUT_ID}` }),
       );
       expect(mocks.stripeExpire).toHaveBeenCalledWith("cs_test_orphan_1");
+    });
+
+    it.each([
+      ["stripe", "stripe_card", 1.99],
+      ["toyyibpay", "bank_transfer", 0.99],
+    ] as const)("releases the order and says the amount is too small for %s", async (checkoutProvider, paymentMethod, total) => {
+      mocks.serviceRpc.mockResolvedValueOnce({ data: { status: "failed" }, error: null });
+      const res = await startCheckoutPayment({
+        ...baseArgs(),
+        total,
+        plan: { ...baseArgs().plan, paymentMethod, checkoutProvider, isToyyibPay: checkoutProvider === "toyyibpay" },
+      });
+      expect(res.status).toBe(422);
+      await expect(res.json()).resolves.toMatchObject({ error: { code: "PAYMENT_AMOUNT_TOO_LOW" } });
+      expect(mocks.serviceRpc).toHaveBeenCalledExactlyOnceWith(
+        "finalize_checkout",
+        expect.objectContaining({ p_checkout_session_id: CHECKOUT_ID, p_outcome: "failed" }),
+      );
+      expect(mocks.stripeCreate).not.toHaveBeenCalled();
+    });
+
+    it("never applies the minimum to an order that is already paid", async () => {
+      const res = await startCheckoutPayment({
+        ...baseArgs(),
+        prepared: { checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, status: "paid" },
+        total: 1,
+      });
+      expect(res.status).toBe(200);
+      expect(mocks.serviceRpc).not.toHaveBeenCalledWith("finalize_checkout", expect.anything());
+    });
+
+    it("gives Stripe's own minimum refusal the same code", async () => {
+      vi.stubEnv("APP_URL", "http://localhost:3000");
+      mocks.serviceRpc
+        .mockResolvedValueOnce({
+          data: { state: "ready", checkout_session_id: CHECKOUT_ID, order_id: ORDER_ID, currency: "MYR", amount_sen: 5000 },
+          error: null,
+        })
+        .mockResolvedValueOnce({ data: { status: "failed" }, error: null });
+      mocks.stripeCreate.mockRejectedValueOnce({ code: "amount_too_small", type: "StripeInvalidRequestError", statusCode: 400 });
+
+      const res = await startCheckoutPayment(baseArgs());
+      expect(res.status).toBe(422);
+      await expect(res.json()).resolves.toMatchObject({ error: { code: "PAYMENT_AMOUNT_TOO_LOW" } });
+      expect(mocks.serviceRpc).toHaveBeenLastCalledWith("finalize_checkout", expect.objectContaining({ p_outcome: "failed" }));
     });
 
     it("does not contact Stripe under another name when the order number cannot be read", async () => {

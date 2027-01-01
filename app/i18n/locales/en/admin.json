@@ -1725,6 +1725,7 @@
     },
     "lastRefreshed": "Last refreshed",
     "lastSevenDays": "Last seven days",
+    "lateJobs": "A timed job is late: {{jobs}}",
     "liveWorkspace": "Live data from the current workspace",
     "loading": "Loading governance queues…",
     "metrics": {
@@ -2843,6 +2844,8 @@
         "advisory": "AI drafts a reason — review and edit before confirming.",
         "cancel": "Cancel",
         "error": "Could not draft a reason right now — write one manually.",
+        "suspendEffect": "Selling and withdrawals stop now. Event stalls are removed and customers refunded after 5 days, or 1 day before the event. If the event is less than a day away, this happens at once.",
+        "requestEffect": "The shop stays open. It is suspended automatically if nothing is sent within 7 days.",
         "close": "Close"
       },
       "eventVendor": {
@@ -4719,6 +4722,7 @@
     "conflict": "The record changed or the action is not permitted. Refresh and review it.",
     "expiryJob": "Expired checkout cleanup",
     "refundJob": "Event refund processing",
+    "deadlineJob": "Shop suspension deadlines",
     "neverRun": "No recorded run",
     "running": "Running",
     "failed": "Last run failed",

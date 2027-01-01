@@ -1725,6 +1725,7 @@
     },
     "lastRefreshed": "最近刷新时间",
     "lastSevenDays": "最近七天",
+    "lateJobs": "定时任务没有按时运行：{{jobs}}",
     "liveWorkspace": "当前工作区的实时数据",
     "loading": "正在加载治理队列…",
     "metrics": {
@@ -2843,6 +2844,8 @@
         "advisory": "AI 起草原因——确认前请检查并编辑。",
         "cancel": "取消",
         "error": "暂时无法起草原因——请手动输入。",
+        "suspendEffect": "商店马上停止销售和提现。5 天后，或最迟活动前 1 天，会移除活动摊位并退款给顾客。离活动不到 1 天就马上执行。",
+        "requestEffect": "商店继续营业。7 天内没有补交，会自动暂停。",
         "close": "关闭"
       },
       "eventVendor": {
@@ -4719,6 +4722,7 @@
     "conflict": "记录已变化或你没有操作权限，请刷新后重新审核。",
     "expiryJob": "过期预订清理",
     "refundJob": "活动退款处理",
+    "deadlineJob": "商店暂停期限",
     "neverRun": "尚无运行记录",
     "running": "运行中",
     "failed": "上次运行失败",

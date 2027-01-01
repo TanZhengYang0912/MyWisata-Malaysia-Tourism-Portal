@@ -91,6 +91,7 @@ import type {
   OutletRendererVoucher,
 } from "@/components/outlet/outlet-block-types";
 import { useActionFeedback } from "@/components/providers/action-feedback";
+import { useAuth } from "@/hooks/use-auth";
 import { useAppDialog } from "@/components/providers/app-dialog";
 import { fetchAllPages } from "@/lib/export-csv";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
@@ -256,6 +257,7 @@ export default function OutletPageBuilder({
   onClose,
 }: Props) {
   const { t, i18n } = useTranslation("vendor");
+  const { shopLabel, activeWorkspace } = useAuth();
   const studioLabel = useStudioLabel();
   const { t: tCommon } = useTranslation("common");
 
@@ -1759,7 +1761,8 @@ export default function OutletPageBuilder({
           )}
 
           <div className="flex min-w-0 items-center gap-2">
-            <span className="truncate text-sm font-semibold text-[#111827] dark:text-foreground">
+            <span className="min-w-0 truncate text-sm font-semibold text-[#111827] dark:text-foreground">
+              {shopLabel && <span className="block truncate text-[11px] font-medium leading-tight text-[#6B7280] dark:text-muted-foreground">{activeWorkspace?.vendorName}</span>}
               {outletName}
             </span>
             <span className="hidden text-xs text-[#9CA3AF] md:inline dark:text-muted-foreground">/</span>

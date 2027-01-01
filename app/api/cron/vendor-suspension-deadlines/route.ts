@@ -1,5 +1,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
+import { isValidCronAuth } from '@/lib/auth/cron-auth';
 import { revalidatePublicCatalogue } from '@/lib/cache/revalidate-catalogue';
+import { runEventOperationalJob } from '@/lib/events/operational-job';
 import { log } from '@/lib/log';
 import { processQueuedEventRefunds } from '@/lib/refunds/process-queued-event-refunds';
 import { getRequestId } from '@/lib/request-id';
@@ -23,10 +25,27 @@ type DeadlineRun = {
  */
 async function runVendorSuspensionDeadlines(request: Request) {
   const requestId = getRequestId(request);
-  const secret = process.env.CRON_SECRET;
-  if (!secret || request.headers.get('authorization') !== `Bearer ${secret}`) return apiFail('UNAUTHORIZED', 'Unauthorized', 401);
+  if (!isValidCronAuth(request.headers.get('authorization'), process.env.CRON_SECRET)) return apiFail('UNAUTHORIZED', 'Unauthorized', 401);
 
   const serviceDb = createServiceClient() as SupabaseClient;
+  let failure = null as Response | null;
+  try {
+    return apiOk(await runEventOperationalJob(serviceDb, 'vendor_suspension_deadlines', async () => {
+      const outcome = await applyDeadlines(serviceDb, requestId);
+      if (!(outcome instanceof Response)) return outcome;
+      failure = outcome;
+      // Only a throw marks the run as failed; the answer itself is returned below.
+      throw new Error('vendor_deadlines_failed');
+    }));
+  } catch (error) {
+    if (failure) return failure;
+    log('error', '[vendor-suspension-deadlines] run failed', { requestId, error: error instanceof Error ? error.message : String(error) });
+    return apiFail('DEADLINES_FAILED', 'The vendor deadline run failed', 500);
+  }
+}
+
+/** The counts of a complete run, or the answer for a failed one. */
+async function applyDeadlines(serviceDb: SupabaseClient, requestId: string) {
   const { data, error } = await serviceDb.rpc('run_vendor_suspension_deadlines');
   if (error || !data) {
     log('error', '[vendor-suspension-deadlines] run failed', { requestId, error: error?.message ?? 'empty' });
@@ -68,7 +87,7 @@ async function runVendorSuspensionDeadlines(request: Request) {
     // The scheduler shows a failed run; everything that could be done is done.
     return Response.json({ data: { ...summary, failed }, error: { code: 'DEADLINES_INCOMPLETE', message: 'Some vendor deadlines failed', requestId } }, { status: 500 });
   }
-  return apiOk(summary);
+  return summary;
 }
 
 export const GET = runVendorSuspensionDeadlines;

@@ -37,14 +37,14 @@ interface CachedResult {
 // en/ms/zh-CN, matching the server's ChatLanguage enum used to phrase actions.
 const LOCALE_TO_LANG: Record<AppLocale, "en" | "bm" | "zh"> = { en: "en", ms: "bm", "zh-CN": "zh" };
 
-function storageKey(userId: string, lang: string): string {
-  return `mw_vendor_revenue_assistant_v3_${userId}_${lang}`;
+function storageKey(userId: string, shop: string, lang: string): string {
+  return `mw_vendor_revenue_assistant_v4_${userId}_${shop}_${lang}`;
 }
 
-function readCached(userId: string, lang: string): CachedResult | null {
+function readCached(userId: string, shop: string, lang: string): CachedResult | null {
   if (typeof window === "undefined") return null;
   try {
-    const raw = window.localStorage.getItem(storageKey(userId, lang));
+    const raw = window.localStorage.getItem(storageKey(userId, shop, lang));
     const saved = raw ? (JSON.parse(raw) as CachedResult) : null;
     return saved?.savedOn === getMalaysiaTodayDate() ? saved : null;
   } catch {
@@ -63,18 +63,19 @@ function actionDestination(action: VendorRevenueAction): { href: string; labelKe
 }
 
 export function VendorRevenueAssistantCard() {
-  const { currentUser } = useAuth();
+  const { currentUser, activeWorkspaceKey } = useAuth();
   const { i18n } = useTranslation("vendor");
   const locale = isAppLocale(i18n.resolvedLanguage) ? i18n.resolvedLanguage : DEFAULT_LOCALE;
   const lang = LOCALE_TO_LANG[locale];
   const userId = currentUser?.id ?? "anon";
-  // Remounts when the account or language changes, so the saved text always matches both.
-  return <RevenueAssistantContent key={`${userId}:${lang}`} userId={userId} lang={lang} />;
+  const shop = activeWorkspaceKey ?? "none";
+  // Remounts when the account, shop or language changes, so the saved text always matches all three.
+  return <RevenueAssistantContent key={`${userId}:${shop}:${lang}`} userId={userId} shop={shop} lang={lang} />;
 }
 
-function RevenueAssistantContent({ userId, lang }: { userId: string; lang: "en" | "bm" | "zh" }) {
+function RevenueAssistantContent({ userId, shop, lang }: { userId: string; shop: string; lang: "en" | "bm" | "zh" }) {
   const { t } = useTranslation("vendor");
-  const [cached, setCached] = useState<CachedResult | null>(() => readCached(userId, lang));
+  const [cached, setCached] = useState<CachedResult | null>(() => readCached(userId, shop, lang));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -92,7 +93,7 @@ function RevenueAssistantContent({ userId, lang }: { userId: string; lang: "en" 
       const result = { ...body.data, savedOn: getMalaysiaTodayDate() };
       setCached(result);
       if (typeof window !== "undefined") {
-        window.localStorage.setItem(storageKey(userId, lang), JSON.stringify(result));
+        window.localStorage.setItem(storageKey(userId, shop, lang), JSON.stringify(result));
       }
     } catch {
       setError(t("ui.revenueAssistant.generateFailed"));

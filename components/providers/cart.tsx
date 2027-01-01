@@ -34,6 +34,8 @@ interface CartContextValue {
   /** The vouchers chosen for the ticked lines, newest first. Links need not carry them. A guest has none. */
   voucherCodes: string[];
   setVoucherCodes: (codes: string[]) => void;
+  /** Vouchers that wait for the cart while a Buy now is paid. They take nothing off that order. */
+  asideVoucherCodes: string[];
   addItem: (item: CartItem, idempotencyKey?: string) => Promise<string>;
   /** Resolves when the cart holds this line with exactly `item.qty` and it is the only ticked one. */
   buyNow: (item: CartItem) => Promise<void>;
@@ -81,16 +83,17 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
   const mutationEpochRef = useRef(0);
   const pendingLineOpsRef = useRef<Map<string, Promise<unknown>>>(new Map());
   useEffect(() => { activeOwner.current = ownerKey; }, [ownerKey]);
-  const [voucherChoice, setVoucherChoice] = useState({ owner: "", codes: NO_CODES });
+  const [voucherChoice, setVoucherChoice] = useState({ owner: "", codes: NO_CODES, aside: NO_CODES });
   // The latest choice, for work that finishes later. `aside` waits for the end of a Buy now; `arrived` came with the
   // address since the cart was last read. Storage is a copy, so a blocked one costs nothing until the page reloads.
   const vouchers = useRef({ owner: "", codes: NO_CODES, aside: NO_CODES, arrived: NO_CODES });
   const voucherCodes = voucherChoice.owner === ownerKey ? voucherChoice.codes : NO_CODES;
+  const asideVoucherCodes = voucherChoice.owner === ownerKey ? voucherChoice.aside : NO_CODES;
   const saveVouchers = useCallback((codes: string[], aside: string[]) => {
     // The owner is always a signed-in customer; work left over from another one, or a guest, changes nothing.
     if (vouchers.current.owner !== ownerKey) return;
     vouchers.current = { ...vouchers.current, codes, aside };
-    setVoucherChoice({ owner: ownerKey, codes });
+    setVoucherChoice({ owner: ownerKey, codes, aside });
     try {
       sessionStorage.setItem(vouchersKey(ownerKey), JSON.stringify(codes));
       sessionStorage.setItem(vouchersBeforeBuyNowKey(ownerKey), JSON.stringify(aside));
@@ -138,7 +141,8 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
               const ticked = saved ? JSON.parse(saved) as string[] : [];
               const left = ticked.filter((key) => nextItems.some((item) => cartItemKey(item) === key));
               setSelectedKeysState(new Set(saved ? left : nextItems.map(cartItemKey)));
-              // That purchase has ended. A voucher that came with this address is for the next one.
+              // Every ticked line is gone from the server, however it was paid: that purchase has ended. Only this read ends
+              // it; a line the customer removes here is unticked first. A voucher that came with this address is for the next one.
               if (ticked.length > 0 && left.length === 0) setVoucherCodes(vouchers.current.codes.filter((code) => vouchers.current.arrived.includes(code)));
             } catch {
               setSelectedKeysState(new Set(nextItems.map(cartItemKey)));
@@ -201,17 +205,14 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       (previous === "/customer/checkout" || previous.startsWith("/customer/checkout/"))
       && (pathname === "/customer/orders" || pathname.startsWith("/customer/orders/"));
     if (!mounted || !leftCheckoutForOrders) return;
-    const showItems = (nextItems: CartItem[]) => { if (activeOwner.current === ownerKey) setItems(nextItems); };
 
     // Checkout removes purchased lines on the server. Re-read the cart when the
     // paid order opens so the persistent customer header cannot keep showing
     // the pre-payment badge (and partial checkout keeps any unpurchased lines).
-    if (currentUser) {
-      void commerce.getCart(currentUser.id).then(showItems).catch(() => undefined);
-    } else {
-      void guestCart.getGuestCart().then(showItems).catch(() => undefined);
-    }
-  }, [currentUser, mounted, ownerKey, pathname]);
+    // The link to checkout carried the chosen codes; they belong to this order, not to the next one.
+    vouchers.current.arrived = NO_CODES;
+    setReloadVersion((version) => version + 1);
+  }, [mounted, pathname]);
 
   useEffect(() => {
     const activityIds = JSON.parse(activityIdsKey) as string[];
@@ -253,10 +254,6 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
       const next = new Set([...prev].filter((k) => validKeys.has(k)));
       return next.size === prev.size ? prev : next;
     });
-    // However it was paid, the purchase ends when its last ticked line leaves the cart, and the vouchers end with it.
-    if (cartHasLoaded.current && selectedKeys.size > 0 && ![...selectedKeys].some((key) => validKeys.has(key))) setVoucherCodes([]);
-    // Only for a change of the cart: ticks may name a line that this page has not read yet.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [items]);
 
   useEffect(() => {
@@ -492,7 +489,7 @@ export function CartProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <CartContext.Provider
-      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, voucherCodes, setVoucherCodes, addItem, buyNow, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
+      value={{ items, itemsLoading, itemsLoadError, reloadItems, count, activities, activitiesReady, activitiesFailed, reloadActivities, selectedKeys, selectedItems, toggleSelected, setAllSelected, setGroupSelected, setSelectedKeys: replaceSelectedKeys, voucherCodes, setVoucherCodes, asideVoucherCodes, addItem, buyNow, updateQty, removeItem, removeItems, updateStayDetails, clear, totals }}
     >
       {children}
     </CartContext.Provider>

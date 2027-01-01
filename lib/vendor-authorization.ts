@@ -4,7 +4,7 @@ import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { activeEventStaffLocationIds } from '@/lib/events/event-staff';
 import { vendorNotApproved } from '@/lib/vendor/approval-gate';
-import { getWorkspaceCookie } from '@/lib/vendor/workspace';
+import { getRequestShop } from '@/lib/vendor/workspace';
 
 export type VendorRole = 'vendor_owner' | 'outlet_manager' | 'event_staff';
 
@@ -60,7 +60,7 @@ export interface VendorAccess {
   serviceDb: SupabaseClient;
 }
 
-const WORKSPACE_REQUIRED = () => apiFail('WORKSPACE_REQUIRED', 'Choose the outlet you are working in first', 409);
+const WORKSPACE_REQUIRED = () => apiFail('WORKSPACE_REQUIRED', 'Choose the shop or outlet you are working in first', 409);
 
 type AccessResult = { ok: true; access: VendorAccess } | { ok: false; response: Response };
 type ManagerAssignment = { outlet_id: string; outlets: { vendor_id: string } | { vendor_id: string }[] | null };
@@ -70,25 +70,22 @@ function relation<T>(value: T | T[] | null | undefined): T | null {
 }
 
 /**
- * A manager works in one outlet at a time. With several in this vendor, the one they chose; until
- * they choose, `choose` is true and nothing is in scope, so a change can never reach the wrong outlet.
+ * A manager works in one outlet at a time: the one the page names. Without a name only a single
+ * assigned outlet is used. Otherwise `choose` is true and nothing is in scope, so a change can never
+ * reach an outlet the page does not show.
  */
-async function getManagerOutletIds(authDb: SupabaseClient, userId: string, vendorId: string): Promise<{ outletIds: string[]; choose?: boolean; error: Error | null }> {
+async function getManagerOutletIds(authDb: SupabaseClient, userId: string, vendorId: string, shop: string | null): Promise<{ outletIds: string[]; choose: boolean; error: Error | null }> {
   const { data: assignments, error } = await authDb
     .from('outlet_managers')
     .select('outlet_id,outlets(vendor_id)')
     .eq('user_id', userId);
-  if (error) return { outletIds: [], error };
+  if (error) return { outletIds: [], choose: false, error };
 
-  const outletIds = ((assignments || []) as ManagerAssignment[])
+  const assigned = [...new Set(((assignments || []) as ManagerAssignment[])
     .filter((assignment) => relation(assignment.outlets)?.vendor_id === vendorId && Boolean(assignment.outlet_id))
-    .map((assignment) => String(assignment.outlet_id));
-
-  const assigned = [...new Set(outletIds)];
-  if (assigned.length < 2) return { outletIds: assigned, error: null };
-  const chosen = await getWorkspaceCookie();
-  const current = assigned.filter((id) => `outlet:${id}` === chosen);
-  return { outletIds: current, choose: current.length === 0, error: null };
+    .map((assignment) => String(assignment.outlet_id)))];
+  const outletIds = shop ? assigned.filter((id) => `outlet:${id}` === shop) : assigned.length === 1 ? assigned : [];
+  return { outletIds, choose: assigned.length > 0 && outletIds.length === 0, error: null };
 }
 
 /**
@@ -150,16 +147,18 @@ export async function authorizeVendor(
     .maybeSingle();
   if (vendorError) return { ok: false, response: authDbFail('vendor lookup failed', vendorError) };
   if (vendor?.kind === 'event' && !options.allowEventVendor) return { ok: false, response: EVENT_VENDOR_FORBIDDEN() };
+
+  const shop = await getRequestShop();
+  const refuseManager = async (choose: boolean): Promise<AccessResult> => {
+    const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
+    return staffAccess ?? { ok: false, response: choose ? WORKSPACE_REQUIRED() : apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };
+  };
   if (!vendor) {
     if (!allowedRoles.includes('outlet_manager')) return { ok: false, response: apiFail('NOT_FOUND', 'Vendor not found', 404) };
 
-    const managerScope = await getManagerOutletIds(authDb, user.id, vendorId);
+    const managerScope = await getManagerOutletIds(authDb, user.id, vendorId, shop);
     if (managerScope.error) return { ok: false, response: authDbFail('manager scope lookup failed', managerScope.error) };
-    if (managerScope.choose) return { ok: false, response: WORKSPACE_REQUIRED() };
-    if (!managerScope.outletIds.length) {
-      const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
-      return staffAccess ?? { ok: false, response: apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };
-    }
+    if (!managerScope.outletIds.length) return refuseManager(managerScope.choose);
 
     // RLS can hide a manager's vendor row. The assignment is the caller-side
     // proof of scope; use the service client only after that proof to verify
@@ -189,7 +188,9 @@ export async function authorizeVendor(
       },
     };
   }
-  if (vendor.owner_id === user.id && allowedRoles.includes('vendor_owner')) {
+  // The page of one outlet never acts on the whole shop, also when its manager owns the shop.
+  if (vendor.owner_id === user.id && allowedRoles.includes('vendor_owner') && !shop?.startsWith('outlet:')) {
+    if (shop && shop !== `owner:${vendor.id}`) return { ok: false, response: WORKSPACE_REQUIRED() };
     if (vendor.status === 'suspended') {
       if (!options.allowSuspended) return { ok: false, response: VENDOR_SUSPENDED() };
     } else if (options.requireApproved && vendor.status !== 'approved') {
@@ -223,13 +224,10 @@ export async function authorizeVendor(
     return { ok: false, response: apiFail('FORBIDDEN', 'Vendor owner permission required', 403) };
   }
 
-  const managerScope = await getManagerOutletIds(authDb, user.id, vendorId);
+  const managerScope = await getManagerOutletIds(authDb, user.id, vendorId, shop);
   if (managerScope.error) return { ok: false, response: authDbFail('manager scope lookup failed', managerScope.error) };
-  if (managerScope.choose) return { ok: false, response: WORKSPACE_REQUIRED() };
-  if (!managerScope.outletIds.length) {
-    const staffAccess = options.allowEventStaff ? await eventStaffAccess(authDb, user.id, vendorId, options) : null;
-    return staffAccess ?? { ok: false, response: apiFail('FORBIDDEN', 'You are not assigned to an outlet in this vendor', 403) };
-  }
+  // An owner only gets here from the page of an outlet.
+  if (!managerScope.outletIds.length) return refuseManager(managerScope.choose || vendor.owner_id === user.id);
 
   return {
     ok: true,

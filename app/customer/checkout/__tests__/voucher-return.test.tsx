@@ -21,7 +21,7 @@ const line: CartItem = { cartItemId: "line", activityId: "p", variantId: "v", ou
 const voucher = (code: string, rest: Partial<Voucher>): Voucher => ({
   id: code, code, type: "fixed", value: 10, minSpend: 0, usageCap: 10, usageCount: 0, expiresAt: "2099-01-01", ...rest,
 });
-const VOUCHERS = [voucher("PLAT", { value: 20, platformCap: 20 }), voucher("SAVE10", { vendorId: "vendor-a" })];
+const VOUCHERS = [voucher("PLAT", { value: 20, platformCap: 20 }), voucher("SAVE10", { vendorId: "vendor-a" }), voucher("OTHER", { vendorId: "vendor-b" })];
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), replace: vi.fn() }), usePathname: () => mocks.pathname.current }));
 vi.mock("next/link", () => ({ default: ({ children, ...props }: React.AnchorHTMLAttributes<HTMLAnchorElement>) => <a {...props}>{children}</a> }));
@@ -163,5 +163,74 @@ describe("vouchers on the way back to checkout", () => {
     await load("/customer/checkout", "?stripe_cancelled=1", <CheckoutPage />, (node) => <StrictMode>{node}</StrictMode>);
     expect(container.textContent).toContain("RM70.00");
     expect(new Set(payable)).toEqual(new Set(["RM70.00"]));
+  });
+
+  describe("after Buy now, which sets the chosen vouchers aside", () => {
+    const notice = (codes: string) => `ui.checkout.vouchersKeptForCart(${codes})`;
+    const buyNow = async (codes: string[]) => {
+      await load("/customer/activity/p", "", null);
+      await act(async () => { cart.setVoucherCodes(codes); await settle(); });
+      await act(async () => { await cart.buyNow(line); await settle(); });
+      goTo("/customer/checkout");
+      await render(<CheckoutPage />);
+    };
+
+    it("names them, charges the full price and gives them back in the cart", async () => {
+      await buyNow(["SAVE10", "PLAT"]);
+      expect(container.textContent).toContain(notice("SAVE10, PLAT"));
+      expect(buttons().some((element) => element.textContent === "strictMigration.checkout.returnToCart")).toBe(true);
+      expect(new Set(payable)).toEqual(new Set(["RM100.00"]));
+      await act(async () => { pay()!.dispatchEvent(new TestEvent("click", { bubbles: true })); await settle(); });
+      expect(prepared()).toMatchObject([{ voucherCodes: [], expectedTotalRm: 100 }]);
+      goTo("/customer/cart");
+      await render(null);
+      expect(cart.voucherCodes).toEqual(["SAVE10", "PLAT"]);
+    });
+
+    it("still names them after a reload", async () => {
+      await buyNow(["SAVE10"]);
+      await leave();
+      await load("/customer/checkout", "?stripe_cancelled=1", <CheckoutPage />);
+      expect(container.textContent).toContain(notice("SAVE10"));
+    });
+
+    it("does not name a voucher of a vendor outside this order", async () => {
+      await buyNow(["OTHER"]);
+      expect(mocks.lookup).toHaveBeenCalled();
+      expect(container.textContent).not.toContain("vouchersKeptForCart");
+      await leave();
+      await buyNow(["OTHER", "PLAT"]);
+      expect(container.textContent).toContain(notice("PLAT"));
+    });
+
+    it("names them and keeps Pay open when they cannot be looked up", async () => {
+      mocks.lookup.mockRejectedValue(new Error("offline"));
+      await buyNow(["SAVE10"]);
+      expect(container.textContent).toContain(notice("SAVE10"));
+      expect(container.textContent).not.toContain("voucherCheckFailed");
+      expect(pay()!.hasAttribute("disabled")).toBe(false);
+    });
+
+    it("never closes Pay while they are being looked up", async () => {
+      mocks.lookup.mockReturnValue(new Promise(() => undefined));
+      await buyNow(["SAVE10"]);
+      expect(pay()!.hasAttribute("disabled")).toBe(false);
+      expect(container.textContent).not.toContain("vouchersKeptForCart");
+    });
+
+    it("never shows them to the next customer or a guest", async () => {
+      await buyNow(["SAVE10"]);
+      for (const next of [{ id: "u2", email: "b@example.com" }, null]) {
+        mocks.user.current = next;
+        await render(<CheckoutPage />);
+        expect(container.textContent).not.toContain("vouchersKeptForCart");
+      }
+    });
+  });
+
+  it("says nothing about vouchers kept for the cart when none were set aside", async () => {
+    await chooseInCart(["SAVE10"]);
+    await load("/customer/checkout", "", <CheckoutPage />);
+    expect(container.textContent).not.toContain("vouchersKeptForCart");
   });
 });

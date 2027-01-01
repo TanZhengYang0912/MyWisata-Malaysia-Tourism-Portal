@@ -133,7 +133,7 @@ export async function POST(request: Request, { params }: Props) {
         category: 'vendor_account',
         type: 'vendor_information_requested',
         title: `More information is needed for "${vendor.name}"`,
-        body: `${reason?.trim() ?? ''} Send it by ${dueDate}. Your shop stays open until then.`.trim(),
+        body: `${reason?.trim() ?? ''} Send it by ${dueDate}, or your shop will be suspended.`.trim(),
         link: '/vendor/profile',
         email: true,
         reference: vendorId,

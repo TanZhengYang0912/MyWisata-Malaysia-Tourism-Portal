@@ -1,3 +1,5 @@
+import type { JobKey } from '@/lib/events/operational-job';
+
 export type QueueAvailability = 'available' | 'forbidden' | 'unavailable';
 
 export type QueueCount = {
@@ -15,6 +17,8 @@ export type WithdrawalQueueSummary = QueueCount & {
 
 export type AdminDashboardSummary = {
   asOf: string;
+  /** null: not permitted to see them, or the read failed. */
+  lateJobs: JobKey[] | null;
   queues: {
     vendors: QueueCount;
     kyc: QueueCount;

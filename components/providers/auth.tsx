@@ -23,7 +23,11 @@ import { staffIdleReason } from '@/lib/auth/staff-idle-config';
 import type { VerificationFacts } from "@/lib/entitlements/types";
 import type { Role, User } from "@/backend/core/types";
 import type { StaffModule, StaffPermissionKey } from "@/lib/staff-permissions/types";
-import { CLEARED_WORKSPACE_COOKIE, type VendorWorkspace } from "@/lib/vendor/workspace-key";
+import { clearTabShop, installTabShopHeader, readTabShop, setTabShop } from "@/lib/vendor/tab-shop";
+import type { VendorWorkspace } from "@/lib/vendor/workspace-key";
+
+// At import, before any component can send a request.
+installTabShopHeader();
 
 export type AuthRevalidationSnapshot = {
   user: User | null;
@@ -49,7 +53,7 @@ interface AuthContextValue {
   /** Every shop this person owns and every outlet they manage. */
   workspaces: VendorWorkspace[];
   activeWorkspaceKey: string | null;
-  /** They have several and still have to pick one at /vendor/choose. */
+  /** They have several, and this tab still has to pick one at /vendor/choose. */
   workspaceChoiceNeeded: boolean;
   /** The shop owner closed the outlet this manager runs. */
   activeOutletClosed?: boolean;
@@ -97,6 +101,7 @@ type AuthMeUser = {
   activeVendorStatus?: string | null;
   workspaces?: VendorWorkspace[];
   activeWorkspaceKey?: string | null;
+  workspaceGone?: boolean;
   workspaceChoiceNeeded?: boolean;
   activeOutletIds: string[];
   activeOutletName: string | null;
@@ -209,14 +214,36 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
   const loadSupabaseUser = useCallback(async (authUserId: string, request = beginRequest()): Promise<{ user: StaffSessionUser; roles: Role[] } | null> => {
     if (!isCurrentRequest(request)) return null;
-    try {
+    // A failed answer keeps the shop of this tab; only signing out or another person forgets it.
+    if (readTabShop()?.userId !== authUserId) clearTabShop();
+    const ask = async (): Promise<AuthMeUser | null> => {
       const response = await fetch("/api/auth/me", { cache: "no-store", signal: request.controller.signal });
       if (!isCurrentRequest(request)) return null;
       if (!response.ok) throw new Error(tAuth("errors.generic"));
       const body = await response.json() as { user?: AuthMeUser };
       if (!isCurrentRequest(request)) return null;
-      const row = body.user;
-      if (!row || row.id !== authUserId) throw new Error(tAuth("errors.generic"));
+      if (!body.user || body.user.id !== authUserId) throw new Error(tAuth("errors.generic"));
+      return body.user;
+    };
+    try {
+      const askedFor = readTabShop()?.key;
+      let row = await ask();
+      if (row?.workspaceGone) {
+        // Another key means the person chose again meanwhile, and that page is already loading.
+        const isReplaced = readTabShop()?.key !== askedFor;
+        if (!isReplaced) clearTabShop();
+        const { pathname: path } = window.location;
+        const isPortalPage = (path === "/vendor" || path.startsWith("/vendor/")) && path !== "/vendor/choose";
+        if (isReplaced || isPortalPage) {
+          // This page belongs to the lost shop, so a new one replaces it. It stays as it is until then.
+          // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- a full load drops the lost shop
+          if (!isReplaced) window.location.assign("/vendor");
+          return await new Promise<never>(() => undefined);
+        }
+        row = await ask();
+      }
+      if (!row) return null;
+      if (row.activeWorkspaceKey && !readTabShop()) setTabShop(row.id, row.activeWorkspaceKey);
 
       const role = pickDemoRole(row.roles.map((name) => ({ roles: { name } })));
       const workspaces = row.workspaces ?? [];
@@ -316,8 +343,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       inFlightRevalidation.current = null;
       const authRequest = beginRequest();
       if (!session?.user) {
-        // Every way of signing out ends here; the next person on this browser chooses for themselves.
-        if (_event === "SIGNED_OUT") document.cookie = CLEARED_WORKSPACE_COOKIE;
+        // Every way of signing out ends here; whoever signs in next in this tab chooses for themselves.
+        if (_event === "SIGNED_OUT") clearTabShop();
         clearIdentityState();
         setLoading(false);
         return;

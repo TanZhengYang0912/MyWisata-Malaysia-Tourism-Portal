@@ -14,12 +14,13 @@ import { legalNavItems } from '@/components/legal/legal-nav';
 export default function VendorSidebar() {
   const { t: tVendor } = useTranslation('vendor');
   const supabase = useMemo(() => createClient(), []);
-  const { user, workspaces, isCustomer, isOutletManager, isVendorOwner, isEventVendor } = useAuth();
+  const { user, workspaces, shopLabel, isCustomer, isOutletManager, isVendorOwner, isEventVendor } = useAuth();
   const [unreadChats, setUnreadChats] = useState(0);
   const activeVendorId = user?.activeVendorId ?? null;
 
   useEffect(() => {
-    if (!user?.id) return;
+    // Until the shop of this tab is known, a count would mix the messages of all of them.
+    if (!user?.id || !activeVendorId) return;
     let cancelled = false;
     async function load() {
       try {
@@ -36,13 +37,11 @@ export default function VendorSidebar() {
     // for every vendor tab on every message platform-wide. Only the viewer's
     // own reads lower the viewer's count. Threads outside the active vendor
     // (another owned vendor, Super Admin scope) refresh on the next load.
-    let channel = supabase
+    const channel = supabase
       .channel(`vendor-nav-chat-unread-${user.id}`)
       .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_threads', filter: `customer_id=eq.${user.id}` }, () => void load())
-      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_message_reads', filter: `user_id=eq.${user.id}` }, () => void load());
-    if (activeVendorId) {
-      channel = channel.on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_threads', filter: `vendor_id=eq.${activeVendorId}` }, () => void load());
-    }
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat_message_reads', filter: `user_id=eq.${user.id}` }, () => void load())
+      .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'chat_threads', filter: `vendor_id=eq.${activeVendorId}` }, () => void load());
     channel.subscribe();
     return () => {
       cancelled = true;
@@ -85,8 +84,8 @@ export default function VendorSidebar() {
         : tVendor('shell.outletOperations'))
     : user?.vendorName;
   // The business or outlet answers "whose workspace is this", so it leads; the role is secondary.
-  const contextLabel = workspaceName || roleLabel;
-  const contextDetail = workspaceName ? roleLabel : undefined;
+  const contextLabel = shopLabel || workspaceName || roleLabel;
+  const contextDetail = shopLabel || workspaceName ? roleLabel : undefined;
 
   return (
     <PortalSidebar

@@ -12,6 +12,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { useCustomerCapabilityGate } from "@/components/customer/use-customer-capability-gate";
 import { defaultPaymentChoiceId, PAYMENT_CHOICES } from "@/lib/checkout/payment-choices";
+import { isBelowMinimumCharge, MINIMUM_CHARGE_SEN } from "@/lib/checkout/payment-minimum";
 import { checkoutContactSchema } from "@/lib/checkout/contact";
 import { getCheckoutErrorCode, getCheckoutErrorTranslationKey } from "@/lib/checkout/errors";
 import {
@@ -147,12 +148,11 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
   const walletInsufficient = !isFree && walletSummaryState === "loaded" && walletSpendableSen < totalSen;
   const walletSplitCoverSen = Math.min(totalSen, Math.max(0, walletSpendableSen));
   const walletSplitRemainderSen = Math.max(0, totalSen - walletSplitCoverSen);
-  const walletSplitBelowMinimum = !isFree && walletSummaryState === "loaded" && walletSplitRemainderSen > 0 && walletSplitRemainderSen < 200;
+  const walletSplitBelowMinimum = !isFree && walletSummaryState === "loaded" && isBelowMinimumCharge("stripe", walletSplitRemainderSen);
   const walletSplitUnavailable = !isFree && walletSummaryLoaded && (walletSummaryFailed || walletSpendableSen <= 0 || walletSplitBelowMinimum);
-  const selectedExternalMinimumBlocked = !isFree && (
-    (selectedChoice?.paymentProvider === "toyyibpay" && totalSen > 0 && totalSen < 100)
-    || (selectedChoice?.paymentMethod === "stripe_card" && totalSen > 0 && totalSen < 200)
-  );
+  // A split charges only the remainder, which has its own check above.
+  const selectedExternalMinimumBlocked = selectedChoice && selectedChoice.paymentMethod !== "wallet_split"
+    && isBelowMinimumCharge(selectedChoice.checkoutProvider, totalSen);
 
   const [walletSummaryRetry, setWalletSummaryRetry] = useState(0);
   useEffect(() => {
@@ -344,6 +344,8 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
         body = ((await response.json().catch(() => null)) as ReserveBody | null) ?? {};
       }
       if (!response.ok || !body.data?.order_id) {
+        // The balance may have changed since the dialog read it.
+        if (["wallet", "wallet_split"].includes(choice.paymentMethod)) setWalletSummaryRetry((n) => n + 1);
         const code = body.error?.code ?? "";
         if (code === 'ACTIVE_CHECKOUT_EXISTS') {
           const id = body.error?.activeOrderId;
@@ -489,7 +491,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                                 {walletSpendableSen <= 0
                                   ? t("ui.checkout.walletSplitUnavailable")
                                   : walletSplitBelowMinimum
-                                    ? t("ui.checkout.walletSplitMinimumCard", "Remaining card payment must be at least RM2.00.")
+                                    ? t("ui.checkout.walletSplitMinimumCard", { amount: formatMYRFromSen(MINIMUM_CHARGE_SEN.stripe) })
                                   : walletSplitRemainderSen === 0
                                     ? t("ui.checkout.walletSplitFull", { wallet: formatMYRFromSen(walletSplitCoverSen) })
                                     : t("ui.checkout.walletSplitBreakdown", {
@@ -521,9 +523,7 @@ export function EventReserveButton({ registrationId, listingId, itemName, price,
                   )}
                   {selectedExternalMinimumBlocked && (
                     <p role="alert" className="text-xs font-medium text-destructive">
-                      {selectedChoice?.paymentProvider === "toyyibpay"
-                        ? t("ui.checkout.toyyibpayMinimumAmount", "Online banking payments must be at least RM1.00.")
-                        : t("ui.checkout.stripeMinimumAmount", "Card payments must be at least RM2.00.")}
+                      {t("ui.checkout.methodMinimumAmount", { amount: formatMYRFromSen(MINIMUM_CHARGE_SEN[selectedChoice.checkoutProvider]) })}
                     </p>
                   )}
                 </fieldset>

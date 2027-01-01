@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 // vendor-authorization is real here, so each refusal is proved from the signed-in user down.
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), authFrom: vi.fn(), serviceFrom: vi.fn(), rpc: vi.fn(), revalidateTag: vi.fn(), workspace: null as string | null }));
-vi.mock('next/headers', () => ({ cookies: async () => ({ get: () => (mocks.workspace ? { value: mocks.workspace } : undefined) }) }));
+vi.mock('next/headers', () => ({ headers: async () => new Headers(mocks.workspace ? { 'x-mw-shop': mocks.workspace } : {}) }));
 vi.mock('@/lib/supabase/server', () => ({ createClient: vi.fn(async () => ({ auth: { getUser: mocks.getUser }, from: mocks.authFrom })) }));
 vi.mock('@/lib/supabase/service', () => ({ createServiceClient: () => ({ from: mocks.serviceFrom, rpc: mocks.rpc }) }));
 vi.mock('next/cache', () => ({ revalidateTag: mocks.revalidateTag, revalidatePath: vi.fn() }));
@@ -76,6 +76,7 @@ const code = async (response: Response) => (await response.json()).error?.code;
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.workspace = null;
   product = { ...approvedFood };
   openUpdate = null;
   mocks.rpc.mockResolvedValue({ data: { product_updated_at: savedVersion }, error: null });

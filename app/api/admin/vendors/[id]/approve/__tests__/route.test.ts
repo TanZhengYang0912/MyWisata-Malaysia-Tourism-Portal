@@ -520,7 +520,7 @@ describe('POST /api/admin/vendors/:id/approve', () => {
     expect(mocks.sendNotification).not.toHaveBeenCalled();
     expect(mocks.emitVendorNotification).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
       eventKey: `vendor:information-requested:${VENDOR_ID}:${Date.parse('2027-01-08T02:00:00Z')}`,
-      body: 'Your SSM certificate expired. Send it by 8 Jan 2027. Your shop stays open until then.',
+      body: 'Your SSM certificate expired. Send it by 8 Jan 2027, or your shop will be suspended.',
       link: '/vendor/profile',
       metadata: { vendorName: 'Mei Bakery', status: 'documents_needed' },
     }));

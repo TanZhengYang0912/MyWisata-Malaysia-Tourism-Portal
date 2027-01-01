@@ -56,7 +56,36 @@ describe("owner event staff link", () => {
   it("is owner-only and open to event vendors", async () => {
     setup();
     await GET(new Request("http://localhost/x"), params);
-    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ["vendor_owner"], { allowEventVendor: true, requireApproved: true });
+    expect(mocks.authorizeVendor).toHaveBeenCalledWith(VENDOR_ID, ["vendor_owner"], expect.objectContaining({ allowEventVendor: true, requireApproved: true }));
+  });
+
+  describe("owner of a suspended shop", () => {
+    const LINK = { id: "5f2c9a41-7e0b-4c1d-9a2e-3b8d6f1c0e77", vendor_id: VENDOR_ID, campaign_id: CAMPAIGN_ID, event_location_id: LOCATION_ID, revoked_at: null };
+    const suspend = (links: Row[]) => {
+      const fake = setup({ event_staff_links: links });
+      const rpc = vi.spyOn(fake.db, "rpc");
+      const ok = { ok: true, access: { userId: "owner-1", serviceDb: fake.db } };
+      mocks.authorizeVendor.mockImplementation(async (_vendorId: string, _roles: string[], options: { allowSuspended?: boolean }) =>
+        options.allowSuspended ? ok : { ok: false, response: new Response(null, { status: 403 }) });
+      return { fake, rpc };
+    };
+
+    it.each([["without a link", []], ["with a link", [LINK]]])("reads %s and never creates or rotates one", async (_name, links) => {
+      const { fake, rpc } = suspend(links);
+      const response = await GET(new Request("http://localhost/x"), params);
+      expect(response.status).toBe(200);
+      const { link } = (await response.json()).data;
+      expect(link ? verifyEventStaffLinkToken(link.token)?.linkId : null).toBe(links[0]?.id ?? null);
+      expect(fake.writes).toEqual([]);
+      expect(rpc).not.toHaveBeenCalled();
+    });
+
+    it.each([{}, { rotate: true }])("is refused a change with %j", async (body) => {
+      const { fake, rpc } = suspend([LINK]);
+      expect((await post(body)).status).toBe(403);
+      expect(fake.writes).toEqual([]);
+      expect(rpc).not.toHaveBeenCalled();
+    });
   });
 
   it("returns 404 when the vendor has no approved stall at this location", async () => {

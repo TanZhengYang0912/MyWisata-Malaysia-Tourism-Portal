@@ -10,7 +10,7 @@ import { resolveServerCustomerCapabilities } from '@/lib/auth/customer-capabilit
 import type { VerificationFacts } from '@/lib/entitlements/types';
 import { computeProfileVerification } from '@/lib/verification/eligibility';
 import { isStaffPermissionKey, parseStaffModules, usableStaffModules, type StaffModule, type StaffPermissionKey } from '@/lib/staff-permissions/types';
-import { getWorkspaceCookie, listVendorWorkspaces } from '@/lib/vendor/workspace';
+import { getRequestShop, listVendorWorkspaces } from '@/lib/vendor/workspace';
 import { pickWorkspace, type VendorWorkspace } from '@/lib/vendor/workspace-key';
 
 export const dynamic = 'force-dynamic';
@@ -100,7 +100,10 @@ export async function GET() {
     }
   }
   const workspaces = workspaceResult.list;
-  const workspace = pickWorkspace(workspaces, workspaces.length > 1 ? await getWorkspaceCookie() : null);
+  const tabShop = await getRequestShop();
+  const workspace = pickWorkspace(workspaces, tabShop);
+  // The page was opened for a shop this person has lost. It must not turn into another one.
+  const workspaceGone = Boolean(tabShop) && !workspace;
   // Someone with a shop role but no shop or outlet of their own, such as a manager who was removed.
   const roleVendorId = rows.flatMap((row) => {
     const outlet = Array.isArray(row.outlets) ? row.outlets[0] : row.outlets;
@@ -147,8 +150,9 @@ export async function GET() {
       roles,
       workspaces,
       activeWorkspaceKey: workspace?.key ?? null,
-      workspaceChoiceNeeded: !workspace && workspaces.length > 1,
-      activeVendorId: workspace?.vendorId ?? (workspaces.length ? null : roleVendorId),
+      workspaceGone,
+      workspaceChoiceNeeded: !workspace && !workspaceGone && workspaces.length > 1,
+      activeVendorId: workspace?.vendorId ?? (workspaces.length || workspaceGone ? null : roleVendorId),
       activeVendorName: workspace?.role === 'vendor_owner' ? workspace.vendorName || null : null,
       activeVendorKind: workspace?.vendorKind ?? null,
       activeVendorStatus: workspace?.vendorStatus ?? null,
