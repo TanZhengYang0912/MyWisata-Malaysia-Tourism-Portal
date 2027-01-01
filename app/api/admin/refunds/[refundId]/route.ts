@@ -5,10 +5,11 @@ import { notifyOrderRefund } from '@/lib/vendor-notifications/order-refund';
 import { processRefund } from '@/lib/refunds/process-refund';
 import { findCollectedLines } from '@/lib/admin/refund-collection';
 import { requireStaffPermission } from '@/lib/staff-permissions/server';
+import { requireAccessControlSuperAdmin } from '@/lib/entitlements/admin-guard';
 
 const schema = z.object({
   evidenceVersion: z.string().length(32).optional(),
-  action: z.enum(['approve', 'reject']),
+  action: z.enum(['approve', 'reject', 'take_over']),
   note: z.string().trim().max(500).optional(),
   manualReference: z.string().trim().min(5).max(255).optional(),
 }).strict();
@@ -23,6 +24,22 @@ export async function POST(request: Request, { params }: Props) {
   }
   const parsed = schema.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return apiFail('VALIDATION_FAILED', 'action is required', 422);
+  if (parsed.data.action === 'take_over') {
+    const { response: superAdminResponse } = await requireAccessControlSuperAdmin();
+    if (superAdminResponse) return superAdminResponse;
+    const note = parsed.data.note ?? '';
+    if (note.length < 10) return apiFail('VALIDATION_FAILED', 'Reason for taking over (at least 10 characters)', 422);
+    const { error } = await createServiceClient().rpc('take_over_refund_review', { p_refund: refundId, p_actor: user.id, p_note: note });
+    if (error) {
+      if (error.message?.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot approve your own refund. Ask another authorised admin to process it.', 403);
+      if (error.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+      if (error.message?.includes('refund_not_locked') || error.message?.includes('refund_not_pending')) {
+        return apiFail('REVIEW_CONFLICT', 'This refund can no longer be taken over.', 409);
+      }
+      return apiFail('DB_ERROR', 'Unable to take over this refund', 503);
+    }
+    return apiOk({ refundId, status: 'pending' });
+  }
   const service = createServiceClient();
   const { data: refund, error: refundError } = await service.from('refunds').select('id,status,order_id,orders(display_id)').eq('id', refundId).maybeSingle();
   if (refundError) return apiFail('DB_ERROR', 'Unable to load refund request', 503);
@@ -55,6 +72,7 @@ export async function POST(request: Request, { params }: Props) {
   if (reviewError) {
     if (reviewError.message?.includes('self_dealing')) return apiFail('SELF_DEALING', 'You cannot approve your own refund. Ask another authorised admin to process it.', 403);
     if (reviewError.message?.includes('super_admin_required')) return apiFail('FORBIDDEN', 'Super Admin access required', 403);
+    if (reviewError.message?.includes('refund_review_claimed')) return apiFail('REVIEW_CONFLICT', 'Another admin is handling this refund.', 409);
     return apiFail('REVIEW_CONFLICT', 'Pickup evidence changed or a review explanation is required. Refresh the request.', 409);
   }
   const result = await processRefund({ service, walletDb: db, refundId, actorId: user.id, note: parsed.data.note ?? null, manualReference: parsed.data.manualReference ?? null });

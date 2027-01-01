@@ -71,6 +71,7 @@ export const AUDIT_ACTION_SUMMARY_KEYS: Readonly<Record<string, string>> = {
   "event_staff.removed": "eventStaffRemoved",
   "event_staff.restored": "eventStaffRestored",
   "food_order.scanned": "foodOrderScanned",
+  "refund.review_taken_over": "refundReviewTakenOver",
   "retail_pickup.fulfilled": "retailPickupFulfilled",
   "kyc.liveness_video_viewed": "kycLivenessVideoViewed",
   "kyc.liveness_video_purged": "kycLivenessVideoPurged",

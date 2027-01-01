@@ -70,6 +70,7 @@ const EXPECTED_ACTIONS = [
   "recommendation.converted",
   "recommendation.reject",
   "recommendation.request_changes",
+  "refund.review_taken_over",
   "retail_pickup.fulfilled",
   "staff.invitation.accepted",
   "staff.invitation.claimed",

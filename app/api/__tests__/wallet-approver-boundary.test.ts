@@ -49,6 +49,7 @@ const staffRoutes: [string, string, Record<string, unknown>?][] = [
   ['admin/catalogue/reviews', 'GET'], ['admin/catalogue/reviews', 'POST'],
   ['admin/refunds', 'GET'], ['admin/refunds/[refundId]', 'POST', { action: 'approve' }],
   ['admin/refunds/[refundId]', 'POST', { action: 'reject' }],
+  ['admin/refunds/[refundId]', 'POST', { action: 'take_over', note: 'The first admin is away' }],
   ['admin/chat-reports', 'GET'], ['admin/chat-reports/[reportId]', 'PATCH'],
   ['admin/report-bans/[userId]', 'POST'], ['admin/report-bans/[userId]', 'DELETE'],
   ['admin/chat-settings', 'GET'], ['admin/clear-earnings', 'POST'],
@@ -141,6 +142,14 @@ describe('Wallet Approver cannot call unrelated management APIs', () => {
   it.each(['admin/catalogue/reviews', 'admin/refunds', 'admin/chat-reports', 'admin/tickets'])('preserves Super Admin authority for %s', async (path) => {
     roles = ['approver', 'super_admin'];
     expect(await call(path, 'GET')).toBe(reachedBusinessData);
+  });
+
+  it('keeps refund staff who are no Super Admin from taking over a refund', async () => {
+    roles = ['staff'];
+    grantedPermissions = ['admin.refunds.manage'];
+    expect(await call('admin/refunds/[refundId]', 'POST', { action: 'take_over', note: 'The first admin is away' }))
+      .toMatchObject({ status: 403 });
+    expect(mocks.service).not.toHaveBeenCalled();
   });
 
   it('preserves content-admin claimed-vendor approval authority', async () => {

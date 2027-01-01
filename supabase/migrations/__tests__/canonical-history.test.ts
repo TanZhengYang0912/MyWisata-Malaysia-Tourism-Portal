@@ -150,6 +150,7 @@ const approvedForwardMigrations = [
   "20261231000100_recommendation_business_type.sql",
   "20261231000200_atomic_business_type_rpcs.sql",
   "20270101181410_open_operational_job_keys.sql",
+  "20270101190022_refund_attempt_and_takeover.sql",
 ];
 
 function migrationFiles() {

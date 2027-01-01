@@ -11,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   serviceRpc: vi.fn(),
   retrieveSession: vi.fn(),
   createRefund: vi.fn(),
+  listRefunds: vi.fn(),
   adminGuard: vi.fn(),
 }));
 
@@ -29,7 +30,7 @@ vi.mock('@/lib/supabase/service', () => ({
 vi.mock('@/lib/stripe', () => ({
   stripe: {
     checkout: { sessions: { retrieve: mocks.retrieveSession } },
-    refunds: { create: mocks.createRefund },
+    refunds: { create: mocks.createRefund, list: mocks.listRefunds },
   },
 }));
 
@@ -40,7 +41,7 @@ import { POST } from '../route';
 function queryResult(data: unknown) {
   const terminal = Promise.resolve({ data, error: null });
   const builder: Record<string, unknown> = {};
-  for (const method of ['select', 'eq', 'update']) builder[method] = vi.fn(() => builder);
+  for (const method of ['select', 'eq', 'is', 'update']) builder[method] = vi.fn(() => builder);
   builder.maybeSingle = vi.fn(() => terminal);
   builder.then = terminal.then.bind(terminal);
   return builder;
@@ -63,9 +64,10 @@ describe('POST /api/admin/refunds/:refundId Stripe refund', () => {
     } : null));
     mocks.retrieveSession.mockResolvedValue({ payment_intent: { id: 'pi_test_001' } });
     mocks.createRefund.mockResolvedValue({ id: 're_test_001', status: 'succeeded', amount: 5000, currency: 'myr' });
+    mocks.listRefunds.mockResolvedValue({ data: [], has_more: false });
   });
 
-  it('uses a deterministic Stripe idempotency key tied to the refund request', async () => {
+  it('ties the Stripe idempotency key to the refund request and its attempt', async () => {
     const response = await POST(new Request('http://localhost', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
@@ -75,7 +77,41 @@ describe('POST /api/admin/refunds/:refundId Stripe refund', () => {
     expect(response.status).toBe(200);
     expect(mocks.createRefund).toHaveBeenCalledWith(
       { payment_intent: 'pi_test_001', amount: 5000, metadata: { mylawatan_refund_id: REFUND_ID } },
-      { idempotencyKey: `refund:${REFUND_ID}` },
+      { idempotencyKey: expect.stringMatching(new RegExp(`^refund:${REFUND_ID}:[0-9a-f-]{36}$`)) },
     );
+  });
+
+  const approve = () => POST(new Request('http://localhost', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ action: 'approve' }),
+  }), { params: Promise.resolve({ refundId: REFUND_ID }) });
+  const released = () => mocks.serviceRpc.mock.calls.some(([name]) => name === 'release_event_refund_review_claim');
+  const stripeError = (type: string, statusCode?: number, code?: string) => Object.assign(new Error('stripe'), { type, statusCode, code });
+
+  it('releases the claim when Stripe refuses for too little balance', async () => {
+    mocks.createRefund.mockRejectedValueOnce(stripeError('StripeInvalidRequestError', 400, 'balance_insufficient'));
+    const response = await approve();
+    expect(response.status).toBe(502);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'REFUND_REFUSED' } });
+    expect(released()).toBe(true);
+  });
+
+  it.each([
+    ['a timeout', stripeError('StripeConnectionError')],
+    ['charge_already_refunded', stripeError('StripeInvalidRequestError', 400, 'charge_already_refunded')],
+  ])('keeps the claim after %s', async (_name, error) => {
+    mocks.createRefund.mockRejectedValueOnce(error);
+    const response = await approve();
+    await expect(response.json()).resolves.toMatchObject({ error: { code: 'REFUND_RESULT_UNKNOWN' } });
+    expect(released()).toBe(false);
+  });
+
+  it('keeps the claim when the outcome cannot be saved', async () => {
+    mocks.serviceRpc.mockImplementation(async (name: string) => (
+      name === 'record_order_refund_provider_outcome' ? { data: null, error: { message: 'db_write_failed' } } : { data: {}, error: null }
+    ));
+    expect((await approve()).status).toBe(409);
+    expect(released()).toBe(false);
   });
 });

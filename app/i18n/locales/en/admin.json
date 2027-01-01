@@ -770,6 +770,7 @@
         "kycLivenessVideoViewed": "Viewed a KYC video",
         "kycLivenessVideoPurged": "Deleted an expired KYC video",
         "orderRefunded": "Refunded an order",
+        "refundReviewTakenOver": "Took over a refund review",
         "outletCoreDetailsUpdated": "Updated outlet details",
         "promotionCampaignCreated": "Created an event",
         "promotionCampaignDraftUpdated": "Updated an event draft",
@@ -3927,8 +3928,11 @@
       "refresh": "Refresh",
       "reject": "Reject",
       "simulateRetryableFailure": "Simulate retryable failure",
-      "simulateSuccess": "Simulate success"
+      "simulateSuccess": "Simulate success",
+      "takeOver": "Take over"
     },
+    "lockedBy": "Being handled by {{name}}",
+    "takeOverPrompt": "Reason for taking over (at least 10 characters)",
     "attempt": "Attempt {{count}}",
     "fundingSummary": "Wallet top-up {{walletTopup}} · wallet earnings {{walletEarnings}} · provider {{provider}}",
     "manualReferenceLabel": "Manual refund reference",

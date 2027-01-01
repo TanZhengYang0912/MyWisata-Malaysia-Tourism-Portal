@@ -463,6 +463,8 @@ describe("Access Control Audit Log", () => {
       .toBeNull();
     expect(sanitizeGovernanceReason("staff.role.assigned", "staff_role_assignment", "x".repeat(501)))
       .toBeNull();
+    expect(sanitizeGovernanceReason("refund.review_taken_over", "refund", " The first admin is away "))
+      .toBe("The first admin is away");
   });
 
   it("exposes only a strict expiry in the exact invitation audit context", () => {

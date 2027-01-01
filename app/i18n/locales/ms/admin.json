@@ -770,6 +770,7 @@
         "kycLivenessVideoViewed": "Melihat video KYC",
         "kycLivenessVideoPurged": "Memadam video KYC yang tamat tempoh",
         "orderRefunded": "Memulangkan bayaran pesanan",
+        "refundReviewTakenOver": "Mengambil alih semakan bayaran balik",
         "outletCoreDetailsUpdated": "Mengemas kini butiran cawangan",
         "promotionCampaignCreated": "Mencipta acara",
         "promotionCampaignDraftUpdated": "Mengemas kini draf acara",
@@ -3927,8 +3928,11 @@
       "refresh": "Muat semula",
       "reject": "Tolak",
       "simulateRetryableFailure": "Simulasikan kegagalan boleh cuba semula",
-      "simulateSuccess": "Simulasikan kejayaan"
+      "simulateSuccess": "Simulasikan kejayaan",
+      "takeOver": "Ambil alih"
     },
+    "lockedBy": "Sedang dikendalikan oleh {{name}}",
+    "takeOverPrompt": "Sebab mengambil alih (sekurang-kurangnya 10 aksara)",
     "attempt": "Percubaan {{count}}",
     "fundingSummary": "Tambah nilai dompet {{walletTopup}} · pendapatan dompet {{walletEarnings}} · penyedia {{provider}}",
     "manualReferenceLabel": "Rujukan bayaran balik manual",

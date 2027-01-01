@@ -770,6 +770,7 @@
         "kycLivenessVideoViewed": "查看了 KYC 视频",
         "kycLivenessVideoPurged": "删除了到期的 KYC 视频",
         "orderRefunded": "订单已退款",
+        "refundReviewTakenOver": "接管退款审核",
         "outletCoreDetailsUpdated": "更新了门店资料",
         "promotionCampaignCreated": "创建了活动",
         "promotionCampaignDraftUpdated": "更新了活动草稿",
@@ -3927,8 +3928,11 @@
       "refresh": "刷新",
       "reject": "拒绝",
       "simulateRetryableFailure": "模拟可重试失败",
-      "simulateSuccess": "模拟成功"
+      "simulateSuccess": "模拟成功",
+      "takeOver": "接管"
     },
+    "lockedBy": "{{name}} 正在处理",
+    "takeOverPrompt": "接管原因（至少 10 个字符）",
     "attempt": "第 {{count}} 次尝试",
     "fundingSummary": "钱包充值 {{walletTopup}} · 钱包收益 {{walletEarnings}} · 外部支付 {{provider}}",
     "manualReferenceLabel": "人工退款凭证编号",

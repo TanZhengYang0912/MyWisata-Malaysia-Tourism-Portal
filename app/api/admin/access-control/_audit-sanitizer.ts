@@ -51,6 +51,7 @@ const GOVERNANCE_NOTES = new Map([
   ["staff.jit.activated:staff_jit_request", true],
   ["staff.jit.ended:staff_jit_request", true],
   ["staff.jit.revoked:staff_jit_request", true],
+  ["refund.review_taken_over:refund", true],
 ]);
 const PRIVATE_REASON_TERMS = /\b(?:address|alamat|passport|pasport|identity card|kad pengenalan|bank account|akaun bank|account number|routing number|phone|telefon|mobile|handphone|nric|ic number)\b|(?:地址|住址|护照|身份证|身分证|银行卡|银行账户|银行账号|电话号码|手机号码|手机号)/i;
 

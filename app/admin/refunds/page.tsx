@@ -18,6 +18,7 @@ import { AdminMobileRecordCard } from "@/components/admin/admin-mobile-record-ca
 import { StatusBadge } from "@/components/shared/status-badge";
 import { EmptyState } from "@/components/shared/empty-state";
 import { useAppDialog } from "@/components/providers/app-dialog";
+import { useAuth } from "@/components/providers/auth";
 import { DEFAULT_LOCALE, isAppLocale } from "@/lib/i18n/locale";
 import { formatMYR } from "@/lib/i18n/format";
 
@@ -44,6 +45,8 @@ type RefundRow = {
   fundingSnapshotted?: boolean;
   failureCode: string | null;
   failureMessage: string | null;
+  canReject: boolean;
+  lockedBy: string | null;
   attemptCount: number;
   createdAt: string;
   updatedAt: string;
@@ -101,6 +104,7 @@ function requiresManualRefundReference(
 export default function AdminRefundsPage() {
   const { t, i18n } = useTranslation("admin");
   const { confirm, prompt } = useAppDialog();
+  const { currentUser } = useAuth();
   const locale = isAppLocale(i18n.resolvedLanguage)
     ? i18n.resolvedLanguage
     : DEFAULT_LOCALE;
@@ -223,7 +227,7 @@ export default function AdminRefundsPage() {
     }
     let manualReference: string | undefined;
     if (action === "approve" && requiresManualRefundReference(refund)) {
-      const value = await prompt(t("refunds.manualReferencePrompt"));
+      const value = await prompt(t("refunds.manualReferencePrompt"), refund.manualReference ?? "");
       if (value === null) return;
       manualReference = value.trim();
       if (manualReference.length < 5) {
@@ -231,26 +235,41 @@ export default function AdminRefundsPage() {
         return;
       }
     }
-    const refundId = refund.id;
+    await submitReview(refund.id, { action, evidenceVersion: refund.evidence?.version, ...(note ? { note } : {}), ...(manualReference ? { manualReference } : {}) });
+  }
+
+  async function takeOver(refundId: string) {
+    const reason = await prompt(t("refunds.takeOverPrompt"));
+    if (reason === null) return;
+    const note = reason.trim();
+    if (note.length < 10) {
+      setError(t("refunds.takeOverPrompt"));
+      return;
+    }
+    await submitReview(refundId, { action: "take_over", note });
+  }
+
+  async function submitReview(refundId: string, payload: { action: "approve" | "reject" | "take_over"; evidenceVersion?: string; note?: string; manualReference?: string }) {
     setBusyId(refundId);
     setError(null);
     try {
       const response = await fetch(`/api/admin/refunds/${refundId}`, {
         method: "POST",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ action, evidenceVersion: refund.evidence?.version, ...(note ? { note } : {}), ...(manualReference ? { manualReference } : {}) }),
+        body: JSON.stringify(payload),
       });
       const body = await response.json().catch(() => ({}));
-      if (response.status === 409) await load();
       if (!response.ok)
         throw new Error(
           body.error?.message ?? t("refunds.errors.reviewFailed"),
         );
       await load();
-      if (body.data?.status === "rejected" && action === "approve") {
+      if (body.data?.status === "rejected" && payload.action === "approve") {
         setError(body.data?.provider_failure_message ?? t("refunds.errors.reviewFailed"));
       }
     } catch (reviewError) {
+      // load() clears the error, so it runs first.
+      await load();
       setError(
         reviewError instanceof Error
           ? reviewError.message
@@ -300,6 +319,28 @@ export default function AdminRefundsPage() {
         {item.collectedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }).format(new Date(item.collectedAt))}`}</p>
     </div>
   ));
+
+  const reviewActions = (refund: RefundRow, busy: boolean) => refund.lockedBy ? (
+    <>
+      <span className="text-xs text-muted-foreground">{t("refunds.lockedBy", { name: refund.lockedBy })}</span>
+      {currentUser?.role === "super_admin" && (
+        <Button size="sm" variant="outline" disabled={busy} onClick={() => void takeOver(refund.id)}>
+          {t("refunds.actions.takeOver")}
+        </Button>
+      )}
+    </>
+  ) : (
+    <>
+      {refund.canReject && (
+        <Button size="sm" variant="danger" disabled={busy} onClick={() => void review(refund, "reject")}>
+          {t("refunds.actions.reject")}
+        </Button>
+      )}
+      <Button size="sm" disabled={busy} onClick={() => void review(refund, "approve")}>
+        {t("refunds.actions.approve")}
+      </Button>
+    </>
+  );
 
   return (
     <AdminPageShell>
@@ -407,7 +448,7 @@ export default function AdminRefundsPage() {
             {loading ? <p className="p-8 text-center text-sm text-muted-foreground">{t("refunds.loading")}</p> : visibleRefunds.length === 0 ? <EmptyState title={search || status ? t("refunds.empty.noMatches") : t("refunds.empty.title")} /> : visibleRefunds.map((refund) => {
               const simulated = Boolean(refund.provider && SIMULATOR_PROVIDERS.has(refund.provider));
               const busy = busyId === refund.id;
-              return <AdminMobileRecordCard key={refund.id} header={<div className="min-w-0"><p className="break-all font-semibold text-foreground">{refund.orderNumber ?? refund.orderId}</p><p className="mt-1 text-sm text-muted-foreground">{refund.reason ?? t("refunds.detail.noReason")}</p></div>} footer={<div className="flex flex-wrap gap-2"><StatusBadge status={refund.status} label={statusLabel(refund.status)} />{refund.status === "pending" && <><Button size="sm" variant="danger" disabled={busy} onClick={() => void review(refund, "reject")}>{t("refunds.actions.reject")}</Button><Button size="sm" disabled={busy} onClick={() => void review(refund, "approve")}>{t("refunds.actions.approve")}</Button></>}{refund.status === "approved" && simulated && <><Button size="sm" variant="outline" disabled={busy} onClick={() => void simulate(refund.id, "failed")}>{t("refunds.actions.simulateRetryableFailure")}</Button><Button size="sm" disabled={busy} onClick={() => void simulate(refund.id, "succeeded")}>{t("refunds.actions.simulateSuccess")}</Button></>}{refund.failureMessage && <XCircle size={15} aria-label={refund.failureMessage} className="text-destructive" />}{refund.status === "processed" && <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-300" />}{refund.status === "approved" && !simulated && <Clock3 size={15} className="text-amber-600 dark:text-amber-300" />}</div>}>
+              return <AdminMobileRecordCard key={refund.id} header={<div className="min-w-0"><p className="break-all font-semibold text-foreground">{refund.orderNumber ?? refund.orderId}</p><p className="mt-1 text-sm text-muted-foreground">{refund.reason ?? t("refunds.detail.noReason")}</p></div>} footer={<div className="flex flex-wrap gap-2"><StatusBadge status={refund.status} label={statusLabel(refund.status)} />{refund.status === "pending" && reviewActions(refund, busy)}{refund.status === "approved" && simulated && <><Button size="sm" variant="outline" disabled={busy} onClick={() => void simulate(refund.id, "failed")}>{t("refunds.actions.simulateRetryableFailure")}</Button><Button size="sm" disabled={busy} onClick={() => void simulate(refund.id, "succeeded")}>{t("refunds.actions.simulateSuccess")}</Button></>}{refund.failureMessage && <XCircle size={15} aria-label={refund.failureMessage} className="text-destructive" />}{refund.status === "processed" && <CheckCircle2 size={15} className="text-emerald-600 dark:text-emerald-300" />}{refund.status === "approved" && !simulated && <Clock3 size={15} className="text-amber-600 dark:text-amber-300" />}</div>}>
                 {refund.evidence?.items.map((item, index) => <div key={index} className="text-xs text-muted-foreground"><p>{item.quantity} × {item.name} · {item.vendor}</p><p>{item.venue} · {item.pickupDate} · {item.pickupWindow}</p><p>{item.status === "fulfilled" ? t("eventOperations.collected") : t("eventOperations.uncollected")}{item.collectedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: "Asia/Kuala_Lumpur", dateStyle: "short", timeStyle: "short" }).format(new Date(item.collectedAt))}`}{item.scannedBy && ` · ${item.scannedBy}`}</p></div>)}
                 {collectedLines(refund, "text-xs text-muted-foreground")}
                 {refund.failureCode && <p className="break-all font-mono text-xs font-semibold text-destructive">{refund.failureCode}</p>}{refund.failureMessage && <p className="break-words text-xs text-destructive">{refund.failureMessage}</p>}
@@ -535,27 +576,7 @@ export default function AdminRefundsPage() {
                         </div>
                         <div className="flex flex-wrap items-center gap-2">
                           <StatusBadge status={refund.status} label={statusLabel(refund.status)} />
-                          {refund.status === "pending" && (
-                            <>
-                              <Button
-                                size="sm"
-                                variant="danger"
-                                disabled={busy}
-                                onClick={() => void review(refund, "reject")}
-                              >
-                                {t("refunds.actions.reject")}
-                              </Button>
-                              <Button
-                                size="sm"
-                                disabled={busy}
-                                onClick={() =>
-                                  void review(refund, "approve")
-                                }
-                              >
-                                {t("refunds.actions.approve")}
-                              </Button>
-                            </>
-                          )}
+                          {refund.status === "pending" && reviewActions(refund, busy)}
                           {refund.status === "approved" && simulated && (
                             <>
                               <Button
