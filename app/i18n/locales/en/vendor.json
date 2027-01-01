@@ -135,14 +135,15 @@
       "manager": "MYLawatan has suspended this shop, so customers cannot see it or order from it. Please ask the shop owner.",
       "appeal": "Appeal"
     },
+    "documentsDue": {
+      "text": "Send the documents we asked for by {{date}}, or your shop will be suspended.",
+      "action": "Send documents"
+    },
     "choose": {
       "title": "Where do you want to go?",
       "switch": "Switch shop",
       "owner": "Owner, all outlets",
-      "manager": "Outlet manager",
-      "failed": "That did not work. Please try again.",
-      "changed": "You switched shop in another tab",
-      "reload": "Reload"
+      "manager": "Outlet manager"
     },
     "workspace": "Vendor Workspace"
   },
@@ -873,7 +874,6 @@
       }
     },
     "analytics": {
-      "noVendor": "No approved vendor is linked to this account.",
       "malaysiaPerformance": "Malaysia-Wide Performance",
       "title": "Analytics",
       "revenueSelectedPeriod": "Revenue in selected period",

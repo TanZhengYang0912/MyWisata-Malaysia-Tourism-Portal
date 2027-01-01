@@ -254,4 +254,51 @@ describe('GET /api/admin/navigation/counts', () => {
     expect(response.status).toBe(200);
     expect(body.data.summary.queues.withdrawals).toMatchObject({ availability: 'unavailable', count: null, amount: null });
   });
+
+  describe('late jobs', () => {
+    const dashboard = async () => (await GET(new Request('http://localhost/api/admin/navigation/counts?view=dashboard'))).json();
+    /** Only the refund job has a recent success. */
+    function mockRuns(error: { message: string } | null = null) {
+      mocks.from.mockImplementation((table: string) => {
+        if (table !== 'event_operational_job_runs') return countQuery(0);
+        const wanted: string[] = [];
+        const builder = {
+          select: () => builder, gte: () => builder,
+          eq: (_column: string, value: string) => { wanted.push(value); return builder; },
+          limit: async () => (error ? { data: null, error } : { data: wanted.includes('process_event_refunds') ? [{ id: 'run' }] : [], error: null }),
+        };
+        return builder;
+      });
+    }
+
+    it('names them to staff who may open the report', async () => {
+      mockPermissions('admin.reconciliation.manage');
+      mockRuns();
+      expect((await dashboard()).data.summary.lateJobs).toEqual(['expire_checkout_sessions', 'vendor_suspension_deadlines']);
+    });
+
+    it('does not read or return them without that permission', async () => {
+      mockRuns();
+      expect((await dashboard()).data.summary.lateJobs).toBeNull();
+      expect(mocks.from).not.toHaveBeenCalledWith('event_operational_job_runs');
+    });
+
+    it('does not read them for the menu counts', async () => {
+      mockPermissions('admin.reconciliation.manage');
+      mockRuns();
+      await GET(new Request('http://localhost/api/admin/navigation/counts'));
+      expect(mocks.from).not.toHaveBeenCalled();
+    });
+
+    it('keeps the overview when they cannot be read', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      mockPermissions('admin.reconciliation.manage', 'admin.vendor.manage');
+      mockRuns({ message: 'down' });
+      const body = await dashboard();
+      expect(body.error).toBeNull();
+      expect(body.data.summary.lateJobs).toBeNull();
+      expect(body.data.summary.queues.vendors).toEqual({ availability: 'available', count: 0 });
+      vi.mocked(console.error).mockRestore();
+    });
+  });
 });

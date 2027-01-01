@@ -45,7 +45,7 @@ describe("event staff API access contract", () => {
   it("grants the event_staff role only behind the opt-in", () => {
     const source = read(AUTHORIZATION);
     expect(source.match(/role: 'event_staff'/g)).toHaveLength(1);
-    expect(source.match(/options\.allowEventStaff \? await eventStaffAccess\(/g)).toHaveLength(2);
-    expect(source.match(/eventStaffAccess\(/g)).toHaveLength(3); // definition + the two gated calls
+    expect(source.match(/options\.allowEventStaff \? await eventStaffAccess\(/g)).toHaveLength(1);
+    expect(source.match(/eventStaffAccess\(/g)).toHaveLength(2); // definition + the gated call
   });
 });

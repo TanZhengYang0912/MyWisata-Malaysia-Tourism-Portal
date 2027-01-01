@@ -11,6 +11,7 @@ import { Bag4Icon as Bag4Duotone } from '@solar-icons/react/bold-duotone/bag-4';
 import { BoxIcon as BoxDuotone } from '@solar-icons/react/bold-duotone/box';
 import { ChatRoundDotsIcon as ChatRoundDotsDuotone } from '@solar-icons/react/bold-duotone/chat-round-dots';
 import { ChecklistMinimalisticIcon as ChecklistMinimalisticDuotone } from '@solar-icons/react/bold-duotone/checklist-minimalistic';
+import VendorLoading from '@/app/vendor/loading';
 import { getVendorDashboardData, type DashboardFilter } from '@/lib/vendor-dashboard';
 import { formatDate, formatMYR, formatNumber } from '@/lib/i18n/format';
 import { LazySalesChart } from '@/components/vendor/dashboard-charts';
@@ -64,8 +65,9 @@ export default async function VendorDashboard({ searchParams }: Props) {
   const isDemoSales = salesMode === 'demo';
   const isAllSales = salesMode === 'all';
   const data = await getVendorDashboardData(filter, { from: params?.from, to: params?.to }, salesMode, locale);
-  // No vendor data: VendorAccessGate explains a suspended shop or sends the visitor to their own home.
-  if (!data) return null;
+  // A reload cannot name the shop of the tab. VendorAccessGate asks again as soon as it knows it, and
+  // explains a suspended shop or sends a visitor without one home.
+  if (!data) return <VendorLoading />;
   const isOutletManager = data.role === 'outlet_manager';
   const now = new Date();
   const generatedAt = now.toISOString();

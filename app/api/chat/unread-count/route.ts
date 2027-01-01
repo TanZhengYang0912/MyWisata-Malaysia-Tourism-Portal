@@ -15,12 +15,11 @@
 import { createClient } from '@/lib/supabase/server';
 import { apiOk, apiFail, databaseUuidSchema } from '@/lib/validation/schemas';
 import { getClaimsUserId } from '@/lib/auth/claims-user';
-import { WORKSPACE_COOKIE } from '@/lib/vendor/workspace-key';
-import { cookies } from 'next/headers';
+import { getRequestShop } from '@/lib/vendor/workspace';
 
 // The vendor portal asks with ?scope=vendor: a manager of several outlets then sees only the messages
-// of the outlet they chose. The RPC still counts only threads the caller may read, so an outlet id
-// from a forged cookie counts nothing.
+// of the outlet the page shows. The RPC still counts only threads the caller may read, so an outlet id
+// from a forged header counts nothing.
 
 export async function GET(request: Request) {
   const supabase = await createClient();
@@ -29,7 +28,7 @@ export async function GET(request: Request) {
 
   let outletId: string | null = null;
   if (new URL(request.url).searchParams.get('scope') === 'vendor') {
-    const workspace = (await cookies()).get(WORKSPACE_COOKIE)?.value ?? '';
+    const workspace = (await getRequestShop()) ?? '';
     const parsed = databaseUuidSchema.safeParse(workspace.replace(/^outlet:/, ''));
     if (workspace.startsWith('outlet:') && parsed.success) outletId = parsed.data;
   }

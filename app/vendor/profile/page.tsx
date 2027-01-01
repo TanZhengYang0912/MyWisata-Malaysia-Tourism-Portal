@@ -90,13 +90,13 @@ function ProfileImage({ src, alt, fallback, className }: { src: string; alt: str
 
 export default function VendorProfilePage() {
   const { t } = useTranslation('vendor');
-  const { user } = useAuth();
+  const { user, activeWorkspace } = useAuth();
   const readOnly = useVendorReadOnly();
   const vendorId = user?.activeVendorId;
   const [profile, setProfile] = useState<VendorProfile | null>(null);
   const [form, setForm] = useState<ProfileForm>({ name: '', slug: '', description: '', businessTypes: [], logoUrl: '', coverUrl: '' });
   const [savedForm, setSavedForm] = useState<ProfileForm>(form);
-  const [activeTab, setActiveTab] = useState<ProfileSectionTab>('identity');
+  const [activeTab, setActiveTab] = useState<ProfileSectionTab>(activeWorkspace?.informationDueAt ? 'verification' : 'identity');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState<string | null>(null);

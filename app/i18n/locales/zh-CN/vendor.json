@@ -130,19 +130,20 @@
     "switchToCustomer": "切换顾客端",
     "outletClosed": "店主已关闭这家分店，顾客看不到它，也不能下单。",
     "suspended": {
-      "title": "您的店铺已被暂停",
-      "owner": "您的商店已停权。您可以查看资料，并把顾客已付款的订单交完。",
-      "manager": "MYLawatan 已暂停此店铺，顾客目前看不到，也无法下单。请向店主了解详情。",
+      "title": "您的商店已被暂停",
+      "owner": "您的商店已暂停。您可以查看资料，并把顾客已付款的订单交完。",
+      "manager": "MYLawatan 已暂停此商店，顾客目前看不到，也无法下单。请向店主了解详情。",
       "appeal": "申诉"
+    },
+    "documentsDue": {
+      "text": "请在 {{date}} 前补交文件，否则商店会被暂停。",
+      "action": "补交文件"
     },
     "choose": {
       "title": "你要进入哪里？",
       "switch": "切换商店",
       "owner": "老板，全部分店",
-      "manager": "分店经理",
-      "failed": "没有成功，请再试一次。",
-      "changed": "您在另一个分页切换了商店",
-      "reload": "重新加载"
+      "manager": "分店经理"
     },
     "workspace": "商家工作区"
   },
@@ -873,7 +874,6 @@
       }
     },
     "analytics": {
-      "noVendor": "此账户未关联已批准的商家。",
       "malaysiaPerformance": "马来西亚整体表现",
       "title": "分析",
       "revenueSelectedPeriod": "所选期间收入",
@@ -2190,7 +2190,7 @@
       "loadingPastWithdrawals": "正在加载历史提现记录…",
       "pastWithdrawalsError": "无法加载历史提现记录。",
       "tryAgainHistory": "重试",
-      "withdrawalsPaused": "商店停权期间不能提现。",
+      "withdrawalsPaused": "商店暂停期间不能提现。",
       "readiness": "提现资格状态"
     },
     "actions": {
@@ -2615,13 +2615,13 @@
     },
     "suspension": {
       "loading": "正在加载…",
-      "loadFailed": "暂时无法加载停权资料。",
+      "loadFailed": "暂时无法加载暂停资料。",
       "retry": "再试一次",
       "reason": "原因",
       "noReason": "没有记录原因。",
-      "since": "停权时间",
+      "since": "暂停时间",
       "deadline": "活动摊位移除时间",
-      "notSuspended": "您的商店没有被停权"
+      "notSuspended": "您的商店没有被暂停"
     }
   },
   "address": {

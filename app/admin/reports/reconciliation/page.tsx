@@ -17,6 +17,7 @@ import { filterOrderReconciliationRows, summarizeOrderReconciliationRows, format
 import { DEFAULT_EVENT_OPERATIONS_FILTERS, EVENT_CASE_KINDS, EVENT_CASE_HANDLING, EVENT_CASE_OWNERS, EVENT_CASE_DEADLINES, type EventOperationsFilters } from '@/lib/admin/event-operations-filters';
 import { paginateStaffConductRecords } from "@/components/admin/staff-conduct-filtering";
 import type { OrderReconciliation, EventOperations } from "@/lib/admin/reconciliation";
+import { OPERATIONAL_JOBS } from "@/lib/events/operational-job";
 import { PlatformFundsPanel } from "@/components/admin/platform-funds-panel";
 
 const PAGE_SIZES = [15, 25, 50] as const;
@@ -195,7 +196,7 @@ export default function ReconciliationPage() {
           <Button variant="outline" disabled={loading || busyCase !== null} onClick={() => void refreshPickups()}>{t('eventOperations.refreshPickups')}</Button>
           {data.eventOperations.jobs.map((job) => (
             <p key={job.jobKey} className="text-sm">
-              {job.jobKey === 'expire_checkout_sessions' ? t('eventOperations.expiryJob') : t('eventOperations.refundJob')}: {' '}
+              {t(`eventOperations.${OPERATIONAL_JOBS[job.jobKey]}`)}: {' '}
               {({ never_run: t('eventOperations.neverRun'), running: t('eventOperations.running'), failed: t('eventOperations.failed'),
                 stale: t('eventOperations.stale'), succeeded: t('eventOperations.healthy') })[job.status]}
               {job.finishedAt && ` · ${new Intl.DateTimeFormat(locale, { timeZone: 'Asia/Kuala_Lumpur', dateStyle: 'short', timeStyle: 'short' }).format(new Date(job.finishedAt))}`}

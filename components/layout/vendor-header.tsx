@@ -21,7 +21,7 @@ export default function VendorHeader({ material, onReduceTransparency }: {
   material?: 'glass' | 'solid';
   onReduceTransparency?: (next: boolean) => void;
 } = {}) {
-  const { user, loading, isCustomer, isOutletManager, isEventVendor } = useAuth();
+  const { user, loading, shopLabel, isCustomer, isOutletManager, isEventVendor } = useAuth();
   const { t: tCommon } = useTranslation('common');
   const { t: tVendor } = useTranslation('vendor');
   const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
@@ -112,6 +112,9 @@ export default function VendorHeader({ material, onReduceTransparency }: {
           </button>
         </div>
       </header>
+
+      {/* Below lg the menu that names the shop is closed. A line of its own: in the bar a phone cuts two outlets to the same few letters. */}
+      {shopLabel && <p className="break-words px-4 pt-3 text-[13px] font-medium text-foreground sm:px-6 lg:hidden">{shopLabel}</p>}
 
       <GlobalCommandPalette
         scope="vendor"

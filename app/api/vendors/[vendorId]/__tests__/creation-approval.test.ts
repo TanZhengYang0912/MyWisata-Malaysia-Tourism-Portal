@@ -4,6 +4,7 @@ const VENDOR_ID = 'b162faca-1400-4fe2-aab8-441934862b02';
 const OUTLET_ID = 'c64a457a-d4a7-4432-91b8-c9786683283e';
 const state = vi.hoisted(() => ({ status: 'approved', userId: 'owner-1', assignments: [] as unknown[], insertError: null as null | { message: string }, inserts: [] as Array<{ table: string; row: unknown }> }));
 
+vi.mock('next/headers', () => ({ headers: async () => new Headers() }));
 vi.mock('next/cache', () => ({ revalidateTag: vi.fn() }));
 vi.mock('@/backend/domains/catalogue', () => ({ getOutletProductIds: vi.fn() }));
 vi.mock('@/lib/events/event-staff', () => ({ activeEventStaffLocationIds: vi.fn() }));

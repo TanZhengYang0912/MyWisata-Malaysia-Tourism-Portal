@@ -1,9 +1,12 @@
+import { act } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { findOne, installTestDom, TestEvent, type TestNode } from '@/components/shared/__tests__/render-test-dom';
 
-const mocks = vi.hoisted(() => ({ auth: { workspaces: [] as unknown[], isCustomer: true }, next: null as string | null }));
+const mocks = vi.hoisted(() => ({ auth: { user: { id: 'user-1' }, workspaces: [] as unknown[], isCustomer: true }, next: null as string | null, setTabShop: vi.fn() }));
 vi.mock('next/navigation', () => ({ useSearchParams: () => ({ get: () => mocks.next }) }));
 vi.mock('next/link', () => ({ default: ({ children, href }: { children: React.ReactNode; href: string }) => <a href={href}>{children}</a> }));
+vi.mock('@/lib/vendor/tab-shop', () => ({ setTabShop: mocks.setTabShop }));
 vi.mock('@/hooks/use-auth', () => ({ useAuth: () => mocks.auth }));
 vi.mock('@/lib/supabase/client', () => ({ createClient: () => ({}) }));
 vi.mock('@/components/vendor/status-badge', () => ({ StatusBadge: ({ status }: { status: string }) => <span>{status}</span> }));
@@ -37,6 +40,23 @@ describe('the shop picker', () => {
     const page = renderToStaticMarkup(<ChooseWorkspacePage />);
     expect(page).not.toContain('href="/customer"');
     expect(page).toContain('actions.signOut');
+  });
+
+  it.each([[null, 'shop', '/vendor/dashboard'], [null, 'event', '/vendor/events'], ['/vendor/orders', 'shop', '/vendor/orders']])('remembers the shop for this tab, then loads the page (next %s, %s)', async (next, vendorKind, destination) => {
+    const document = installTestDom();
+    const { createRoot } = await import('react-dom/client');
+    const order: unknown[] = [];
+    mocks.setTabShop.mockImplementation((...args) => order.push(args));
+    Object.defineProperty(window, 'location', { configurable: true, value: { assign: (path: string) => order.push(path) } });
+    mocks.next = next;
+    mocks.auth.workspaces = [{ ...shop, vendorKind }, shop];
+    const container = document.createElement('div');
+    document.body.appendChild(container);
+    const root = createRoot(container as unknown as Element);
+    await act(async () => { root.render(<ChooseWorkspacePage />); });
+    act(() => { findOne(container as unknown as TestNode, (element) => element.nodeName === 'BUTTON').dispatchEvent(new TestEvent('click', { bubbles: true })); });
+    expect(order).toEqual([['user-1', 'owner:v1'], destination]);
+    await act(async () => { root.unmount(); });
   });
 
   it.each([

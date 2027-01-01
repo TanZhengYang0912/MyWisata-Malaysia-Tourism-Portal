@@ -8,9 +8,12 @@ import { formatMYR } from "@/lib/i18n/format";
 import { AdminPageHeader, AdminPageShell } from "@/components/admin/admin-page-shell";
 import { useAdminQueueSummary } from "@/app/admin/admin-queue-summary-context";
 import { isUsableQueueCount, totalAvailableQueueItems } from "@/lib/admin/queue-summary";
+import { OPERATIONAL_JOBS } from "@/lib/events/operational-job";
 import { Button } from "@/components/ui/button";
 import { DASHBOARD_CARD, DASHBOARD_KPI_CARD, DASHBOARD_SECTION_TITLE } from "@/components/vendor/dashboard-styles";
 import { EventSpotlightCard, PlatformPerformanceCard } from "./dashboard-panels";
+
+const ALERT_LINE = "flex items-center gap-3 rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200";
 
 function formatAge(createdAt: string | null, translate: (key: string, options?: Record<string, unknown>) => string) {
   if (!createdAt) return translate("withdrawals.queue.noOpenRequests");
@@ -72,7 +75,8 @@ export default function AdminDashboardPage() {
         actions={<Button type="button" variant="outline" onClick={refresh}><RefreshCw className="vp-ico-spin" aria-hidden="true" /> {t("dashboard.refresh")}</Button>}
       />
 
-        {error && <div role="alert" className="flex items-center gap-3 rounded-2xl border border-red-200 dark:border-red-500/30 bg-red-50 dark:bg-red-500/10 px-4 py-3 text-sm text-red-800 dark:text-red-200"><AlertCircle size={17} /> {summary ? t("dashboard.staleData") : t("dashboard.errors.load")}</div>}
+        {error && <div role="alert" className={ALERT_LINE}><AlertCircle size={17} /> {summary ? t("dashboard.staleData") : t("dashboard.errors.load")}</div>}
+        {summary?.lateJobs?.length ? <div role="alert"><Link href="/admin/reports/reconciliation" className={`${ALERT_LINE} hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary`}><AlertCircle size={17} className="shrink-0" aria-hidden="true" /> {t("dashboard.lateJobs", { jobs: summary.lateJobs.map((job) => t(`eventOperations.${OPERATIONAL_JOBS[job]}`)).join(", ") })}</Link></div> : null}
 
         {!summary ? <p className="text-sm text-muted-foreground">{error ? t("dashboard.errors.load") : t("dashboard.loading")}</p> : <>
           <section aria-label={t("dashboard.approvalSummary")} className="grid grid-cols-2 gap-3 xl:grid-cols-5">

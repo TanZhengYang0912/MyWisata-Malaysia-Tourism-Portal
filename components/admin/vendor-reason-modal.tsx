@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { keepFocusInside } from "@/components/admin/confirm-dialog";
 import { ReviewReasonSelect } from "@/components/admin/review-reason-select";
 import { Textarea } from "@/components/ui/textarea";
+import type { VendorStatus } from "@/lib/constants";
 import { REVIEW_NOTE_MIN_LENGTH, type ReviewReasonCategory } from "@/lib/validation/review-reasons";
 
 export type VendorReasonAction = "reject" | "suspend" | "request_information";
@@ -24,7 +25,7 @@ type Props = {
   open: boolean;
   action: VendorReasonAction | null;
   /** One vendor, or every vendor of a batch. */
-  vendors: Array<{ id: string; name: string }>;
+  vendors: Array<{ id: string; name: string; status: VendorStatus }>;
   confirmLabel: string;
   onClose: () => void;
   onConfirm: (reason: string, category?: ReviewReasonCategory) => void;
@@ -108,14 +109,19 @@ export function VendorReasonModal({ open, action, vendors, confirmLabel, onClose
   const isReview = action !== "suspend";
   const canConfirm = reason.trim().length >= (isReview ? REVIEW_NOTE_MIN_LENGTH : 5) && (!isReview || category !== "");
 
+  // Only an approved shop gets a deadline; an application that is still pending has nothing to lose.
+  const effectKey = action === "suspend" ? "suspendEffect"
+    : action === "request_information" && vendors.some((vendor) => vendor.status === "approved") ? "requestEffect" : null;
+
   return (
     <div className="fixed inset-0 z-[80] flex items-center justify-center bg-slate-950/45 p-4" role="presentation">
-      <div ref={dialogRef} className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-2xl" role="alertdialog" aria-modal="true" aria-labelledby="vendor-reason-modal-title">
+      <div ref={dialogRef} className="max-h-[calc(100dvh-2rem)] w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-border bg-card p-5 shadow-2xl" role="alertdialog" aria-modal="true" aria-labelledby="vendor-reason-modal-title" aria-describedby={effectKey ? "vendor-reason-modal-effect" : undefined}>
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <h2 id="vendor-reason-modal-title" className="break-words text-base font-semibold text-foreground">
               {vendorId ? t(TITLE_KEY[action], { name: vendors[0].name }) : t("ui.vendors.batch.confirm", { action: confirmLabel, count: vendors.length })}
             </h2>
+            {effectKey && <p id="vendor-reason-modal-effect" className="mt-1 text-sm text-foreground">{t(`ui.vendors.reasonModal.${effectKey}`)}</p>}
             {vendorId && <p className="mt-1 text-xs text-muted-foreground">{t("ui.vendors.reasonModal.advisory")}</p>}
           </div>
           <button ref={closeRef} type="button" aria-label={t("ui.vendors.reasonModal.close")} onClick={onClose} className="inline-flex shrink-0 items-center justify-center rounded-md p-1 max-lg:-mr-2 max-lg:-mt-2 max-lg:size-11 text-muted-foreground hover:bg-secondary">

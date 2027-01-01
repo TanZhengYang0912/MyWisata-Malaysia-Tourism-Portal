@@ -2232,7 +2232,7 @@
         "paid": "用银行卡或银行付款",
         "returned": "已退回银行卡或银行账户"
       },
-      "withdrawalsPaused": "商店停权期间不能提现。"
+      "withdrawalsPaused": "商店暂停期间不能提现。"
     },
     "profileSecurity": {
       "title": "账户安全",

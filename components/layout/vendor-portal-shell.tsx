@@ -4,7 +4,6 @@ import { usePathname } from 'next/navigation';
 import VendorSidebar from '@/components/layout/vendor-sidebar';
 import VendorHeader from '@/components/layout/vendor-header';
 import VendorAccessGate from '@/components/layout/vendor-access-gate';
-import { WorkspaceGuard } from '@/components/layout/workspace-guard';
 import { VendorRouteStage } from '@/components/vendor/vendor-primitives';
 import { usePortalLook } from '@/components/layout/portal-look';
 
@@ -80,13 +79,12 @@ export default function VendorPortalShell({ children }: { children: React.ReactN
   if (isFullscreenStudio) {
     return (
       <div className="vendor-portal h-screen w-screen overflow-hidden bg-[#F6F7F9]">
-        <WorkspaceGuard><VendorAccessGate>{children}</VendorAccessGate></WorkspaceGuard>
+        <VendorAccessGate>{children}</VendorAccessGate>
       </div>
     );
   }
 
   return (
-    <WorkspaceGuard>
     <div
       {...shellProps}
       className="vendor-portal min-h-screen overflow-x-clip bg-sidebar"
@@ -109,6 +107,5 @@ export default function VendorPortalShell({ children }: { children: React.ReactN
         </div>
       </main>
     </div>
-    </WorkspaceGuard>
   );
 }

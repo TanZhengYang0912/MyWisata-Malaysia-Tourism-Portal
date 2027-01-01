@@ -9,6 +9,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import { summarizeOrderReconciliationRows } from './reconciliation-filtering';
 import type { EventOperationsFilters } from './event-operations-filters';
+import { getEventJobMaxAgeMinutes, OPERATIONAL_JOB_KEYS, type JobKey } from '@/lib/events/operational-job';
 
 export interface OrderReconciliationRow {
   orderId: string;
@@ -144,7 +145,7 @@ export interface EventOperations {
     isMine: boolean; resolvedAt: string | null; refundCompleted: boolean }[];
   total: number; matchingOutstandingSen: number; page: number; pageSize: number;
   summary: { open: number; unassigned: number; undated: number; overdue: number; outstandingSen: number };
-  jobs: { jobKey: string; status: 'never_run' | 'running' | 'failed' | 'stale' | 'succeeded'; finishedAt: string | null }[];
+  jobs: { jobKey: JobKey; status: 'never_run' | 'running' | 'failed' | 'stale' | 'succeeded'; finishedAt: string | null }[];
 }
 
 export async function getEventReservationOperations(
@@ -154,8 +155,7 @@ export async function getEventReservationOperations(
     ? await service.rpc('get_event_reservation_operations_filtered', { p_actor: query.actorId, p_filters: query.filters })
     : await service.rpc('get_event_reservation_operations');
   if (error || !data) throw new Error('event_operations_unavailable');
-  const maxAgeMinutes = Number(process.env.EVENT_JOB_MAX_AGE_MINUTES ?? 15);
-  if (!Number.isFinite(maxAgeMinutes) || maxAgeMinutes <= 0) throw new Error('event_job_health_configuration_invalid');
+  const maxAgeMinutes = getEventJobMaxAgeMinutes();
   return {
     cases: data.cases.map((row: EventOperations['cases'][number]) => ({
       ...row, state: row.state ?? 'open', handling: row.handling ?? 'needs_review',
@@ -163,7 +163,7 @@ export async function getEventReservationOperations(
     })), summary: data.summary,
     total: data.total ?? data.summary.open, matchingOutstandingSen: data.matchingOutstandingSen ?? data.summary.outstandingSen,
     page: data.page ?? 1, pageSize: data.pageSize ?? 100,
-    jobs: ['expire_checkout_sessions', 'process_event_refunds'].map((jobKey) => {
+    jobs: OPERATIONAL_JOB_KEYS.map((jobKey) => {
       const run = data.runs.find((r: { jobKey: string }) => r.jobKey === jobKey);
       const status = !run ? 'never_run' : run.status === 'failed' ? 'failed'
         : Date.now() - Date.parse(run.finishedAt ?? run.startedAt) > maxAgeMinutes * 60000 ? 'stale' : run.status;

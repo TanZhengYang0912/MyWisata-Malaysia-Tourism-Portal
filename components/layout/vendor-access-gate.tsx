@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { useTranslation } from 'react-i18next';
 import { useAuth } from '@/hooks/use-auth';
+import { displayDateLocale } from '@/lib/i18n/format';
 import { canAccessCustomerPortal, getRoleHomePath, isInternalStaff as hasInternalStaffRole } from '@/lib/auth/role-helpers';
 import type { Role } from '@/backend/core/types';
 
@@ -68,11 +69,20 @@ function redirectDestinationForDenied(
   return isScannerRoute ? '/vendor/outlets' : '/vendor/dashboard';
 }
 
+function PortalNotice({ text, action, href }: { text: string; action: string; href: string | null }) {
+  return (
+    <div role="status" className="mb-5 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
+      <p>{text}</p>
+      {href && <Link href={href} className="inline-flex min-h-11 shrink-0 items-center font-semibold underline underline-offset-4 sm:min-h-0">{action}</Link>}
+    </div>
+  );
+}
+
 export default function VendorAccessGate({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { t } = useTranslation('vendor');
-  const { loading, user, isVendor, isVendorOwner, isOutletManager, isEventVendor, isInternalStaff, workspaces, workspaceChoiceNeeded, vendorHomeHref, revalidateUser } = useAuth();
+  const { t, i18n } = useTranslation('vendor');
+  const { loading, user, isVendor, isVendorOwner, isOutletManager, isEventVendor, isInternalStaff, workspaces, activeWorkspaceKey, activeWorkspace, workspaceChoiceNeeded, vendorHomeHref, revalidateUser } = useAuth();
   const mountedRef = useRef(true);
   const revalidatingRef = useRef(false);
   const revalidatedUserIdRef = useRef<string | null>(null);
@@ -98,6 +108,13 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
       mountedRef.current = false;
     };
   }, []);
+
+  // A page load cannot name the shop of this tab, so for a person with several the server drew nothing
+  // that depends on it. The router's own requests name it.
+  const isDrawnWithoutShop = !choosing && workspaces.length > 1 && Boolean(activeWorkspaceKey);
+  useEffect(() => {
+    if (isDrawnWithoutShop) router.refresh();
+  }, [isDrawnWithoutShop, router]);
 
   useEffect(() => {
     if (!detour) return;
@@ -157,10 +174,7 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
   if (suspendedOwner) {
     return (
       <>
-        <div role="status" className="mb-5 flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
-          <p>{t('shell.suspended.owner')}</p>
-          {pathname !== '/vendor/suspension' && <Link href="/vendor/suspension" className="inline-flex min-h-11 shrink-0 items-center font-semibold underline underline-offset-4 sm:min-h-0">{t('shell.suspended.appeal')}</Link>}
-        </div>
+        <PortalNotice text={t('shell.suspended.owner')} action={t('shell.suspended.appeal')} href={pathname === '/vendor/suspension' ? null : '/vendor/suspension'} />
         {children}
       </>
     );
@@ -173,12 +187,25 @@ export default function VendorAccessGate({ children }: { children: React.ReactNo
       </section>
     );
   }
-  if (!isOutletManager || isVendorOwner || !user.activeOutletClosed || pathname.startsWith(STUDIO_PATH)) return children;
+  const documentsDue = activeWorkspace?.informationDueAt;
+  // The page editor fills the screen exactly, so a line above it would cut off its foot.
+  const isDocumentsNoticeShown = documentsDue && pathname !== '/vendor/profile' && !pathname.startsWith(STUDIO_PATH);
+  const isOutletClosedShown = isOutletManager && !isVendorOwner && user.activeOutletClosed && !pathname.startsWith(STUDIO_PATH);
+  // One shape for every case: a notice that comes or goes must not build the page again and lose what was typed.
   return (
     <>
-      <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
-        {t('shell.outletClosed')}
-      </p>
+      {isDocumentsNoticeShown && (
+        <PortalNotice
+          text={t('shell.documentsDue.text', { date: new Date(documentsDue).toLocaleDateString(displayDateLocale(i18n.resolvedLanguage), { dateStyle: 'medium', timeZone: 'Asia/Kuala_Lumpur' }) })}
+          action={t('shell.documentsDue.action')}
+          href="/vendor/profile"
+        />
+      )}
+      {isOutletClosedShown && (
+        <p role="status" className="mb-5 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 dark:border-amber-500/30 dark:bg-amber-500/10 dark:text-amber-100">
+          {t('shell.outletClosed')}
+        </p>
+      )}
       {children}
     </>
   );

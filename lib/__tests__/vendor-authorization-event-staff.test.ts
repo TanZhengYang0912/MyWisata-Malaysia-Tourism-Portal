@@ -3,6 +3,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { makeFakeDb, type Row } from "@/lib/events/__tests__/event-staff-fake-db";
 
 const mocks = vi.hoisted(() => ({ userId: "staff-1", authDb: null as unknown, serviceDb: null as unknown }));
+vi.mock("next/headers", () => ({ headers: async () => new Headers() }));
 vi.mock("@/lib/supabase/server", () => ({
   createClient: vi.fn(async () => ({
     auth: { getUser: async () => ({ data: { user: { id: mocks.userId } }, error: null }) },

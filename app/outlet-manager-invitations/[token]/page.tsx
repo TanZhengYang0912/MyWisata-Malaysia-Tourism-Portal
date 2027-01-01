@@ -2,7 +2,7 @@
 
 import { resolveAppLocale } from "@/lib/i18n/locale";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useParams } from "next/navigation";
 import { Buildings2Icon } from "@solar-icons/react/linear/buildings-2";
 import { CheckCircleIcon } from "@solar-icons/react/linear/check-circle";
 import { LetterIcon } from "@solar-icons/react/linear/letter";
@@ -25,6 +25,7 @@ import {
   buildOutletManagerInvitationResumePath,
   shouldAutoAcceptOutletManagerInvitation,
 } from "@/lib/vendor/outlet-manager-invitation-resume";
+import { setTabShop } from "@/lib/vendor/tab-shop";
 import { requestErrorMessage } from "@/lib/request-error-message";
 
 type Invitation = {
@@ -47,7 +48,6 @@ async function fetchInvitation(token: string, fallback: string): Promise<Invitat
 
 export default function OutletManagerInvitationPage() {
   const params = useParams<{ token: string }>();
-  const router = useRouter();
   const supabase = useMemo(() => createClient(), []);
   const { refreshUser } = useAuth();
   const { t, i18n } = useTranslation("auth");
@@ -123,13 +123,10 @@ export default function OutletManagerInvitationPage() {
       const body = await response.json().catch(() => ({}));
       if (!response.ok) { setError(body.error?.message || t("outletInvitation.acceptError")); return; }
       setMessage(t("outletInvitation.accepted"));
-      // Open the outlet they just accepted. If this fails, the portal asks which one.
-      await fetch("/api/vendor/workspace", {
-        method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ key: `outlet:${body.data?.outlet_id}` }),
-      }).catch(() => undefined);
-      await refreshUser();
-      router.push("/vendor/dashboard");
-      router.refresh();
+      // Open the outlet they just accepted, on a fresh page: this tab may have shown another shop.
+      setTabShop(body.data?.user_id, `outlet:${body.data?.outlet_id}`);
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination -- see above
+      window.location.assign("/vendor/dashboard");
     } catch {
       setError(t("outletInvitation.acceptError"));
     } finally {

@@ -3,6 +3,7 @@ import { createClient } from '@/lib/supabase/server';
 import { createServiceClient } from '@/lib/supabase/service';
 import { apiFail, apiOk } from '@/lib/validation/schemas';
 import { WITHDRAWAL_REVIEW_STATUSES } from '@/lib/wallet/withdrawal-display';
+import { getLateJobs } from '@/lib/events/operational-job';
 import { queueCount, type AdminDashboardSummary, type QueueAvailability } from '@/lib/admin/queue-summary';
 
 export const dynamic = 'force-dynamic';
@@ -76,8 +77,9 @@ export async function GET(request: Request) {
   const canReviewChatReports = permissions.has('admin.chat_reports.manage');
   const canReviewRecommendations = permissions.has('admin.recommendation.review');
   const canReadSupport = permissions.has('admin.support_tickets.manage');
+  const canSeeJobs = permissions.has('admin.reconciliation.manage');
   const service = createServiceClient();
-  const [vendors, outlets, products, listingUpdates, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support] = await Promise.all([
+  const [vendors, outlets, products, listingUpdates, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support, lateJobs] = await Promise.all([
     canReviewVendors ? service.from('vendors').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
     canReviewCatalogue ? service.from('outlets').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review') : null,
     canReviewCatalogue ? service.from('products').select('id', { count: 'exact', head: true }).eq('review_status', 'pending_review') : null,
@@ -89,6 +91,10 @@ export async function GET(request: Request) {
     canReviewChatReports ? service.from('chat_reports').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
     canReviewRecommendations ? service.from('vendor_recommendations').select('id', { count: 'exact', head: true }).eq('status', 'pending') : null,
     canReadSupport ? service.from('support_tickets').select('id', { count: 'exact', head: true }).eq('status', 'open') : null,
+    dashboardView && canSeeJobs ? getLateJobs(service).catch((error: unknown) => {
+      console.error('[admin-queue-summary] late jobs unavailable', error instanceof Error ? error.message : String(error));
+      return null;
+    }) : null,
   ]);
 
   const results: Array<CountResult | null> = [vendors, outlets, products, listingUpdates, vouchers, kyc, withdrawals, refunds, chatReports, recommendations, support];
@@ -166,6 +172,7 @@ export async function GET(request: Request) {
     };
     const summary: AdminDashboardSummary = {
       asOf,
+      lateJobs,
       queues: {
         vendors: queueCount(availability(vendors, canReviewVendors), vendors?.count ?? null),
         kyc: queueCount(kycAvailability === 'unavailable' ? 'unavailable' : availability(kyc, canReviewKyc), kyc?.count ?? null),

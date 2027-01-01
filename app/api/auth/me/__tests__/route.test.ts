@@ -9,7 +9,7 @@ const mocks = vi.hoisted(() => ({
   rpc: vi.fn(),
   resolveServerCustomerCapabilities: vi.fn(),
   listWorkspaces: vi.fn(),
-  cookie: vi.fn(),
+  shop: vi.fn(),
 }));
 
 vi.mock("@/lib/supabase/server", () => ({
@@ -24,7 +24,7 @@ vi.mock("@/lib/auth/customer-capabilities.server", () => ({
   resolveServerCustomerCapabilities: mocks.resolveServerCustomerCapabilities,
 }));
 
-vi.mock("@/lib/vendor/workspace", () => ({ listVendorWorkspaces: mocks.listWorkspaces, getWorkspaceCookie: mocks.cookie }));
+vi.mock("@/lib/vendor/workspace", () => ({ listVendorWorkspaces: mocks.listWorkspaces, getRequestShop: mocks.shop }));
 
 import { GET } from "../route";
 
@@ -43,7 +43,7 @@ describe("GET /api/auth/me", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mocks.listWorkspaces.mockResolvedValue([]);
-    mocks.cookie.mockResolvedValue(null);
+    mocks.shop.mockResolvedValue(null);
     vi.mocked(staffAssurance).mockReset().mockResolvedValue({ required: true, verified: true, passwordAuthenticated: true });
     mocks.getClaims.mockResolvedValue({ data: { claims: { sub: 'user-1', aal: 'aal2' } }, error: null });
     mocks.getUser.mockResolvedValue({
@@ -177,7 +177,6 @@ describe("GET /api/auth/me", () => {
       activeVendorStatus: "approved", activeVendorLogoUrl: "https://cdn.example.test/ghee-hiang.png", activeOutletIds: [], activeOutletName: null, activeOutletClosed: false,
     });
     expect(mocks.listWorkspaces).toHaveBeenCalledWith("user-1");
-    expect(mocks.cookie).not.toHaveBeenCalled();
   });
 
   it("describes the only outlet of a manager, and tells when it is closed or its shop suspended", async () => {
@@ -188,10 +187,22 @@ describe("GET /api/auth/me", () => {
   it("asks a person with several to choose, and then shows only the chosen one", async () => {
     mocks.listWorkspaces.mockResolvedValue([ownShop, ipoh]);
     expect(await account()).toMatchObject({ workspaceChoiceNeeded: true, activeWorkspaceKey: null, activeVendorId: null, activeVendorStatus: null, activeOutletIds: [], workspaces: [{ key: "owner:vendor-1" }, { key: "outlet:a" }] });
-    mocks.cookie.mockResolvedValue("outlet:a");
-    expect(await account()).toMatchObject({ workspaceChoiceNeeded: false, activeWorkspaceKey: "outlet:a", activeVendorId: "vendor-2", activeOutletIds: ["a"] });
-    mocks.cookie.mockResolvedValue("outlet:somebody-elses");
-    expect(await account()).toMatchObject({ workspaceChoiceNeeded: true, activeVendorId: null });
+    mocks.shop.mockResolvedValue("outlet:a");
+    expect(await account()).toMatchObject({ workspaceChoiceNeeded: false, workspaceGone: false, activeWorkspaceKey: "outlet:a", activeVendorId: "vendor-2", activeOutletIds: ["a"] });
+  });
+
+  it("says that the shop of a tab is gone, and never answers for the one that is left", async () => {
+    mocks.shop.mockResolvedValue("outlet:lost");
+    for (const left of [[ipoh], [ownShop, ipoh], []]) {
+      mocks.listWorkspaces.mockResolvedValue(left);
+      expect(await account()).toMatchObject({ workspaceGone: true, workspaceChoiceNeeded: false, activeWorkspaceKey: null, activeVendorId: null, activeVendorStatus: null, activeOutletIds: [] });
+    }
+  });
+
+  it("still describes a shop that was suspended while its manager had it open", async () => {
+    mocks.listWorkspaces.mockResolvedValue([ownShop, { ...ipoh, vendorStatus: "suspended", canEnter: false }]);
+    mocks.shop.mockResolvedValue("outlet:a");
+    expect(await account()).toMatchObject({ workspaceGone: false, activeWorkspaceKey: "outlet:a", activeVendorStatus: "suspended" });
   });
 
   it("fails closed with 503 when the shops cannot be read", async () => {
